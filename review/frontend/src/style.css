@@ -132,15 +132,17 @@ header {
 }
 .search {
   margin: auto;
-  width: 32%;
-  max-width: 440px;
+  flex: 1;
+  max-width: 400px;
   background: var(--soft);
   color: #626570;
   border-radius: 99px;
   padding: 12px 18px;
 }
 .tabs {
-  gap: 26px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  gap: 20px;
   font-weight: 500;
 }
 .tabs svg {
@@ -918,7 +920,7 @@ body:has(dialog[open]) {
   background: #eff6ff;
   color: var(--blue);
 }
-@media (min-width: 761px) and (max-width: 1100px), (max-width: 480px) {
+@media (min-width: 761px) and (max-width: 1160px), (max-width: 480px) {
   .search span {
     display: none;
   }
@@ -930,4 +932,11 @@ body:has(dialog[open]) {
   .brand span {
     display: none;
   }
+}
+
+/* 增加更新入口后，窄桌面优先为城市名和导航留出空间。 */
+@media (min-width: 761px) and (max-width: 1160px) {
+  .tabs { gap: 8px; }
+  .tabs a { gap: 4px; }
+  .top { gap: 12px; }
 }

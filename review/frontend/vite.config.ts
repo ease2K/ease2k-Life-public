@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { parseChangelog } from "./changelog";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
@@ -18,6 +20,19 @@ export default defineConfig({
   plugins: [
     react(),
     tailwind(),
+    {
+      // 只把根目录日志编译进更新页，无需扩大开发服务器的文件访问范围。
+      name: "life-changelog",
+      resolveId(id) {
+        if (id === "virtual:life-changelog") return "\0" + id;
+      },
+      load(id) {
+        if (id !== "\0virtual:life-changelog") return;
+        const file = fileURLToPath(new URL("../../CHANGELOG.md", import.meta.url));
+        this.addWatchFile(file);
+        return "export default " + JSON.stringify(parseChangelog(readFileSync(file, "utf8")));
+      },
+    },
     {
       name: "review-images",
       configureServer({ middlewares }) {

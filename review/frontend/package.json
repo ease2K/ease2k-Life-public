@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite",
     "check": "tsc --noEmit",
-    "build": "npm run check && vite build",
+    "test:changelog": "node --experimental-strip-types --test changelog.test.ts",
+    "build": "npm run check && npm run test:changelog && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

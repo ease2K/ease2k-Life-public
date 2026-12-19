@@ -12,7 +12,7 @@ import {
   Navigate,
   useLocation,
 } from "react-router-dom";
-import { Compass, Store, Plus, UserRound, Search } from "lucide-react";
+import { Compass, Store, Plus, UserRound, Search, History } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import { CityPicker } from "./CityPicker";
 import { Home, Shops } from "./Discover";
@@ -21,6 +21,7 @@ import "@fontsource-variable/inter/index.css";
 import "./style.css";
 
 // 详情、账户和编辑器按需加载，首页只下载发现页所需的业务组件。
+const Changelog = lazy(() => import("./Changelog"));
 const ShopDetail = lazy(async () => ({
   default: (await import("./Details")).ShopDetail,
 }));
@@ -68,6 +69,10 @@ function Shell() {
             <NavLink to="/publish" className="create">
               <Plus />
               发布
+            </NavLink>
+            <NavLink to="/changelog" aria-label="更新日志">
+              <History />
+              更新
             </NavLink>
             <NavLink to="/profile">
               <UserRound />
@@ -128,6 +133,7 @@ const router = createBrowserRouter([
     element: <Shell />,
     children: [
       { index: true, element: <Home /> },
+      { path: "changelog", element: <Changelog /> },
       { path: "shops", element: <Shops /> },
       { path: "search", element: <Shops search /> },
       { path: "shops/:id", element: <ShopDetail /> },

@@ -1,10 +1,58 @@
-# ease2k-Life
+<div align="center">
+  <img src="review/frontend/public/favicon.svg" width="104" alt="ease2k" />
+  <h1>ease2k-Life</h1>
+  <p>把探店笔记、到店优惠和多门店外卖连接起来的本地生活平台</p>
 
-**从探店到点餐，再到商家接单。** 顾客可以浏览商铺和笔记，从已开通外卖的商铺进入菜单，在个人中心按门店查单。店长维护菜单、库存和员工权限，平台管理员负责商户开通、停用和审计。
+[![构建与集成测试](https://github.com/ease2K/ease2k-Life-public/actions/workflows/ci.yml/badge.svg)](https://github.com/ease2K/ease2k-Life-public/actions/workflows/ci.yml)
+![Java 21](https://img.shields.io/badge/Java-21-ED8B00)
+![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.2-6DB33F)
+![React](https://img.shields.io/badge/React-087EA4)
+![Taro](https://img.shields.io/badge/Taro-4-2563EB)
 
-[本地启动](#本地启动) · [首次建库](#首次准备本地库) · [权限模型](#life-统一管理后台) · [验证](#维护和验证)
+[快速开始](#快速开始) · [体验一笔订单](#体验一笔订单) · [系统架构](#系统架构) · [开发指南](GUIDE.md) · [更新日志](CHANGELOG.md)
+
+</div>
+
+从一篇探店笔记进入商铺，选好菜品，用同一个账号下单。即使两家店卖同一道菜，顾客在各店的购物袋、商家看到的库存和当天的营业额也各自独立。
+
+## 功能一览
+
+| 使用者 | 主要操作 | 入口 |
+| --- | --- | --- |
+| 顾客 | 按城市找店、浏览笔记、评论点赞、抢优惠券、点餐和查单 | [点评网站](review/frontend/) · [点餐 H5 和微信小程序](takeout/ease2k-customer-app/) |
+| 店长 | 管理菜单和库存、分配员工权限、查看经营报表和操作日志 | [商家后台](takeout/ease2k-admin-web/) |
+| 员工 | 按岗位接单、处理配送、维护商品或办理退款 | [岗位与权限](GUIDE.md#life-统一管理后台) |
+| 平台管理员 | 为商铺开通或暂停外卖、管理店长账号、跨店查询操作记录 | [平台管理](life-server/src/main/java/com/ease2k/controller/admin/) |
+
+## 快速开始
+
+准备 JDK 21、Maven 3.9、Node.js 22.12+、npm 和 Python 3.9+。以下命令适用于 macOS 或 Linux。
+
+```sh
+git clone https://github.com/ease2K/ease2k-Life-public.git
+cd ease2k-Life-public
+cp .env.example .env
+```
+
+**只想检查代码**，运行 `./start.command check`。它会安装前端依赖、运行常规测试并构建三个网页和微信小程序，无需先创建业务库。
+
+**想在本地体验**，先启动 MySQL 8+ 和 Redis，填写 `.env`，按[首次建库指南](GUIDE.md#首次准备本地库)初始化两个空库和平台账号，再运行 `./start.command`。首次建库需要 MySQL 客户端和 `htpasswd`。请勿在已有业务库重放初始化脚本。
+
+| 点评网站 | 顾客点餐 | 统一管理后台 |
+| --- | --- | --- |
+| [127.0.0.1:5173](http://127.0.0.1:5173/) | [127.0.0.1:5174](http://127.0.0.1:5174/) | [127.0.0.1:5175](http://127.0.0.1:5175/) |
+
+## 体验一笔订单
+
+1. **开店**　登录管理后台，启用示例店长账号并重置密码。用店长账号首次改密后，把 25 号店切换为营业中。
+2. **点餐**　在点评网站登录，打开[示例餐厅](http://127.0.0.1:5173/shops/25)，点击「在线点餐」。填写地址并提交订单，使用模拟支付。首次邮箱登录需要[配置邮件服务](GUIDE.md#本地启动)。
+3. **接单**　回到商家后台处理订单，再从点评「我的外卖订单」查看进度。切换到[另一家店](http://127.0.0.1:5173/shops/2)，对比菜单和购物袋。
+
+> 从点评进入 H5 才会带上本次登录身份。联调时请统一使用 `127.0.0.1`，避免与 `localhost` 混用。详见[单点登录](GUIDE.md#life-用户中心与单点登录)。
 
 ## 系统架构
+
+[LifeApplication](life-server/src/main/java/com/ease2k/life/LifeApplication.java) 在一个 Spring Boot 进程中装配点评和外卖模块。点评直接调用外卖服务查询营业状态。两个模块分别管理数据源和本地事务，不提供跨库事务。
 
 ```mermaid
 flowchart LR
@@ -19,118 +67,31 @@ flowchart LR
     T --> F
 ```
 
-[LifeApplication](life-server/src/main/java/com/ease2k/life/LifeApplication.java) 在一个 Spring Boot 进程中装配 [Review](review/README.md) 和 [Takeout](takeout/README.md)。两个模块分别管理数据库连接和事务。点评直接查询外卖服务的营业状态，顾客 H5 复用点评登录身份，商家后台和微信小程序独立认证。
+### 从业务问题读源码
 
-| 想了解的问题 | 从哪里读起 |
+| 问题 | 实现 |
 | --- | --- |
-| 店员如何只访问本店数据 | [连接切换](life-server/src/main/java/com/ease2k/life/MerchantDataSource.java) 和 [商户视图](life-server/database/merchants.sql) |
-| 禁用账号和重置密码如何影响会话 | [账号管理](life-server/src/main/java/com/ease2k/life/MerchantAccounts.java) 和 [审计触发器](life-server/database/account-security.sql) |
-| 并发下单、停用和退款如何验证 | [跨模块集成测试](life-server/src/test/java/com/ease2k/life/LifeIntegrationTest.java) |
+| 如何防止员工查到其他店的订单？ | [连接上的门店上下文](life-server/src/main/java/com/ease2k/life/MerchantDataSource.java) · [带写入检查的数据库视图](life-server/database/merchants.sql) |
+| 如何避免停用门店时漏掉刚提交的订单？ | [商户状态管理](life-server/src/main/java/com/ease2k/life/MerchantRegistry.java) · [并发下单与停用测试](life-server/src/test/java/com/ease2k/life/LifeIntegrationTest.java) |
+| 重置密码后如何让旧会话失效？ | [账号管理](life-server/src/main/java/com/ease2k/life/MerchantAccounts.java) · [安全状态与审计触发器](life-server/database/account-security.sql) |
+| 热门商铺的缓存过期后，谁负责重建？ | [缓存客户端](review/backend/src/main/java/com/ease2k/review/cache/CacheClient.java) · [缓存脚本](review/backend/src/main/resources/lua/cache/) |
+| 抢券时如何处理重复购买和库存不足？ | [优惠券订单服务](review/backend/src/main/java/com/ease2k/review/service/impl/VoucherOrderServiceImpl.java) · [库存预留脚本](review/backend/src/main/resources/lua/seckill/) |
 
-## 本地启动
+### 接口文档与测试
 
-```sh
-git clone https://github.com/ease2K/ease2k-Life-public.git
-cd ease2k-Life-public
-cp .env.example .env
-```
+[点评 API](review/backend/api/ease2k-review.openapi.yaml) · [顾客 API](takeout/api/user.openapi.yaml) · [商家 API](takeout/api/admin.openapi.yaml) · [平台与账号接口](GUIDE.md#life-统一管理后台)
 
-首次运行先完成下方配置和建库。只想验证代码时可以直接运行 `./start.command check`，无需创建业务库。
+在根目录运行 `python3 scripts/check_monolith.py`，脚本会创建临时 MySQL 和 Redis 实例，验证跨店隔离、并发扣库存、取消回补和权限变更。需要本机提供 `mysqld`、`mysql`、`redis-server` 和 `htpasswd`。[GitHub Actions](.github/workflows/ci.yml) 也会执行构建和这组集成测试。
 
-1. 准备 JDK 21、Maven 3.9、Node.js 22.12+、npm、Python 3.9+。脚本也能发现本机 Maven Wrapper 缓存中的 Maven 3.9。
-2. 启动本地 MySQL 3306、Redis 6379。使用独立的 ease2k_life_review、ease2k_life_takeout 和 Redis 9 号库。新环境先按下文初始化。不要对已有库重放初始化 SQL。先停止占用下表端口的原开发服务。
-3. 在本机 `.env` 填写 MYSQL_USER、MYSQL_PASSWORD 和 REDIS_PASSWORD。外卖默认复用数据库账号，可单独设置 EASE2K_DATASOURCE_USERNAME 和 EASE2K_DB_PASSWORD。邮箱验证码登录需要自己的邮件服务，填写 MAIL_HOST、MAIL_PORT、MAIL_USERNAME、MAIL_PASSWORD 和 MAIL_FROM。进程环境变量优先于 .env。
-4. 在 macOS 双击 **start.command**，或在根目录运行 `./start.command`。终端显示三个网页都已就绪后打开 [测试餐厅](http://127.0.0.1:5173/shops/25)。在该终端按 Ctrl+C 停止本次启动的服务。
+## 更新日志
 
-| 应用 | 本地地址 | 源码 |
-| --- | --- | --- |
-| Review 网站 | http://127.0.0.1:5173 | review/frontend |
-| 顾客点餐 H5 | http://127.0.0.1:5174 | takeout/ease2k-customer-app |
-| Life 统一管理后台 | http://127.0.0.1:5175 | takeout/ease2k-admin-web |
-| 点评兼容入口 | http://127.0.0.1:8081/shop/25/takeout/status | review/backend |
-| Life 主入口 | http://127.0.0.1:8080/user/shop/status | life-server |
+[查看全部更新](CHANGELOG.md) · [在本地主站浏览](http://127.0.0.1:5173/changelog) · [外卖模块历史](takeout/CHANGELOG.md)
 
-启动时按锁文件准备 npm 依赖，打包并启动一个 life-server，等待外卖分类与点评分类两个接口均返回成功后启动网页。统一管理后台在联合启动时使用 5175。后端日志在 `.life/life.log`，启动失败时会关闭本轮创建的服务。脚本不操作原项目进程，不初始化数据库，不切换门店营业状态。Life 的业务库与缓存同原项目分开，操作订单仅影响 Life 副本。外卖签名密钥如未配置会首次生成并保存在 .life/，原外卖登录可能需要重新登录。请勿共享 .life/、.env 或本机启动配置。
+点击主站导航中的「更新」，按顾客、商家、平台或开发者筛选记录，无需登录。网站构建时直接读取仓库根目录的 `CHANGELOG.md`，修改方法见[维护指南](GUIDE.md#更新日志)。
 
-## Life 统一管理后台
+<details>
+<summary>预览网站更新日志</summary>
 
-[平台管理员、店长和员工共用 5175 登录页](http://127.0.0.1:5175/)。登录后根据服务端返回的角色显示菜单，权限按每次请求重新核验，平台账号不能切换为商户身份。
+![按日期和使用角色整理的更新日志](docs/life-updates.png)
 
-| 角色 | 范围 | 默认首页 |
-| --- | --- | --- |
-| PLATFORM 平台管理员 | 跨店查询点评商铺、开通、停用及恢复外卖 | 商铺管理 |
-| OWNER 店长 | 本店经营和员工管理 | 工作台 |
-| STAFF 员工 | 本店授予的业务权限 | 第一个获授权的页面 |
-
-- 已完成多商户初始化的本机只需首次执行 `python3 scripts/init_platform.py`，需要 mysql 和 htpasswd。账号与随机初始密码写入仅本人可读的 `.life/platform-admin.txt`，首次登录按提示修改密码。已有平台账号不会被覆盖。原 admin 仍是 25 号店店长，不持有平台权限。
-- 在「商铺管理」按名称、编号、地址、城市及服务状态筛选点评商铺。首次开通时填写全局唯一的店长账号，开通与创建账号在同一个外卖事务中完成。只在成功弹窗中显示一次初始密码。新店菜单为空、默认打烊，店长配置好菜单后自行营业。
-- 「停用服务」隐藏点评点餐入口并暂停该店的管理、点餐和查单。未完成订单会阻止停用。下单持有商户共享锁，停用持有排他锁，避免关停期间漏掉刚提交的订单。「恢复服务」保留原账号、菜单、库存和历史订单，并沿用原营业开关。日常打烊请使用店长后台的营业开关，打烊期间仍可查单。
-- 平台在「商铺管理 → 店长账号」查看、禁用、启用或重置指定店长。服务暂停时仍可管理店长。禁用店长只暂停该账号，店内员工仍可工作，顾客仍可下单。需要暂停全店时使用「停用服务」。
-- 店长在「员工管理」按姓名或账号搜索，查看角色与授权数量，在「更多」中分配权限、启停或重置本店员工密码。新员工默认无业务权限，全部勾选也不能管理员工。授权变更在下一次请求或订单推送时生效。
-- 账号首次使用 6.4、新建或重置后，必须先设置不同的新密码再重新登录。改密前仅可查看本人权限、改密和退出，不能接收订单通知。重置密码不会自动启用账号，新密码仅在成功弹窗中显示一次。
-- 同一账号 15 分钟内累计输错 5 次会锁定 15 分钟。成功登录或重置密码清除计数，记录最近一次成功登录时间与连接 IP。经本机开发代理访问时 IP 可能显示回环地址。
-- 平台可强制店长下线，店长可强制本店员工下线。强制下线、禁用和改密都更新会话版本，原令牌无法继续访问接口或接收订单通知。重新启用不会恢复旧令牌。可见页面每 30 秒检查权限，切回标签页时也会刷新。
-- 授权仍存于 `life_employee.permission_mask`。旧订单、菜单整组权限继续有效，旧掩码 31 不会成为店长，店长 95、平台管理员 32 保持不变。平台账号复用员工认证，25 号店仅作为数据库外键归属。
-- 在「员工管理 → 设置权限」可先套用收银员、后厨或只读模板，再调整 9 项业务权限。订单分为查看与通知、接单派送完成、拒单取消及关联退款。菜单分为查看、编辑商品价格与分类、调整库存。两类写权限自带对应查看权限。另有工作台、数据统计和营业开关。营业额与客单价需要数据统计权限。
-- 「操作日志」按操作人账号或编号、商铺编号、操作类型和起止日期筛选。平台可跨店查询，店长只看本店，员工无权查看。记录开通与启停服务、账号增删与启停、权限变更、改密与重置、强制下线、调价、手动调整库存、取消及退款状态变化。日志与对应写入共同回滚。操作人按编号关联当前账号，平台个人事件归入 0，非后台操作没有员工编号。日志不保存请求正文、密码或令牌。
-- 平台接口为 `GET /admin/platform/shops`（keyword、city、service、page、pageSize），`POST /admin/platform/shops/{id}/takeout`（username），`PUT /admin/platform/shops/{id}/takeout`（enabled）。service 可选 ALL、NEW、ENABLED、DISABLED。列表以点评库为准，开通和停用操作只写入 Life 外卖库。
-- 账号接口以 `/admin/platform/shops/{shop}/owners` 为店长目录，GET 查询，PUT `/{id}/status` 接收 enabled，POST `/{id}/reset-password` 重置店长密码。店长使用 `POST /admin/merchant/staff/{id}/reset-password` 重置本店员工密码。两种重置响应均禁止缓存。将重置路径末段换为 `revoke` 可强制下线。日志接口为 `GET /admin/audit`，参数为 shopId、actor、action、from、to、page 和 pageSize。
-
-## 多商户与库存
-
-- 在 [早安三镇](http://127.0.0.1:5173/shops/2) 和 [原餐厅](http://127.0.0.1:5173/shops/25) 分别进入点餐，个人中心按店查单。未开通的店隐藏入口，打烊后可查历史订单。H5 在当前标签页保留门店，顾客接口通过 shopId 选择已开通商铺，小程序和未指定门店的请求默认 25。账号和地址簿共用，购物袋、订单、菜单、价格及统计按店隔离。
-- 店长在 [统一管理后台](http://127.0.0.1:5175/) 登录后，顶部显示员工所属店铺。菜品及套餐列表可调整库存。-1 不限量，0 售罄，每份套餐按整套扣减，不拆扣组成菜品。修改时若库存已变，请关闭弹窗重新打开。店长可为本店员工分配工作台、订单、商品、报表和营业开关权限。
-- 外卖表使用 merchant_id。每次借出连接都重设门店，旧 Mapper 通过带检查条件的视图读写，管理接口只采用已认证员工的门店。下单在同一事务内锁定库存、扣减并记录预留。取消、拒单和超时只回补实际预留，完成后释放记录。新增顾客按本店首次下单统计。定时任务按商户逐个执行，WebSocket 按员工与订单归属过滤。旧版 RabbitMQ、Kafka 消息未带门店上下文，单体暂不启用 mq 配置。
-- 也可在根目录运行 `python3 scripts/add_merchant.py 商铺编号 店长账号` 为已有点评店铺开通外卖。需本机 mysql 和 htpasswd。账号全局唯一，门店信息取自点评，初始菜单为空、默认打烊。初始登录资料仅保存至 `.life/merchant-编号.txt`，首次登录后请改密。数据库操作失败会保留文件，核实事务结果后再处理，避免重复开通。
-
-### 首次准备本地库
-
-以下命令在项目根目录执行，仅适用于全新本地空库。任一步报错请先停止并检查。示例默认禁用两个店长账号。要启用 25 号店，请在导入 seed.sql 前用 `htpasswd -nBC 10 admin` 交互生成哈希，在同一个 MySQL 会话设置 `@admin_hash` 并执行 `source takeout/database/seed.sql`，替代下方对应的导入命令。
-
-```sh
-mysql -u root -p -e 'CREATE DATABASE ease2k_life_review CHARACTER SET utf8mb4; CREATE DATABASE ease2k_life_takeout CHARACTER SET utf8mb4'
-mysql -u root -p ease2k_life_review < review/backend/ease2k_review.sql
-mysql -u root -p ease2k_life_takeout < takeout/database/schema.sql
-mysql -u root -p ease2k_life_takeout < takeout/database/seed.sql
-mysql -u root -p ease2k_life_takeout < life-server/database/merchants.sql
-mysql -u root -p ease2k_life_takeout < life-server/database/demo.sql
-mysql -u root -p ease2k_life_takeout < life-server/database/account-security.sql
-python3 scripts/init_platform.py
-```
-
-下列说明对应上述步骤，已经导入的脚本请勿重复运行。模块目录的 README 介绍独立运行方式，联合运行以本文的库名和顺序为准。
-
-1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评导入 `review/backend/ease2k_review.sql`，外卖按 `takeout/database/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
-2. 只在 Life 外卖副本执行一次 [merchants.sql](life-server/database/merchants.sql)，需要建视图、函数、存储过程和触发器权限。原业务记录归入 25 号店，库存初始不限量。DDL 会隐式提交，中途失败须从备份恢复新副本后重试。后续备份需包含存储例程、视图和触发器。
-3. 开发环境可在同一个 MySQL 会话中设定 `@shop2_hash` 为店长 BCrypt 哈希，再执行 [demo.sql](life-server/database/demo.sql) 初始化 2 号店。未设置哈希时账号禁用。营业状态在各自后台设置。已经初始化的本机无需重复执行。
-4. 首次安装或从 6.3 升级时，先备份 Life 外卖库，再仅执行一次 [account-security.sql](life-server/database/account-security.sql)。已完成多商户初始化的库无需重跑前面步骤。脚本为已有账号生成安全状态，新增触发器和审计表，不修改原密码。完成后重启 Life 后端，旧令牌需要重新登录。
-
-## Life 用户中心与单点登录
-
-- 登录后从 [测试餐厅](http://127.0.0.1:5173/shops/25) 点击「在线点餐」，或在 [个人中心](http://127.0.0.1:5173/profile) 点击「我的外卖订单」。打烊时仍能查单。直接打开独立 H5 不会自动读取点评登录令牌。
-- 外卖沿用 user.openid 唯一索引，用 `life:<点评用户 ID>` 建立顾客映射。首次进入自动创建，再次进入同步昵称并复用顾客 ID。两个库应成对保留，勿单独重置点评用户 ID。已有微信、配对、访客记录不自动合并，Life 模式隐藏本机访客购物袋和草稿。
-- 单点登录要求两个网页使用同一主机和协议，允许不同端口。线上在同一个 HTTPS 主机提供点评、`/api/`、`/h5/` 和 `/user/`，代理需保留 Set-Cookie 和认证请求头。顾客入口地址片段只携带标签页标识，H5 读取后清除。顾客接口同时校验标识、限定在 /user 的 HttpOnly Cookie 与 Redis 中的原登录状态。
-- 顾客会话最长 24 小时，重新进入会更新浏览器凭据，旧标签页需重新进入。退出 Life 会使该次登录关联的顾客请求失效。「退出 Life 点餐」仅结束当前顾客会话并返回访客模式。失效时不会把操作自动转给访客。
-
-## H5 与小程序构建
-
-统一入口使用当前 Taro Doctor 随包提供的本地校验规则，无需联网拉取配置规则。仍会校验项目配置。单独构建 H5 可在 takeout/ease2k-customer-app 下运行 `node ../../scripts/taro-local.cjs build --type h5`，加 `--watch` 启动开发服务。原项目 npm 脚本保留原有的联网校验行为。
-
-## 后端统一构建
-
-单体使用 Java 21 和 Spring Boot 4.2.0。在 IDEA 中加载根目录的 [pom.xml](pom.xml) 即可导入 Review 和 Takeout 的 Maven 模块。根目录执行 `mvn verify` 运行常规后端检查，使用 `mvn -pl review/backend test` 或 `mvn -pl takeout/ease2k-server -am test` 单独测试。
-
-在根目录执行 `mvn -pl life-server -am package` 生成 `life-server/target/life-server-1.0-SNAPSHOT.jar`。打包时两个业务模块各自产出带 module 标记的普通 JAR，独立启动包仍可用于模块回归。运行单体时不要同时启动这两个独立后端，以免重复消费消息、调度订单任务。
-
-- 默认主端口 8080 提供全部 API 和 WebSocket。脚本还通过 `--life.legacy-port=8081` 开启本机兼容端口，两个端口共用一个 Java 进程。端口不用于隔离权限。点评使用原有登录拦截器，Life 顾客会话与独立访客、微信及商家 JWT 分开校验。
-- 点评连接池使用 `REVIEW_DATASOURCE_URL`、`MYSQL_USER`、`MYSQL_PASSWORD`，外卖沿用 `ease2k.datasource`。两个库分别注册 Mapper 和本地事务管理器，不提供跨库事务。联合启动检查专用库名，拒绝连接原项目库和 Redis 0 号库。
-- 点评列表使用服务端限定的 MySQL 分页，外卖 PageHelper 只安装在外卖会话工厂中。启动器核对两个模块和最终 JAR 的核心依赖版本，并检查 SQL 解析器只有一份。
-- 营业状态由 `ShopStatusService` 提供，单体无需 `TAKEOUT_STATUS_URL`。开通状态由 life_merchant 目录管理，25 号是本地默认推荐店，生产应显式指定 prod、两套数据源和必要密钥，并配置 `TAKEOUT_SHOP_ID` 及 HTTPS 的 `TAKEOUT_H5_URL`。本地启动器只用于开发。
-
-## 维护和验证
-
-- `python3 scripts/check_monolith.py` 创建临时 MySQL 双库和 Redis，验证平台和店长权限、商户开通回滚、并发下单与停用、恢复、分页、事务回滚、冷热菜单、跨店订单与报表、并发扣库存、取消与超时回补、身份及异常响应。需本机可执行 mysqld、mysql、htpasswd 和 redis-server。测试退出时自动清理临时实例。
-- `./start.command doctor` 检查命令、端口及配置是否存在，不登录数据库。
-- `python3 -m unittest discover -s scripts -v` 单独验证启动逻辑，无需数据库。
-- `./start.command check` 执行 Maven verify、运行依赖比对、启动器测试、外卖更新日志检查，以及三个前端和小程序构建。依赖外部服务的集成测试需要另行准备隔离的 MySQL 和 Redis。
-- [GitHub Actions](.github/workflows/ci.yml) 在独立环境执行构建和临时双库集成测试。
+</details>
