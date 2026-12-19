@@ -1,0 +1,23 @@
+"""校验各端独立构建所需的标志与 Review 原件一致。"""
+import base64
+from pathlib import Path
+import unittest
+from xml.etree import ElementTree
+
+
+class BrandTest(unittest.TestCase):
+    def test_review_logo(self):
+        # Review 更换标志后，任一版本漏同步都应在项目检查中报错。
+        root = Path(__file__).resolve().parents[1]
+        svg = (root / "review/frontend/public/favicon.svg").read_bytes()
+        image = ElementTree.fromstring(svg).find("{http://www.w3.org/2000/svg}image")
+        self.assertIsNotNone(image, "Review 标志格式变化，请同步检查小程序使用的 PNG")
+        prefix, payload = image.attrib["href"].split(",", 1)
+        self.assertEqual(prefix, "data:image/png;base64")
+        png = base64.b64decode(payload, validate=True)
+        for version in ("takeout",):
+            with self.subTest(version=version):
+                admin = root / version / "ease2k-admin-web/public/favicon.svg"
+                customer = root / version / "ease2k-customer-app/src/assets/e-code.png"
+                self.assertTrue(admin.read_bytes() == svg, f"{admin} 与 Review 标志不一致")
+                self.assertTrue(customer.read_bytes() == png, f"{customer} 与 Review 内嵌图片不一致")

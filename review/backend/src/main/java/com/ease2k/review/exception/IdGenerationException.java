@@ -1,0 +1,15 @@
+package com.ease2k.review.exception;
+
+/**
+ * ID 生成业务异常
+ */
+public class IdGenerationException extends BaseException {
+
+    /**
+     * 使用统一的业务提示构造异常
+     * @param message 业务提示
+     */
+    public IdGenerationException(String message) {
+        super(message);
+    }
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>com.ease2k</groupId>
+    <artifactId>ease2k-life</artifactId>
+    <version>1.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <!-- 聚合两个可独立构建的后端，不将外卖公开版快照重复加入构建。 -->
+    <modules>
+        <module>takeout</module>
+        <module>review/backend</module>
+        <module>life-server</module>
+    </modules>
+</project>

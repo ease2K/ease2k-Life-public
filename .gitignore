@@ -1,0 +1,14 @@
+.idea/
+*.iml
+.run/
+.env
+.env.*
+!.env.example
+.life/
+node_modules/
+target/
+dist/
+__pycache__/
+*.log
+*.local
+.DS_Store

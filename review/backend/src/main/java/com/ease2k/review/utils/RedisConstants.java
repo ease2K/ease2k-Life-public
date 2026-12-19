@@ -1,0 +1,38 @@
+package com.ease2k.review.utils;
+
+import java.time.Duration;
+
+/**
+ * Redis 键前缀与有效期
+ */
+public class RedisConstants {
+    // 邮箱验证码键前缀
+    public static final String EMAIL_CODE_KEY = "login:email:code:";
+    // 邮箱验证码发送间隔键前缀
+    public static final String EMAIL_CODE_LIMIT_KEY = "login:email:limit:";
+    // 邮箱验证码发送间隔时长
+    public static final Duration EMAIL_CODE_LIMIT_TTL = Duration.ofSeconds(60);
+    // 邮箱验证码有效期
+    public static final Duration EMAIL_CODE_TTL = Duration.ofMinutes(5);
+    // 登录用户信息键前缀
+    public static final String LOGIN_USER_KEY = "login:token:";
+    // 登录状态有效期，每次有效访问后重新计时
+    public static final Duration LOGIN_USER_TTL = Duration.ofHours(24);
+
+    // 空值缓存有效期
+    public static final Duration CACHE_NULL_TTL = Duration.ofMinutes(2);
+
+    // 回填标识的最长保留时间，限制异常退出后的残留
+    public static final Duration CACHE_PUBLISH_TTL = Duration.ofMinutes(5);
+
+    // 秒杀库存键前缀
+    public static final String SECKILL_STOCK_KEY = "seckill:stock:";
+    // 笔记点赞记录键前缀
+    public static final String BLOG_LIKED_KEY = "blog:liked:";
+    // 关注动态键前缀
+    public static final String FEED_KEY = "feed:";
+    // 商铺地理位置键前缀
+    public static final String SHOP_GEO_KEY = "shop:geo:";
+    // 用户签到记录键前缀
+    public static final String USER_SIGN_KEY = "sign:";
+}

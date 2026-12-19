@@ -1,0 +1,339 @@
+"""本地统一入口。一个 Life 后端和三个独立前端。"""
+import argparse
+import base64
+import hashlib
+import json
+import os
+import re
+from pathlib import Path
+import secrets
+import shutil
+import signal
+import socket
+import subprocess as sp
+import sys
+import time
+from http.client import HTTPConnection, HTTPException
+from xml.etree import ElementTree
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+STATE = ROOT / ".life"
+REVIEW = ROOT / "review/backend"
+TAKEOUT = ROOT / "takeout"
+WEB = {
+    "review-web": (ROOT / "review/frontend", 5173, "dev"),
+    "customer": (TAKEOUT / "ease2k-customer-app", 5174, "dev:h5"),
+    "admin": (TAKEOUT / "ease2k-admin-web", 5175, "dev"),
+}
+MODULES = {
+    "takeout": TAKEOUT / "ease2k-server/target/ease2k-server-1.0-SNAPSHOT.jar",
+    "review": REVIEW / "target/ease2k-review-1.0-SNAPSHOT.jar",
+}
+SERVER = "life-server/target/life-server-1.0-SNAPSHOT.jar"
+# 主端口和兼容端口在同一个 Tomcat 中，分别验证菜单、点评数据是否能读到。
+API = {
+    "takeout": (8080, "/user/category/list"),
+    "review": (8081, "/shop-type/list"),
+}
+COMMON = {"MYSQL_USER", "MYSQL_PASSWORD", "REDIS_PASSWORD"}
+REVIEW_KEYS = COMMON | {"EMAIL_HMAC_SECRET", "MAIL_USERNAME", "MAIL_PASSWORD", "MAIL_FROM",
+                        "MAIL_HOST", "MAIL_PORT", "MAIL_REPLY_TO"}
+TAKEOUT_KEYS = {"EASE2K_ADMIN_SECRET_KEY", "EASE2K_USER_SECRET_KEY", "EASE2K_WECHAT_SECRET",
+                "EASE2K_DB_PASSWORD", "EASE2K_DATASOURCE_USERNAME", "REDIS_PASSWORD"}
+
+
+def config():
+    # 后端单独启动和命令行工具共用 Life 全部启动的变量，只读取允许的业务字段。
+    xml = ROOT / ".run/Life-start.run.xml"
+    values = {}
+    if xml.is_file():
+        try:
+            fields = ElementTree.parse(xml).findall("./configuration/envs/env")
+        except ElementTree.ParseError as exc:
+            raise ValueError("Life 全部启动配置格式错误，请在 IDEA 中检查环境变量") from exc
+        values.update({e.get("name"): e.get("value", "") for e in fields
+                       if e.get("name") in REVIEW_KEYS | TAKEOUT_KEYS})
+    local = ROOT / ".env"
+    if local.exists():
+        for n, line in enumerate(local.read_text().splitlines(), 1):
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            key, sep, val = line.partition("=")
+            if not sep or key not in REVIEW_KEYS | TAKEOUT_KEYS:
+                raise ValueError(f".env 第 {n} 行格式或字段不正确")
+            values[key] = val
+    values.update({k: os.environ[k] for k in REVIEW_KEYS | TAKEOUT_KEYS if k in os.environ})
+    if "MYSQL_PASSWORD" not in values:
+        raise ValueError("缺少 MYSQL_PASSWORD，请在 IDEA 的 Life 全部启动环境变量或本机 .env 中配置")
+    values.setdefault("EASE2K_DB_PASSWORD", values["MYSQL_PASSWORD"])
+    values.setdefault("EASE2K_DATASOURCE_USERNAME", values.get("MYSQL_USER", "root"))
+    values.setdefault("EASE2K_WECHAT_SECRET", "")
+    return values
+
+
+def local_keys(values):
+    # 本地签名密钥只生成一次，重启不使原会话无故失效。
+    for key in ("EMAIL_HMAC_SECRET", "EASE2K_ADMIN_SECRET_KEY", "EASE2K_USER_SECRET_KEY"):
+        if not values.get(key):
+            path = STATE / key
+            if not path.exists():
+                with path.open("x") as out:
+                    out.write(base64.b64encode(secrets.token_bytes(32)).decode())
+            values[key] = path.read_text()
+
+
+def environment(keys=(), values=None):
+    # 仅 Life 进程接收业务配置，前端和构建工具不继承密钥。
+    env = {k: os.environ[k] for k in ("HOME", "USER", "PATH", "JAVA_HOME", "LANG", "TMPDIR",
+                                     "SHELL", "TERM", "LC_ALL") if k in os.environ}
+    env.update({k: values[k] for k in keys if k in values})
+    return env
+
+
+def maven():
+    path = shutil.which("mvn")
+    if path:
+        return path
+    candidates = sorted(Path.home().glob(".m2/wrapper/dists/apache-maven-3.9.*/*/bin/mvn"))
+    if not candidates:
+        raise ValueError("需要 Maven 3.9，请先安装或配置 PATH")
+    return str(candidates[-1])
+
+
+def run(folder, *cmd):
+    print(f"[{folder.name}]", *cmd, flush=True)
+    # 长时间无响应的构建不能留下 npm 或 Taro 子进程。
+    child = sp.Popen(cmd, cwd=folder, env=environment(), start_new_session=True)
+    try:
+        status = child.wait(timeout=600)
+    except BaseException:
+        stop({"build": child})
+        raise
+    if status:
+        raise sp.CalledProcessError(status, cmd)
+
+
+def taro(platform, watch=False):
+    # 开发与打包使用同一套本地规则，避免离线时卡在下载配置校验文件。
+    cmd = ["node", str(ROOT / "scripts/taro-local.cjs"), "build", "--type", platform]
+    return cmd + ["--watch"] if watch else cmd
+
+
+def check_backends():
+    # 从两个可执行包核对实际运行版本，避免只对比 POM 时遗漏传递依赖覆盖。
+    libraries = ("spring-boot", "spring-webmvc", "spring-data-redis", "mysql-connector-j",
+                 "mybatis", "swagger-annotations", "jackson-databind")
+    versions = {}
+    for name, jar in {**MODULES, "life": ROOT / SERVER}.items():
+        with ZipFile(jar) as package:
+            names = package.namelist()
+        for lib in libraries:
+            pattern = re.compile(rf"BOOT-INF/lib/{lib}-(\d+\..+)\.jar")
+            # Jackson 2 和 3 的包名空间不同，保留两组实际版本一起比较。
+            found = sorted(m[1] for path in names if (m := pattern.fullmatch(path)))
+            if not found:
+                raise ValueError(f"{name} 缺少运行依赖 {lib}")
+            if versions.setdefault(lib, found) != found:
+                raise ValueError(f"{lib} 版本不一致，Takeout {versions[lib]}，{name} {found}")
+    with ZipFile(ROOT / SERVER) as package:
+        libs = [Path(path).name for path in package.namelist() if path.startswith("BOOT-INF/lib/")]
+        for module in ("ease2k-server", "ease2k-review"):
+            if not any(lib.startswith(module + "-") and lib.endswith("-module.jar") for lib in libs):
+                raise ValueError(f"Life 缺少业务模块 {module}")
+        if sum(lib.startswith("jsqlparser-") for lib in libs) != 1:
+            raise ValueError("Life 应仅包含一份 PageHelper SQL 解析器")
+    print("后端依赖检查通过，Spring Boot", versions["spring-boot"][0])
+
+
+def build(check=False, action="start"):
+    # 分开启动时只准备本侧依赖，前端不触发 Maven，后端不改 node_modules。
+    for name, (folder, _, _) in (WEB.items() if action != "backend" else ()):
+        lock = hashlib.sha256((folder / "package-lock.json").read_bytes()).hexdigest()
+        stamp = STATE / f"{name}.lock"
+        if not (folder / "node_modules/.bin/tsc").exists() or not stamp.exists() or stamp.read_text() != lock:
+            run(folder, "npm", "ci", "--no-audit", "--no-fund")
+            stamp.write_text(lock)
+    if action == "frontend":
+        return
+    # 开发启动只打包，完整检查同时执行 Maven 常规测试。
+    run(ROOT, maven(), "-q", *(["verify"] if check else ["-DskipTests", "package"]))
+    check_backends()
+    if check:
+        run(ROOT, sys.executable, "-m", "unittest", "discover", "-s", "scripts")
+        run(TAKEOUT, sys.executable, "scripts/generate_changelog.py", "--check")
+        for folder, _, task in WEB.values():
+            if task == "dev:h5":
+                run(folder, "npm", "run", "type-check")
+                run(folder, *taro("h5"))
+                run(folder, *taro("weapp"))
+            else:
+                run(folder, "npm", "run", "build")
+
+
+def listening(port):
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            return True
+    except ConnectionRefusedError:
+        return False
+    except OSError as exc:
+        raise RuntimeError(f"无法检查本地端口 {port}，{exc}") from exc
+
+
+def preflight(action="start"):
+    # IDEA 两个配置可以同时运行，不把另一侧已经监听的端口当成冲突。
+    backend = action != "frontend"
+    frontend = action != "backend"
+    apps = (["java"] if backend else []) + (["node", "npm"] if frontend else [])
+    for app in apps:
+        if not shutil.which(app):
+            raise ValueError(f"找不到 {app}")
+    if backend:
+        print("Maven", maven())
+    errors = []
+    for port in ((3306, 6379) if backend else ()):
+        if not listening(port):
+            errors.append(f"请先启动本地 {('MySQL' if port == 3306 else 'Redis')} ({port})")
+    ports = {name: port for name, (port, _) in API.items() if backend}
+    ports.update({name: port for name, (_, port, _) in WEB.items() if frontend})
+    for name, port in ports.items():
+        if listening(port):
+            errors.append(f"{name} 端口 {port} 已被占用，未停止已有进程")
+    if errors:
+        raise ValueError("\n".join(errors))
+
+
+def ready(name, port, path):
+    conn = HTTPConnection("127.0.0.1", port, timeout=2)
+    try:
+        # Taro 的开发服务器仅对接受 HTML 的请求回退到首页，否则会返回 404。
+        accept = "application/json" if name in API else "text/html"
+        conn.request("GET", path, headers={"Accept": accept})
+        response = conn.getresponse()
+        if response.status != 200:
+            return False
+        if name in API:
+            body = json.load(response)
+            return isinstance(body, dict) and (body.get("success") is True if name == "review"
+                                               else body.get("code") == 1)
+        return "text/html" in response.getheader("Content-Type", "")
+    except (OSError, HTTPException, ValueError):
+        return False
+    finally:
+        conn.close()
+
+
+def monitor(children):
+    for name, child in children.items():
+        if child.poll() is not None:
+            raise RuntimeError(f"{name} 已退出，请查看 .life/{name}.log")
+
+
+def stop(children):
+    # 每个服务拥有独立进程组，只处理本次创建的组，包括 npm 启动的子进程。
+    groups = {p.pid for p in children.values()}
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        for group in list(groups):
+            try:
+                os.killpg(group, sig)
+            except ProcessLookupError:
+                groups.discard(group)
+        end = time.monotonic() + 8
+        for child in children.values():
+            try:
+                child.wait(timeout=max(0, end - time.monotonic()))
+            except sp.TimeoutExpired:
+                pass
+        # npm 可能先于开发服务器退出，检查整个进程组是否已结束。
+        while groups:
+            for group in list(groups):
+                try:
+                    os.killpg(group, 0)
+                except ProcessLookupError:
+                    groups.discard(group)
+            if not groups or time.monotonic() >= end:
+                break
+            time.sleep(0.1)
+        if not groups:
+            break
+
+
+def start(values, action="start"):
+    children = {}
+    try:
+        # 分开运行时停止按钮只清理当前配置创建的进程组。
+        phases = {"backend": (API,), "frontend": (WEB,)}.get(action, (API, WEB))
+        for phase in phases:
+            pending = {}
+            if phase is API:
+                env = environment(REVIEW_KEYS | TAKEOUT_KEYS, values)
+                cmd = ["java", "-jar", SERVER, "--server.address=127.0.0.1", "--server.port=8080",
+                       "--life.legacy-port=8081", "--spring.profiles.active=dev"]
+                with (STATE / "life.log").open("w") as log:
+                    children["life"] = sp.Popen(cmd, cwd=ROOT, stdout=log, stderr=sp.STDOUT,
+                                                env=env, start_new_session=True)
+                pending = API.copy()
+            else:
+                for name, (folder, port, task) in WEB.items():
+                    cmd = taro("h5", watch=True) if task == "dev:h5" else ["npm", "run", task]
+                    if task == "dev":
+                        cmd += ["--", "--host", "127.0.0.1", "--port", str(port), "--strictPort"]
+                    with (STATE / f"{name}.log").open("w") as log:
+                        children[name] = sp.Popen(cmd, cwd=folder, stdout=log, stderr=sp.STDOUT,
+                                                  env=environment(), start_new_session=True)
+                    pending[name] = (port, "/")
+            deadline = time.monotonic() + 120
+            while pending:
+                monitor(children)
+                for name, (port, path) in list(pending.items()):
+                    if ready(name, port, path):
+                        print(f"已就绪 {name}  http://127.0.0.1:{port}{path}", flush=True)
+                        del pending[name]
+                if pending and time.monotonic() > deadline:
+                    raise RuntimeError(f"{', '.join(pending)} 启动超时，请查看 .life/ 下的 life.log 或前端日志")
+                time.sleep(0.5)
+        if action != "backend":
+            print("测试商铺 http://127.0.0.1:5173/shops/25", flush=True)
+        print("按 Ctrl+C 或 IDEA 停止按钮结束本次启动的服务", flush=True)
+        while True:
+            monitor(children)
+            time.sleep(1)
+    finally:
+        stop(children)
+
+
+def interrupt(*_):
+    raise KeyboardInterrupt
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", nargs="?", default="start", choices=["start", "backend", "frontend", "doctor", "check"])
+    args = parser.parse_args()
+    os.umask(0o077)
+    STATE.mkdir(exist_ok=True)
+    if args.action == "check":
+        build(check=True)
+        return
+    preflight(args.action)
+    # 独立运行网页无需数据库和登录密钥。
+    values = {} if args.action == "frontend" else config()
+    if args.action == "doctor":
+        print("本地端口和配置项检查通过，尚未验证数据库登录")
+        return
+    if args.action != "frontend":
+        local_keys(values)
+    build(action=args.action)
+    start(values, args.action)
+
+
+if __name__ == "__main__":
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, interrupt)
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("已取消启动或停止本次服务")
+    except (ValueError, RuntimeError, OSError, sp.SubprocessError, ElementTree.ParseError) as exc:
+        sys.exit(str(exc))

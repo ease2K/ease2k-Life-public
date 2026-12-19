@@ -1,0 +1,678 @@
+package com.ease2k.life;
+
+import com.ease2k.dto.CategoryPageQueryDTO;
+import com.ease2k.review.utils.EmailHmacUtils;
+import com.ease2k.review.utils.RedisConstants;
+import jakarta.servlet.http.Cookie;
+import java.util.List;
+import tools.jackson.databind.json.JsonMapper;
+import com.ease2k.review.entity.Shop;
+import com.ease2k.review.mapper.ShopMapper;
+import com.ease2k.review.service.IShopService;
+import com.ease2k.service.CategoryService;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.ease2k.authorization.MerchantScope;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/**
+ * 仅由隔离测试脚本启用，验证一个容器内的真实双库、缓存、鉴权与分页。
+ */
+@EnabledIfSystemProperty(named = "life.test.mysql", matches = "[0-9]+")
+@EnabledIfSystemProperty(named = "life.test.redis", matches = "[0-9]+")
+@AutoConfigureMockMvc
+@SpringBootTest(properties = {
+        "spring.profiles.active=dev",
+        "spring.datasource.url=jdbc:mysql://127.0.0.1:${life.test.mysql}/p3_test?serverTimezone=UTC",
+        "life.review.jdbc-url=jdbc:mysql://127.0.0.1:${life.test.mysql}/review_sale_test?serverTimezone=UTC",
+        "spring.datasource.username=root", "spring.datasource.password=",
+        "life.review.username=root", "life.review.password=",
+        "spring.data.redis.host=127.0.0.1", "spring.data.redis.port=${life.test.redis}", "spring.data.redis.password=",
+        "review.takeout.shop-id=25", "review.takeout.h5-url=http://127.0.0.1:5174/",
+        "review.email-hmac-secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "ease2k.jwt.admin-secret-key=integration-only-admin-key-not-for-deployment",
+        "ease2k.jwt.user-secret-key=integration-only-user-key-not-for-deployment",
+        "ease2k.wechat.secret=", "review.seckill.consumer=false"
+})
+class LifeIntegrationTest {
+    @Autowired EmailHmacUtils emailHmac;
+    @Autowired MockMvc mvc;
+    @Autowired StringRedisTemplate redis;
+    @Autowired ShopMapper shops;
+    @Autowired IShopService shopService;
+    @Autowired CategoryService categories;
+    @Autowired PlatformShops platformShops;
+    @Autowired com.ease2k.mapper.OrderMapper orderMapper;
+    @Autowired com.ease2k.task.OrderTask orderTask;
+    @Autowired JdbcTemplate takeout;
+    @Autowired TransactionTemplate reviewTx;
+    @Autowired @Qualifier("transactionManager") PlatformTransactionManager takeoutManager;
+
+    /**
+     * 两个模块分别回滚一次实际写入，验证 Mapper 和事务没有串库。
+     */
+    @Test
+    void rollbackByModule() {
+        String original = shops.selectById(25).getName();
+        reviewTx.executeWithoutResult(status -> {
+            assertThat(shopService.updateById(new Shop().setId(25L).setName("临时测试店"))).isTrue();
+            assertThat(shops.selectById(25).getName()).isEqualTo("临时测试店");
+            status.setRollbackOnly();
+        });
+        assertThat(shops.selectById(25).getName()).isEqualTo(original);
+        String query = "SELECT name FROM category WHERE id=1";
+        MerchantScope.within(25, () -> {
+            String before = takeout.queryForObject(query, String.class);
+            new TransactionTemplate(takeoutManager).executeWithoutResult(status -> {
+                assertThat(takeout.update("UPDATE category SET name='临时分类' WHERE id=1")).isOne();
+                assertThat(takeout.queryForObject(query, String.class)).isEqualTo("临时分类");
+                status.setRollbackOnly();
+            });
+            assertThat(takeout.queryForObject(query, String.class)).isEqualTo(before);
+            return null;
+        });
+    }
+
+    /**
+     * 同线程交替执行 PageHelper 与点评查询，检查计数、页长和序列化格式。
+     * @throws Exception 模拟接口调用失败
+     */
+    @Test
+    void pagination() throws Exception {
+        var query = new CategoryPageQueryDTO();
+        query.setPage(1);
+        query.setPageSize(1);
+        var page = MerchantScope.within(25, () -> categories.pageQuery(query));
+        assertThat(page.getTotal()).isEqualTo(2);
+        assertThat(page.getRecords()).hasSize(1);
+        mvc.perform(get("/shop/of/name?current=2")).andExpect(jsonPath("$.data.length()").value(10))
+                .andExpect(jsonPath("$.data[0].id").value(10));
+        mvc.perform(get("/shop/25")).andExpect(jsonPath("$.data.createTime").value(
+                org.hamcrest.Matchers.containsString("T"))).andExpect(jsonPath("$.data.distance").doesNotHaveJsonPath());
+        mvc.perform(get("/user/menu")).andExpect(jsonPath("$.code").value(1));
+    }
+
+    /**
+     * 仅修改临时 Redis，验证状态变化、故障降级、异常响应与三个身份入口。
+     * @throws Exception 模拟接口调用失败
+     */
+    @Test
+    void apiBoundaries() throws Exception {
+        for (String value : new String[]{"1", "0", "invalid"}) {
+            redis.opsForValue().set("shop:status", value);
+            String expected = switch (value) {
+                case "1" -> "OPEN";
+                case "0" -> "CLOSED";
+                default -> "UNKNOWN";
+            };
+            mvc.perform(get("/shop/25/takeout/status")).andExpect(jsonPath("$.data").value(expected));
+        }
+        mvc.perform(get("/user/shop/status")).andExpect(jsonPath("$.code").value(0));
+        redis.delete("shop:status");
+        mvc.perform(get("/shop/1/takeout/status")).andExpect(jsonPath("$.data").value("DISABLED"));
+        mvc.perform(get("/shop/999999")).andExpect(jsonPath("$.success").value(false));
+        mvc.perform(post("/user/login").contentType("application/json").content("{}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(false));
+        mvc.perform(get("/user/me")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/shop/25/takeout")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/user/shoppingCart/list")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/admin/category/page")).andExpect(status().isUnauthorized());
+    }
+    /**
+     * 仅在隔离 Redis 模拟邮件已送达，走真实注册、登录和会话写入。
+     * @param email 测试账号
+     * @return 本次登录的点评令牌
+     * @throws Exception 模拟登录失败
+     */
+    private String login(String email) throws Exception {
+        redis.opsForValue().set(RedisConstants.EMAIL_CODE_KEY + emailHmac.digest(email), "123456",
+                RedisConstants.EMAIL_CODE_TTL);
+        var result = mvc.perform(post("/user/login").contentType("application/json")
+                .content("{\"email\":\"" + email + "\",\"code\":\"123456\"}"))
+                .andExpect(jsonPath("$.success").value(true)).andReturn();
+        return new JsonMapper().readTree(result.getResponse().getContentAsByteArray()).get("data").asString();
+    }
+
+    /**
+     * 还原顾客端收到的非秘密标识与仅浏览器可携带的 Cookie。
+     * @param header 顾客请求头
+     * @param cookie 浏览器凭据
+     */
+    private record Entry(String header, Cookie cookie) {}
+
+    /**
+     * 验证入口只返回固定页面，原会话令牌与 Cookie 均不出现在地址中。
+     * @param token 点评登录令牌
+     * @param orders 是否从个人中心进入
+     * @return 顾客会话
+     * @throws Exception 模拟跳转失败
+     */
+    private Entry enter(String token, boolean orders) throws Exception {
+        var response = mvc.perform(post(orders ? "/user/takeout/orders" : "/shop/25/takeout")
+                        .header("authorization", token))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.success").value(true)).andReturn().getResponse();
+        var cookie = response.getCookie("life_customer");
+        assertThat(cookie).isNotNull();
+        assertThat(cookie.isHttpOnly()).isTrue();
+        assertThat(cookie.getPath()).isEqualTo("/user");
+        String url = new JsonMapper().readTree(response.getContentAsByteArray()).get("data").asString();
+        String start = "http://127.0.0.1:5174/#/pages/" + (orders ? "orders" : "index") + "/index?life=";
+        assertThat(url).startsWith(start).doesNotContain(token, cookie.getValue());
+        return new Entry("life:" + url.substring(start.length()), cookie);
+    }
+
+    /**
+     * 验证首次点餐、重复登录、不同用户购物袋隔离、打烊查单及两种退出。
+     * @throws Exception 模拟接口调用失败
+     */
+    @Test
+    void lifeSignIn() throws Exception {
+        String cart = "/user/shoppingCart/list";
+        String first = login("alice@example.com");
+        mvc.perform(get("/user/me").header("authorization", first))
+                .andExpect(jsonPath("$.data.takeoutOrders").value(true));
+        mvc.perform(post("/user/takeout/orders")).andExpect(status().isUnauthorized());
+        redis.opsForValue().set("shop:status", "1");
+        Entry alice = enter(first, false);
+        mvc.perform(post("/user/shoppingCart/add").header("authentication", alice.header).cookie(alice.cookie)
+                .contentType("application/json").content("{\"dishId\":2}"))
+                .andExpect(jsonPath("$.code").value(1)).andExpect(jsonPath("$.data[0].dishId").value(2));
+        mvc.perform(get(cart).header("authentication", alice.header)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/user/user/h5/approve").header("authentication", alice.header).cookie(alice.cookie))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/admin/category/page").header("authentication", alice.header).cookie(alice.cookie))
+                .andExpect(status().isUnauthorized());
+        Entry bob = enter(login("bob@example.com"), false);
+        mvc.perform(get(cart).header("authentication", alice.header).cookie(bob.cookie))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(cart).header("authentication", bob.header).cookie(bob.cookie))
+                .andExpect(jsonPath("$.data.length()").value(0));
+        mvc.perform(post("/user/user/logout").header("authentication", bob.header).cookie(bob.cookie))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get(cart).header("authentication", bob.header).cookie(bob.cookie))
+                .andExpect(status().isUnauthorized());
+
+        redis.opsForValue().set("shop:status", "0");
+        mvc.perform(post("/shop/25/takeout").header("authorization", first))
+                .andExpect(jsonPath("$.success").value(false)).andExpect(cookie().doesNotExist("life_customer"));
+        String next = login("alice@example.com");
+        Entry again = enter(next, true);
+        mvc.perform(get("/user/order/historyOrders?page=1&pageSize=10").header("authentication", again.header)
+                .cookie(again.cookie)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get(cart).header("authentication", again.header).cookie(again.cookie))
+                .andExpect(jsonPath("$.data[0].dishId").value(2));
+        mvc.perform(post("/user/logout").header("authorization", next)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get(cart).header("authentication", again.header).cookie(again.cookie))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(cart).header("authentication", alice.header).cookie(alice.cookie))
+                .andExpect(jsonPath("$.code").value(1));
+        assertThat(takeout.queryForObject("SELECT COUNT(*) FROM user WHERE openid LIKE 'life:%'", Long.class))
+                .isEqualTo(2L);
+    }
+
+    /**
+     * 为隔离库中的员工生成仅供本次登录的密码。
+     * @param username 测试账号
+     * @return 员工令牌
+     * @throws Exception 登录失败
+     */
+    private String employee(String username) throws Exception {
+        String password = "Test!" + java.util.UUID.randomUUID();
+        String hash = at.favre.lib.crypto.bcrypt.BCrypt.withDefaults().hashToString(10, password.toCharArray());
+        takeout.update("UPDATE life_employee SET password=?,status=1 WHERE username=?", hash, username);
+        return signInEmployee(username, password);
+    }
+
+    /**
+     * 验证真实的店长初始密码登录。
+     * @param username 员工名
+     * @param password 测试密码
+     * @return 员工令牌
+     * @throws Exception 模拟请求失败
+     */
+    private String signInEmployee(String username, String password) throws Exception {
+        var response = mvc.perform(post("/admin/employee/login").contentType("application/json")
+                .content(new JsonMapper().writeValueAsString(java.util.Map.of("username", username, "password", password))))
+                .andExpect(jsonPath("$.code").value(1)).andReturn().getResponse();
+        var json = new JsonMapper();
+        var login = json.readTree(response.getContentAsByteArray()).get("data");
+        String token = login.get("token").asString();
+        // 所有新建、重置及直接更新密码的测试账号都必须先走完真实改密流程。
+        mvc.perform(get("/admin/employee/me").header("token", token)).andExpect(jsonPath("$.data.mustChange").value(true));
+        mvc.perform(get("/admin/merchant/current").header("token", token)).andExpect(status().isForbidden());
+        String next = "Updated!" + java.util.UUID.randomUUID();
+        mvc.perform(put("/admin/employee/editPassword").header("token", token).contentType("application/json")
+                .content(json.writeValueAsString(java.util.Map.of("empId", login.get("id").asLong(),
+                        "oldPassword", password, "newPassword", next)))).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/admin/employee/me").header("token", token)).andExpect(status().isUnauthorized());
+        var fresh = mvc.perform(post("/admin/employee/login").contentType("application/json")
+                .content(json.writeValueAsString(java.util.Map.of("username", username, "password", next))))
+                .andExpect(jsonPath("$.code").value(1)).andReturn().getResponse();
+        String active = json.readTree(fresh.getContentAsByteArray()).get("data").get("token").asString();
+        mvc.perform(get("/admin/employee/me").header("token", active)).andExpect(jsonPath("$.data.mustChange").value(false));
+        return active;
+    }
+
+    /**
+     * 两个员工交替访问，校验门店归属、冷热菜单、开关、库存和顾客订单隔离。
+     * @throws Exception 模拟请求失败
+     */
+    @Test
+    void merchants() throws Exception {
+        String owner = employee("shop2");
+        String admin = employee("admin");
+        mvc.perform(get("/admin/merchant/current?shopId=25").header("token", owner))
+                .andExpect(jsonPath("$.data.id").value(2));
+        mvc.perform(get("/admin/merchant/current?shopId=2").header("token", admin))
+                .andExpect(jsonPath("$.data.id").value(25));
+        mvc.perform(get("/user/menu?shopId=1")).andExpect(status().isForbidden());
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(get("/user/menu?shopId=2")).andExpect(jsonPath("$.data.dishes.length()").value(2))
+                    .andExpect(jsonPath("$.data.dishes[*].name").value(org.hamcrest.Matchers.hasItem("招牌热干面")));
+            mvc.perform(get("/user/menu?shopId=25")).andExpect(jsonPath("$.data.dishes.length()").value(2))
+                    .andExpect(jsonPath("$.data.dishes[*].name").value(org.hamcrest.Matchers.hasItem("柠檬茶")));
+        }
+        mvc.perform(get("/user/shop/delivery?shopId=2")).andExpect(jsonPath("$.data.name").value("早安三镇·热干面"));
+        redis.opsForValue().set("shop:status", "1");
+        mvc.perform(put("/admin/shop/0?shopId=25").header("token", owner)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/shop/2/takeout/status")).andExpect(jsonPath("$.data").value("CLOSED"));
+        mvc.perform(get("/shop/25/takeout/status")).andExpect(jsonPath("$.data").value("OPEN"));
+        mvc.perform(put("/admin/shop/1").header("token", owner)).andExpect(jsonPath("$.code").value(1));
+        String token = login("bob@example.com");
+        mvc.perform(post("/shop/2/takeout").header("authorization", token))
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.endsWith("&shopId=2")));
+        Entry user = enter(token, true);
+        long uid = Long.parseLong(user.header.substring(5, user.header.indexOf('.')));
+        takeout.update("INSERT INTO address_book(id,user_id,consignee,phone,detail) VALUES(100,?,'测试','123','测试地址')", uid);
+        String add = "/user/shoppingCart/add?shopId=2";
+        mvc.perform(post(add).cookie(user.cookie).header("authentication", user.header)
+                .contentType("application/json").content("{\"dishId\":2}")).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(post(add).cookie(user.cookie).header("authentication", user.header)
+                .contentType("application/json").content("{\"dishId\":3}")).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/user/shoppingCart/list?shopId=25").cookie(user.cookie).header("authentication", user.header))
+                .andExpect(jsonPath("$.data.length()").value(0));
+        String stock = "/admin/merchant/stock";
+        mvc.perform(get(stock).header("token", owner)).andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].productId").exists());
+        String sold = "{\"kind\":\"dish\",\"productId\":3,\"expected\":10,\"available\":0}";
+        mvc.perform(put(stock).header("token", admin).contentType("application/json").content(sold))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(put(stock).header("token", owner).contentType("application/json").content(sold))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/user/menu?shopId=2")).andExpect(jsonPath("$.data.dishes.length()").value(1));
+        String submit = "/user/order/submit?shopId=2";
+        mvc.perform(post(submit).cookie(user.cookie).header("authentication", user.header)
+                .contentType("application/json").content("{\"addressBookId\":100,\"tablewareNumber\":0,\"tablewareStatus\":0,\"deliveryStatus\":1}"))
+                .andExpect(jsonPath("$.msg").value(StockMessageConstant.SHORTAGE));
+        assertThat(takeout.queryForObject("SELECT COUNT(*) FROM life_orders WHERE merchant_id=2", Long.class)).isZero();
+        mvc.perform(put(stock).header("token", owner).contentType("application/json")
+                .content("{\"kind\":\"dish\",\"productId\":3,\"expected\":0,\"available\":1}"))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(post(submit).cookie(user.cookie).header("authentication", user.header)
+                .contentType("application/json").content("{\"addressBookId\":100,\"tablewareNumber\":0,\"tablewareStatus\":0,\"deliveryStatus\":1}")).andExpect(jsonPath("$.code").value(1));
+        // 两次人工调整应有且仅有两条记录，跨店失败和自动扣减都不能记为员工调整。
+        mvc.perform(get("/admin/audit?action=STOCK&actor=shop2").header("token", owner))
+                .andExpect(jsonPath("$.data.total").value(2));
+        String quantity = "SELECT available FROM life_stock WHERE merchant_id=2 AND product_id=3 AND kind='dish'";
+        assertThat(takeout.queryForObject(quantity, Long.class)).isZero();
+        Long order = takeout.queryForObject("SELECT id FROM life_orders WHERE merchant_id=2", Long.class);
+        // 同一订单、同一统计区间切换员工，缓存命中也必须执行本店隔离。
+        mvc.perform(get("/admin/order/details/" + order).header("token", admin)).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(get("/admin/order/details/" + order).header("token", owner)).andExpect(jsonPath("$.code").value(1));
+        var day = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"));
+        String report = "/admin/report/userStatistics?begin=" + day.minusDays(1) + "&end=" + day.plusDays(1);
+        mvc.perform(get(report).header("token", owner)).andExpect(jsonPath("$.data.totalUserList").value("0,1,1"));
+        mvc.perform(get(report).header("token", admin)).andExpect(jsonPath("$.data.totalUserList").value("0,0,0"));
+        mvc.perform(get("/user/takeout/shops").header("authorization", token)).andExpect(jsonPath("$.data.length()").value(2));
+        mvc.perform(post("/user/takeout/orders?shopId=2").header("authorization", token))
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.endsWith("&shopId=2")));
+        String cancel = "/user/order/cancel/" + order;
+        mvc.perform(put(cancel + "?shopId=25").cookie(user.cookie).header("authentication", user.header))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(put(cancel + "?shopId=2").cookie(user.cookie).header("authentication", user.header))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(put(cancel + "?shopId=2").cookie(user.cookie).header("authentication", user.header));
+        assertThat(takeout.queryForObject(quantity, Long.class)).isOne();
+
+        assertThat(takeout.queryForObject("SELECT COUNT(*) FROM life_audit WHERE action='ORDER_CANCEL' "
+                + "AND actor_id IS NULL AND target_id=?", Long.class, order)).isOne();
+
+        // 超时任务没有 HTTP 上下文，须按门店重新绑定并执行回补。
+        mvc.perform(post(add).cookie(user.cookie).header("authentication", user.header)
+                .contentType("application/json").content("{\"dishId\":3}")).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(post(submit).cookie(user.cookie).header("authentication", user.header)
+                .contentType("application/json").content("{\"addressBookId\":100,\"tablewareNumber\":0,\"tablewareStatus\":0,\"deliveryStatus\":1}"))
+                .andExpect(jsonPath("$.code").value(1));
+        assertThat(takeout.queryForObject(quantity, Long.class)).isZero();
+        takeout.update("UPDATE life_orders SET order_time=NOW()-INTERVAL 2 DAY WHERE merchant_id=2 AND status=1");
+        orderTask.processTimeoutOrder();
+        assertThat(takeout.queryForObject(quantity, Long.class)).isOne();
+        assertThat(takeout.queryForObject("SELECT COUNT(*) FROM life_orders WHERE merchant_id=2 AND status=6",
+                Long.class)).isEqualTo(2L);
+    }
+
+    /**
+     * 两个并发事务抢最后一份套餐，只有一个提交成功。
+     * @throws Exception 并发执行失败
+     */
+    @Test
+    void lastServing() throws Exception {
+        takeout.update("UPDATE life_stock SET available=1 WHERE merchant_id=25 AND kind='setmeal' AND product_id=1");
+        var start = new java.util.concurrent.CyclicBarrier(2);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Boolean> reserve = () -> {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                try {
+                    return MerchantScope.within(25, () -> new TransactionTemplate(takeoutManager).execute(tx ->
+                            takeout.update("INSERT INTO order_detail(order_id,setmeal_id,name,number,amount) "
+                                    + "VALUES(999,1,'最后一份',1,15)") == 1));
+                } catch (org.springframework.dao.DataAccessException failure) {
+                    assertThat(failure.getMostSpecificCause().getMessage()).contains("LIFE_STOCK_SHORTAGE");
+                    return false;
+                }
+            };
+            var first = pool.submit(reserve);
+            var second = pool.submit(reserve);
+            assertThat(first.get()).isNotEqualTo(second.get());
+        }
+        assertThat(takeout.queryForObject("SELECT available FROM life_stock WHERE merchant_id=25 AND kind='setmeal' AND product_id=1", Long.class)).isZero();
+    }
+
+    /**
+     * 走同一个登录入口，验证平台与门店双向隔离、开通回滚、停用和恢复。
+     * @throws Exception 模拟管理请求失败
+     */
+    @Test
+    void platformAdministration() throws Exception {
+        MerchantScope.within(25, () -> takeout.update("INSERT INTO employee(username,name,password,permission_mask) "
+                + "VALUES('test_staff','普通员工','',31)"));
+        String platform = employee("life_platform");
+        String staff = employee("test_staff");
+        String legacy = employee("admin");
+        String path = "/admin/platform/shops";
+        String service = path + "/3/takeout";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        for (String account : List.of(legacy, staff)) {
+            mvc.perform(get(path).header("token", account)).andExpect(status().isForbidden());
+            mvc.perform(post(service).header("token", account).contentType("application/json")
+                    .content("{\"username\":\"shop3\"}")).andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/admin/employee/me").header("token", staff)).andExpect(jsonPath("$.data.role").value("STAFF"));
+        mvc.perform(get("/admin/employee/me").header("token", platform))
+                .andExpect(jsonPath("$.data.role").value("PLATFORM")).andExpect(jsonPath("$.data.admin").value(false))
+                .andExpect(jsonPath("$.data.permissions.length()").value(0));
+        for (String target : List.of("/admin/merchant/current", "/admin/dish/page", "/admin/employee/page",
+                "/admin/order/statistics", "/admin/shop/status")) {
+            mvc.perform(get(target).header("token", platform)).andExpect(status().isForbidden());
+        }
+        Long platformId = takeout.queryForObject("SELECT id FROM life_employee WHERE username='life_platform'", Long.class);
+        mvc.perform(get("/admin/employee/" + platformId).header("token", legacy)).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(put("/admin/employee/" + platformId + "/permissions").header("token", legacy)
+                .contentType("application/json").content("{\"permissions\":[]}")).andExpect(jsonPath("$.code").value(0));
+        Long staffId = takeout.queryForObject("SELECT id FROM life_employee WHERE username='test_staff'", Long.class);
+        mvc.perform(put("/admin/employee/" + staffId + "/permissions").header("token", legacy)
+                .contentType("application/json").content("{\"permissions\":[\"PLATFORM_SHOPS\"]}"))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(get(path + "?service=ENABLED&pageSize=1").header("token", platform))
+                .andExpect(jsonPath("$.data.total").value(2)).andExpect(jsonPath("$.data.records.length()").value(1));
+        mvc.perform(get(path + "?city=武汉&keyword=早安").header("token", platform))
+                .andExpect(jsonPath("$.data.records[0].id").value(2));
+        // 重名发生在新增门店之后，确认外卖事务不会留下半开通的商铺。
+        mvc.perform(post(service).header("token", platform).contentType("application/json")
+                .content("{\"username\":\"shop2\"}")).andExpect(jsonPath("$.code").value(0));
+        assertThat(takeout.queryForObject("SELECT COUNT(*) FROM life_merchant WHERE shop_id=3", Long.class)).isZero();
+        assertThat(takeout.queryForObject("SELECT COUNT(*) FROM life_audit WHERE merchant_id=3 AND actor_id IS NOT NULL "
+                + "AND action='SHOP_OPEN'", Long.class)).isZero();
+        var response = mvc.perform(post(service).header("token", platform).contentType("application/json")
+                .content("{\"username\":\"shop3\"}")).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value(1)).andReturn().getResponse();
+        String initial = new JsonMapper().readTree(response.getContentAsByteArray()).get("data").get("initialPassword").asString();
+        String owner = signInEmployee("shop3", initial);
+        mvc.perform(get("/admin/employee/me").header("token", owner)).andExpect(jsonPath("$.data.role").value("OWNER"));
+        mvc.perform(get("/admin/merchant/current").header("token", owner)).andExpect(jsonPath("$.data.id").value(3));
+        mvc.perform(get("/shop/3/takeout/status")).andExpect(jsonPath("$.data").value("CLOSED"));
+        mvc.perform(post(service).header("token", platform).contentType("application/json")
+                .content("{\"username\":\"shop3b\"}")).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(put(service).header("token", owner).contentType("application/json")
+                .content("{\"enabled\":false}")).andExpect(status().isForbidden());
+        String disable = "{\"enabled\":false}";
+        concurrentDisable();
+        mvc.perform(put(service).header("token", platform).contentType("application/json").content(disable))
+                .andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.msg").value(
+                        com.ease2k.life.constant.PlatformShopMessageConstant.ACTIVE_ORDER));
+        takeout.update("UPDATE life_orders SET status=5 WHERE merchant_id=3");
+        mvc.perform(put(service).header("token", platform).contentType("application/json").content(disable))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/user/menu?shopId=3")).andExpect(status().isForbidden());
+        mvc.perform(get("/admin/merchant/current").header("token", owner)).andExpect(status().isForbidden());
+        mvc.perform(get("/shop/3/takeout/status")).andExpect(jsonPath("$.data").value("DISABLED"));
+        mvc.perform(get(path + "?service=DISABLED").header("token", platform)).andExpect(jsonPath("$.data.total").value(1));
+        mvc.perform(put(service).header("token", platform).contentType("application/json")
+                .content("{\"enabled\":true}")).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/admin/merchant/current").header("token", owner)).andExpect(jsonPath("$.data.id").value(3));
+        assertThat(takeout.queryForObject("SELECT COUNT(*) FROM life_orders WHERE merchant_id=3", Long.class)).isOne();
+        // 结束后留在停用状态，不影响其他测试的可用门店列表。
+        mvc.perform(put(service).header("token", platform).contentType("application/json").content(disable))
+                .andExpect(jsonPath("$.code").value(1));
+    }
+
+    /**
+     * 下单事务已持有共享锁时并发停用，停用必须等提交后看见新订单并拒绝。
+     * @throws Exception 线程同步或并发查询失败
+     */
+    private void concurrentDisable() throws Exception {
+        var locked = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var order = pool.submit(() -> MerchantScope.within(3, () ->
+                    new TransactionTemplate(takeoutManager).execute(tx -> {
+                        assertThat(orderMapper.lockMerchant(3)).isTrue();
+                        locked.countDown();
+                        try {
+                            assertThat(release.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            throw new AssertionError(interrupted);
+                        }
+                        return takeout.update("INSERT INTO orders(number,status,user_id,address_book_id,order_time,amount)"
+                                + " VALUES('platform-order',2,1,1,NOW(),8)");
+                    })));
+            assertThat(locked.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            var disable = pool.submit(() -> platformShops.change(3, false));
+            try {
+                org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        disable.get(200, java.util.concurrent.TimeUnit.MILLISECONDS))
+                        .isInstanceOf(java.util.concurrent.TimeoutException.class);
+            } finally {
+                release.countDown();
+            }
+            assertThat(order.get()).isOne();
+            org.assertj.core.api.Assertions.assertThatThrownBy(disable::get)
+                    .hasCauseInstanceOf(com.ease2k.life.exception.PlatformShopException.class)
+                    .hasRootCauseMessage(com.ease2k.life.constant.PlatformShopMessageConstant.ACTIVE_ORDER);
+        }
+    }
+
+    /**
+     * 同一令牌实时增减权限，跨店和保留账号均不能通过重置入口被接管。
+     * @throws Exception 模拟管理请求失败
+     */
+    @Test
+    void merchantAccounts() throws Exception {
+        String platform = employee("life_platform");
+        String owner = employee("shop2");
+        String other = employee("admin");
+        String owners = "/admin/platform/shops/2/owners";
+        var directory = mvc.perform(get(owners).header("token", platform))
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].username").value("shop2"))
+                .andExpect(jsonPath("$.data[0].password").doesNotExist()).andReturn().getResponse();
+        long ownerId = new JsonMapper().readTree(directory.getContentAsByteArray()).get("data").get(0).get("id").asLong();
+        String target = owners + "/" + ownerId;
+        mvc.perform(get(owners).header("token", owner)).andExpect(status().isForbidden());
+        mvc.perform(put(target + "/status").header("token", platform).contentType("application/json")
+                .content("{\"enabled\":false}")).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/admin/employee/me").header("token", owner)).andExpect(status().isUnauthorized());
+        mvc.perform(put(target + "/status").header("token", platform).contentType("application/json")
+                .content("{\"enabled\":true}")).andExpect(jsonPath("$.code").value(1));
+        // 恢复账号不能恢复禁用前的会话。
+        mvc.perform(get("/admin/employee/me").header("token", owner)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/admin/platform/shops/25/owners/" + ownerId + "/reset-password").header("token", platform))
+                .andExpect(jsonPath("$.code").value(0));
+        owner = resetAndLogin(target + "/reset-password", platform, owner, "shop2");
+
+        // 直接提交角色和门店字段也只能创建本店零权限员工。
+        var created = mvc.perform(post("/admin/employee?shopId=25").header("token", owner)
+                .contentType("application/json").content("""
+                {"username":"sales63","name":"测试员工","phone":"13800000000","sex":"0",
+                 "idNumber":"000000000000000000","permissionMask":95,"role":"OWNER"}
+                """)).andExpect(jsonPath("$.code").value(1)).andReturn().getResponse();
+        String initial = new JsonMapper().readTree(created.getContentAsByteArray()).get("data").get("initialPassword").asString();
+        String staff = signInEmployee("sales63", initial);
+        String page = "/admin/employee/page?page=1&pageSize=10&name=sales63";
+        var result = mvc.perform(get(page).header("token", owner)).andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].role").value("STAFF"))
+                .andExpect(jsonPath("$.data.records[0].permissions.length()").value(0)).andReturn().getResponse();
+        long id = new JsonMapper().readTree(result.getContentAsByteArray()).get("data").get("records").get(0).get("id").asLong();
+        String permissions = "/admin/employee/" + id + "/permissions";
+        String reset = "/admin/merchant/staff/" + id + "/reset-password";
+        mvc.perform(get(page).header("token", other)).andExpect(jsonPath("$.data.total").value(0));
+        mvc.perform(post(reset + "?shopId=2").header("token", other)).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(post(reset).header("token", staff)).andExpect(status().isForbidden());
+        mvc.perform(post("/admin/merchant/staff/" + ownerId + "/reset-password").header("token", owner))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(post(owners + "/" + id + "/reset-password").header("token", platform))
+                .andExpect(jsonPath("$.code").value(0));
+        String orders = "/admin/order/statistics";
+        mvc.perform(get(orders).header("token", staff)).andExpect(status().isForbidden());
+        String grant = "{\"permissions\":[\"ORDERS\"]}";
+        mvc.perform(put(permissions).header("token", staff).contentType("application/json").content(grant))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(permissions).header("token", owner).contentType("application/json").content(grant))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get(orders).header("token", staff)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/admin/merchant/stock").header("token", staff)).andExpect(status().isForbidden());
+        mvc.perform(put(permissions).header("token", owner).contentType("application/json")
+                .content("{\"permissions\":[]}")).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get(orders).header("token", staff)).andExpect(status().isForbidden());
+        staff = resetAndLogin(reset, owner, staff, "sales63");
+        mvc.perform(put(permissions).header("token", owner).contentType("application/json")
+                .content("""
+                        {"permissions":["ORDER_PROCESS","STOCK_EDIT","DASHBOARD"]}
+                        """)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get(orders).header("token", staff)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/admin/merchant/stock").header("token", staff)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/admin/workspace/businessData").header("token", staff)).andExpect(status().isForbidden());
+        mvc.perform(get("/admin/workspace/overview").header("token", staff))
+                .andExpect(jsonPath("$.data.business").doesNotExist());
+        for (String path : List.of("/admin/order/cancel", "/admin/order/rejection", "/admin/dish", "/admin/setmeal")) {
+            mvc.perform(put(path).header("token", staff).contentType("application/json").content("{}"))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/admin/audit").header("token", staff)).andExpect(status().isForbidden());
+        // 只读岗位可以看订单和菜单，不能执行任何处理、调价、调库存或日志管理。
+        mvc.perform(put(permissions).header("token", owner).contentType("application/json")
+                .content("""
+                        {"permissions":["ORDER_VIEW","CATALOG_VIEW"]}
+                        """)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get(orders).header("token", staff)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/admin/dish/page?page=1&pageSize=5").header("token", staff))
+                .andExpect(jsonPath("$.code").value(1));
+        for (String path : List.of("/admin/order/confirm", "/admin/order/delivery/1", "/admin/order/complete/1",
+                "/admin/merchant/stock", "/admin/dish", "/admin/category")) {
+            mvc.perform(put(path).header("token", staff).contentType("application/json").content("{}"))
+                    .andExpect(status().isForbidden());
+        }
+        String revoke = "/admin/merchant/staff/" + id + "/revoke";
+        mvc.perform(post(revoke).header("token", other)).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(post(revoke).header("token", owner)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get(orders).header("token", staff)).andExpect(status().isUnauthorized());
+        String audit = "/admin/audit?shopId=2&actor=shop2&action=REVOKE";
+        mvc.perform(get(audit).header("token", other)).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(get(audit + "&from=2000-01-01&to=2099-12-31").header("token", owner))
+                .andExpect(jsonPath("$.data.total").value(1)).andExpect(jsonPath("$.data.records[0].occurredAt").isString());
+        mvc.perform(get(audit + "&to=2000-01-01").header("token", owner)).andExpect(jsonPath("$.data.total").value(0));
+        mvc.perform(get(audit + "&from=2030-01-01&to=2020-01-01").header("token", owner))
+                .andExpect(jsonPath("$.msg").value(com.ease2k.life.constant.AuditMessageConstant.FILTER));
+        mvc.perform(get(audit).header("token", platform)).andExpect(jsonPath("$.data.records[0].targetId").value(String.valueOf(id)));
+        mvc.perform(post(target + "/revoke").header("token", platform)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/admin/employee/me").header("token", owner)).andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * 校验重置响应禁止缓存，旧会话失效，新密码可登录。
+     * @param path 重置入口
+     * @param operator 操作人令牌
+     * @param previous 旧令牌
+     * @param username 被重置的账号
+     * @return 新会话令牌
+     * @throws Exception 模拟请求失败
+     */
+    private String resetAndLogin(String path, String operator, String previous, String username) throws Exception {
+        var response = mvc.perform(post(path).header("token", operator)).andExpect(jsonPath("$.code").value(1))
+                .andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse();
+        mvc.perform(get("/admin/employee/me").header("token", previous)).andExpect(status().isUnauthorized());
+        String password = new JsonMapper().readTree(response.getContentAsByteArray()).get("data").get("initialPassword").asString();
+        return signInEmployee(username, password);
+    }
+
+    /**
+     * 模拟连续错误登录，验证失败计数不会被异常回滚，锁定时正确密码也不能进入。
+     * @throws Exception 登录请求失败
+     */
+    @Test
+    void failedLoginsLockAccount() throws Exception {
+        MerchantScope.within(25, () -> takeout.update("INSERT INTO employee(username,name,password) "
+                + "VALUES('lock64','锁定测试','temporary')"));
+        String login = "/admin/employee/login";
+        for (int i = 0; i < 5; i++) {
+            mvc.perform(post(login).contentType("application/json").content("""
+                    {"username":"lock64","password":"wrong"}
+                    """)).andExpect(jsonPath("$.code").value(0));
+        }
+        mvc.perform(post(login).contentType("application/json").content("""
+                {"username":"lock64","password":"temporary"}
+                """)).andExpect(jsonPath("$.msg").value(com.ease2k.life.constant.MerchantAccountMessageConstant.LOCKED));
+        takeout.update("UPDATE life_account_security SET locked_until=NOW()-INTERVAL 1 SECOND WHERE employee_id="
+                + "(SELECT id FROM life_employee WHERE username='lock64')");
+        signInEmployee("lock64", "temporary");
+        assertThat(takeout.queryForObject("SELECT COUNT(*) FROM life_account_security s JOIN life_employee e "
+                + "ON e.id=s.employee_id WHERE username='lock64' AND failures=0 AND last_login IS NOT NULL "
+                + "AND last_ip IS NOT NULL", Long.class)).isOne();
+    }
+
+    /**
+     * 在隔离库内模拟调价及已支付订单退款，状态和审计需共同回滚。
+     */
+    @Test
+    void auditRollsBackWithBusiness() {
+        String count = "SELECT COUNT(*) FROM life_audit WHERE merchant_id=25 "
+                + "AND action IN ('DISH_PRICE','SETMEAL_PRICE','REFUND')";
+        long before = takeout.queryForObject(count, Long.class);
+        MerchantScope.within(25, () -> new TransactionTemplate(takeoutManager).execute(tx -> {
+            takeout.update("UPDATE dish SET price=price+1 WHERE id=1");
+            takeout.update("UPDATE setmeal SET price=price+1 WHERE id=1");
+            takeout.update("INSERT INTO orders(number,status,user_id,address_book_id,order_time,amount,pay_status)"
+                    + " VALUES('audit-refund',2,1,1,NOW(),8,1)");
+            takeout.update("UPDATE orders SET status=6,pay_status=2 WHERE number='audit-refund'");
+            takeout.update("UPDATE orders SET status=6,pay_status=2 WHERE number='audit-refund'");
+            assertThat(takeout.queryForObject(count, Long.class)).isEqualTo(before + 3);
+            tx.setRollbackOnly();
+            return null;
+        }));
+        assertThat(takeout.queryForObject(count, Long.class)).isEqualTo(before);
+    }
+}

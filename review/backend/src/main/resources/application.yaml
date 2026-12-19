@@ -1,0 +1,61 @@
+server:
+  port: 8081
+spring:
+  application:
+    name: ease2k-review
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # 本地连接要求使用 TLS，避免明文连接认证时需要获取服务器公钥。
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://127.0.0.1:3306/ease2k_review?sslMode=REQUIRED&serverTimezone=UTC}
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:}
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      lettuce:
+        pool:
+          max-active: 10
+          max-idle: 10
+          min-idle: 1
+          time-between-eviction-runs: 10s
+  mail:
+    host: ${MAIL_HOST:smtpdm.aliyun.com}
+    port: ${MAIL_PORT:465}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          ssl:
+            enable: true
+          starttls:
+            enable: false
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+  jackson:
+    default-property-inclusion: non_null # 忽略值为 null 的字段
+mybatis-plus:
+  mapper-locations: classpath*:review-mapper/*.xml
+  type-aliases-package: com.ease2k.review.entity
+logging:
+  level:
+    com.ease2k.review: debug
+review:
+  # 同一环境的所有实例共用一份 Base64 编码的 32 字节随机密钥。
+  email-hmac-secret: ${EMAIL_HMAC_SECRET}
+  # 从 backend 目录启动后端时，上传图片直接写入 Nginx 的静态资源目录。
+  # 上传文件独立于 React 构建产物和旧版静态页面。
+  image-upload-dir: ${IMAGE_UPLOAD_DIR:src/main/resources/nginx-1.18.0/html/imgs}
+  mail:
+    from: ${MAIL_FROM:${MAIL_USERNAME:}}
+    reply-to: ${MAIL_REPLY_TO:}
+  # 本地示例仅将 25 号虚拟餐厅接到 Takeout 顾客端，店铺 ID 为 0 时关闭。
+  takeout:
+    shop-id: ${TAKEOUT_SHOP_ID:25}
+    h5-url: ${TAKEOUT_H5_URL:http://127.0.0.1:5174/}
+    # 后端直连营业状态接口，不依赖顾客端开发服务器。
+    status-url: ${TAKEOUT_STATUS_URL:http://127.0.0.1:8080/user/shop/status}

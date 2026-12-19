@@ -1,0 +1,1110 @@
+openapi: 3.0.3
+info:
+  title: ease2k-review API
+  version: 1.0.0
+  description: |
+    根据项目当前 Spring MVC Controller 和实体类整理。
+    登录成功后在 authorization 请求头中直接传入 Token。登录状态有效期 24 小时，携带有效 Token 访问时重新计时。
+    秒杀订单号以字符串传输。活动起止时间使用北京时间，包含开始时刻，不含结束时刻。
+servers:
+  - url: http://localhost:8081
+    description: 本地开发服务
+tags:
+  - name: 用户
+  - name: 博客
+  - name: 关注
+  - name: 商铺
+  - name: 商铺类型
+  - name: 图片上传
+  - name: 优惠券
+  - name: 优惠券订单
+  - name: 访客统计
+  - name: 笔记评论
+paths:
+  /blog-comments/of/{blogId}:
+    get:
+      tags: [笔记评论]
+      summary: 查询笔记评论或楼层回复
+      description: data 包含 items、hasMore 和全篇可见评论数 total，每页 10 条。删除楼层只保留占位及回复数。
+      parameters:
+        - name: blogId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - { $ref: '#/components/parameters/CurrentPage' }
+        - name: parent
+          in: query
+          description: 一级列表传零，查询回复传根评论 ID
+          schema: { type: integer, format: int64, minimum: 0, default: 0 }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [latest, hot], default: latest }
+      responses:
+        '200':
+          description: 统一业务响应
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              example:
+                success: true
+                data:
+                  total: 1
+                  hasMore: false
+                  items:
+                    - { id: 1, userId: 2, name: 小林, content: 推荐, parentId: 0, answerId: 0, replies: 0, liked: 1, isLike: false, mine: false, deleted: false, createTime: '2026-12-19 11:00:00' }
+  /blog-comments/{blogId}:
+    post:
+      tags: [笔记评论]
+      summary: 发表评论或二级回复
+      description: 返回新评论 ID，回复二级评论时仍归入原楼层。
+      security: [{ LoginToken: [] }]
+      parameters:
+        - name: blogId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string, minLength: 1, maxLength: 255 }
+                answerId: { type: integer, format: int64, nullable: true, description: 直接回复的评论 ID，一级评论省略 }
+      responses:
+        '200':
+          description: 统一业务响应
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
+  /blog-comments/{blogId}/item/{id}:
+    delete:
+      tags: [笔记评论]
+      summary: 删除本人评论
+      description: 逻辑删除，保留其他用户的回复。
+      security: [{ LoginToken: [] }]
+      parameters:
+        - name: blogId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: 统一业务响应
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
+  /blog-comments/{blogId}/item/{id}/like:
+    put:
+      tags: [笔记评论]
+      summary: 设置评论点赞状态
+      description: 返回操作后的点赞总数。
+      security: [{ LoginToken: [] }]
+      parameters:
+        - name: blogId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - { $ref: '#/components/parameters/Id' }
+        - name: liked
+          in: query
+          required: true
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: 统一业务响应
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
+  /uv:
+    get:
+      tags: [访客统计]
+      summary: 只读查询全站今日 UV（北京时间）
+      responses:
+        '200':
+          description: 统一响应，成功时 data 为今日访客估算值
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              example: { success: true, data: 12 }
+    post:
+      tags: [访客统计]
+      summary: 上报访问并查询全站今日 UV（北京时间）
+      parameters:
+        - name: X-Visitor-Id
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: 统一响应，成功时 data 为今日访客估算值
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              example: { success: true, data: 12 }
+  /uv/shop/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int64 }
+    get:
+      tags: [访客统计]
+      summary: 只读查询商铺今日 UV（北京时间）
+      responses:
+        '200':
+          description: 统一响应，成功时 data 为今日访客估算值
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              example: { success: true, data: 12 }
+    post:
+      tags: [访客统计]
+      summary: 上报访问并查询商铺今日 UV（北京时间）
+      parameters:
+        - name: X-Visitor-Id
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: 统一响应，成功时 data 为今日访客估算值
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              example: { success: true, data: 12 }
+  /user/code:
+    post:
+      tags: [用户]
+      summary: 发送邮箱验证码
+      description: 同一邮箱每 60 秒可发送一次，6 位数字验证码有效期为 5 分钟。
+      parameters:
+        - name: email
+          in: query
+          required: true
+          schema: { type: string, format: email, maxLength: 255, example: user@example.com }
+      responses:
+        '200':
+          description: 统一业务响应
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              example: { success: true }
+  /user/login:
+    post:
+      tags: [用户]
+      summary: 用户登录
+      description: 邮箱配合验证码或密码登录，二选一。仅验证码登录可自动注册。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginForm' }
+      responses:
+        '200':
+          description: 统一业务响应
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              example: { success: true, data: '0123456789abcdef0123456789abcdef' }
+  /user/password:
+    post:
+      tags: [用户]
+      summary: 通过邮箱验证码设置或重置密码
+      description: 仅支持已注册邮箱，验证码和登录共用且只能使用一次。成功后不签发令牌。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordForm' }
+      responses:
+        '200':
+          description: 密码设置结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+  /user/logout:
+    post:
+      tags: [用户]
+      summary: 用户登出
+      description: 仅注销当前请求携带的 Token。
+      security:
+        - LoginToken: []
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: 统一业务响应
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              example: { success: true }
+  /user/me:
+    get:
+      tags: [用户]
+      summary: 获取当前用户
+      description: 返回当前用户的基本信息。Life 启用顾客端时，data.takeoutOrders 为 true。
+      security:
+        - LoginToken: []
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: 统一业务响应
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              example: { success: true, data: { id: 1, nickName: user_demo, icon: "" } }
+  /user/takeout/shops:
+    get:
+      tags: [用户]
+      summary: 获取 Life 已开通外卖的门店列表
+      security: [{ LoginToken: [] }]
+      responses:
+        '200':
+          description: data 为门店编号及名称，包含已打烊的商铺。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer, format: int64 }
+                        name: { type: string }
+        '401':
+          description: 未登录或登录已过期
+  /user/takeout/orders:
+    post:
+      tags: [用户]
+      summary: 从 Life 个人中心进入顾客订单页
+      description: 仅单体提供。允许打烊时查单，使用与点餐相同的顾客身份。
+      parameters:
+        - in: query
+          name: shopId
+          schema: { type: integer, format: int64, default: 25, minimum: 1 }
+      security: [{ LoginToken: [] }]
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: 成功时写入顾客 Cookie 并返回订单页地址，未开通时 success 为 false。
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+              description: 仅顾客接口使用的 HttpOnly Cookie
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+  /user/sign:
+    post:
+      tags: [用户]
+      summary: 每日签到
+      description: 按北京时间记录当前登录用户当天的签到，重复提交仍返回成功。
+      security:
+        - LoginToken: []
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: 签到结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              example: { success: true }
+  /user/sign/count:
+    get:
+      tags: [用户]
+      summary: 查询连续签到天数
+      description: 从北京时间今天向前统计，支持跨月和跨年，今天未签返回 0。
+      security:
+        - LoginToken: []
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: 连续签到天数
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data: { type: integer, minimum: 0 }
+              example: { success: true, data: 3 }
+  /user/info/{id}:
+    get:
+      tags: [用户]
+      summary: 查询用户资料
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 资料放在 data 中，不存在时 data 为空
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/UserInfo' }
+  /blog:
+    post:
+      tags: [博客]
+      summary: 发布探店博客
+      description: userId 从当前用户上下文获取，客户端无需传入。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BlogInput' }
+      security:
+        - LoginToken: []
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: data 为新博客 ID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              example: { success: true, data: 23 }
+  /blog/{id}:
+    get:
+      tags: [博客]
+      summary: 查看单篇探店笔记
+      security: [{}, { LoginToken: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 笔记详情、作者及当前账号的点赞状态
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Blog' }
+  /blog/likes/{id}:
+    get:
+      tags: [博客]
+      summary: 查看笔记点赞榜
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 按点赞时间升序返回仍在点赞的前五位用户
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        maxItems: 5
+                        items:
+                          type: object
+                          properties:
+                            id: { type: integer, format: int64 }
+                            nickName: { type: string }
+                            icon: { type: string, nullable: true }
+  /blog/like/{id}:
+    put:
+      tags: [博客]
+      summary: 点赞或取消点赞
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: liked
+          in: query
+          description: true 点赞，false 取消，省略时切换。重复提交相同目标不会重复计数。
+          schema: { type: boolean }
+      security:
+        - LoginToken: []
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: 更新后的点赞状态和总数
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          isLike: { type: boolean }
+                          liked: { type: integer }
+              example: { success: true, data: { isLike: true, liked: 12 } }
+  /follow/{id}/{following}:
+    put:
+      tags: [关注]
+      summary: 设置关注状态
+      security: [{ LoginToken: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - { name: following, in: path, required: true, schema: { type: boolean } }
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: 成功时返回业务数据，失败时返回错误提示
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data: { type: boolean, description: 当前是否关注对方 }
+  /follow/or/not/{id}:
+    get:
+      tags: [关注]
+      summary: 查询关注状态
+      security: [{ LoginToken: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: 成功时返回业务数据，失败时返回错误提示
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data: { type: boolean, description: 当前是否关注对方 }
+  /follow/common/{id}:
+    get:
+      tags: [关注]
+      summary: 查询共同关注
+      security: [{ LoginToken: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: 成功时返回业务数据，失败时返回错误提示
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: integer, format: int64 }
+                            nickName: { type: string }
+                            icon: { type: string, nullable: true }
+  /blog/of/follow:
+    get:
+      tags: [关注]
+      summary: 滚动查询关注动态
+      security: [{ LoginToken: [] }]
+      parameters:
+        - name: last
+          in: query
+          description: 首次省略，后续传上一页 minTime，单位毫秒
+          schema: { type: integer, format: int64, minimum: 0 }
+        - name: offset
+          in: query
+          description: 上页同时间戳下已扫描的条数
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: 成功时返回业务数据，失败时返回错误提示
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          list:
+                            type: array
+                            maxItems: 10
+                            items: { $ref: '#/components/schemas/Blog' }
+                          minTime: { type: integer, format: int64 }
+                          offset: { type: integer }
+                          hasMore: { type: boolean, description: 是否还有未扫描的动态 }
+  /blog/of/me:
+    get:
+      tags: [博客]
+      summary: 分页查询当前用户的博客
+      description: 当前用户从用户上下文获取，返回当前页博客数组。
+      parameters:
+        - $ref: '#/components/parameters/CurrentPage'
+      security:
+        - LoginToken: []
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: data 为博客数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Blog' }
+  /blog/hot:
+    get:
+      tags: [博客]
+      summary: 分页查询热门博客
+      security: [{}, { LoginToken: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CurrentPage'
+      responses:
+        '200':
+          description: data 为博客数组，按点赞数降序
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Blog' }
+  /shop/{id}:
+    get:
+      tags: [商铺]
+      summary: 根据 ID 查询商铺
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 商铺详情放在 data 中
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/Shop'
+                          - type: object
+                            required: [services]
+                            properties:
+                              services:
+                                type: array
+                                description: 只列出已开通的服务，未开通返回空数组。营业状态由外卖端判断。
+                                items:
+                                  type: object
+                                  required: [type, enabled]
+                                  properties:
+                                    type: { type: string, enum: [TAKEOUT] }
+                                    enabled: { type: boolean, example: true }
+  /shop/{id}/takeout/status:
+    get:
+      tags: [商铺]
+      summary: 查询当前外卖营业状态
+      description: 无需登录。未开通不请求外卖平台，状态异常时不允许点餐。
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 商铺不存在时返回业务错误，其余情况返回即时状态。
+          headers:
+            Cache-Control:
+              schema: { type: string, example: no-store }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: string
+                        enum: [OPEN, CLOSED, DISABLED, UNKNOWN]
+                        description: 依次为营业中、休息中、未开通、无法确认
+  /shop/{id}/takeout:
+    post:
+      tags: [商铺]
+      summary: 获取指定商铺的外卖顾客端入口
+      description: 只接受商铺 ID，重新校验服务开通和实时营业状态，仅营业中可进入。Life 额外写入顾客 HttpOnly Cookie，地址片段附带配套标识，均不创建订单。
+      security: [{ LoginToken: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 成功时 data 为顾客端 URL，商铺不存在、未开通、休息中或状态不可用时 success 为 false。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              examples:
+                enabled:
+                  value: { success: true, data: 'https://order.example.com/h5/' }
+                unavailable:
+                  value: { success: false, errorMsg: 该商铺未开通外卖服务 }
+        '401':
+          description: 未登录或登录已过期
+  /shop:
+    post:
+      tags: [商铺]
+      summary: 新增商铺
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShopInput' }
+      security:
+        - LoginToken: []
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: data 为新商铺 ID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              example: { success: true, data: 15 }
+    put:
+      tags: [商铺]
+      summary: 更新商铺
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShopInput' }
+      security:
+        - LoginToken: []
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: 统一业务响应
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+  /shop/of/type:
+    get:
+      tags: [商铺]
+      summary: 按分类或附近距离分页查询商铺
+      description: 同时提供 x 和 y 时按直线距离升序，每页 5 条，最多 100 页。附近模式下 typeId 为 0 表示全部分类。省略坐标时按 ID 升序查询。
+      parameters:
+        - $ref: '#/components/parameters/City'
+        - name: typeId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+        - $ref: '#/components/parameters/CurrentPage'
+        - name: x
+          in: query
+          description: 用户经度，与纬度成对传入
+          schema: { type: number, format: double, minimum: -180, maximum: 180 }
+        - name: y
+          in: query
+          description: 用户纬度
+          schema: { type: number, format: double, minimum: -85.05112878, maximum: 85.05112878 }
+        - name: radius
+          in: query
+          description: 附近搜索半径，单位米
+          schema: { type: integer, minimum: 1, maximum: 10000, default: 5000 }
+      responses:
+        '200':
+          description: data 为商铺数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Shop' }
+  /shop/of/name:
+    get:
+      tags: [商铺]
+      summary: 按名称关键字分页查询商铺
+      description: 未指定关键词时，符合城市条件的已接入外卖商铺优先，其余按 ID 升序。
+      parameters:
+        - $ref: '#/components/parameters/City'
+        - name: name
+          in: query
+          required: false
+          schema: { type: string }
+        - $ref: '#/components/parameters/CurrentPage'
+      responses:
+        '200':
+          description: data 为商铺数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Shop' }
+  /shop-type/list:
+    get:
+      tags: [商铺类型]
+      summary: 查询商铺类型列表
+      responses:
+        '200':
+          description: data 为商铺类型数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/ShopType' }
+  /upload/blog:
+    post:
+      tags: [图片上传]
+      summary: 上传博客图片
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: 图片文件 }
+      security:
+        - LoginToken: []
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: data 为保存后的相对文件路径
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              example: { success: true, data: /blogs/1/2/example.jpg }
+  /upload/blog/delete:
+    get:
+      tags: [图片上传]
+      summary: 删除博客图片
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema: { type: string, description: 上传接口返回的文件路径 }
+      security:
+        - LoginToken: []
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: 统一业务响应
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+  /voucher:
+    post:
+      tags: [优惠券]
+      summary: 新增普通优惠券
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VoucherInput' }
+      security:
+        - LoginToken: []
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: data 为新优惠券 ID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+  /voucher/seckill:
+    post:
+      tags: [优惠券]
+      summary: 新增秒杀优惠券
+      description: 使用实际商铺 ID 和北京时间替换示例值。金额单位为分，服务端自动设置秒杀类型。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SeckillVoucherInput' }
+            example:
+              shopId: 1
+              title: 限时抢购 50 元代金券
+              payValue: 3900
+              actualValue: 5000
+              stock: 8
+              beginTime: '2026-12-18T10:00:00'
+              endTime: '2026-12-18T20:00:00'
+      security:
+        - LoginToken: []
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: data 为新优惠券 ID
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+  /voucher/list/{shopId}:
+    get:
+      tags: [优惠券]
+      summary: 查询商铺优惠券列表
+      description: purchased 表示当前用户是否已购买，未登录时为 false。
+      parameters:
+        - name: shopId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: 统一业务响应
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+  /voucher-order/seckill/{id}:
+    post:
+      tags: [优惠券订单]
+      summary: 秒杀下单
+      description: 成功仅表示已预扣库存并进入消息队列，使用返回的订单号查询最终结果。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      security:
+        - LoginToken: []
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: 统一业务响应
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              example: { success: true, data: '672512345678901234' }
+  /voucher-order/{id}:
+    get:
+      tags: [优惠券订单]
+      summary: 查询本人秒杀结果
+      security: [{ LoginToken: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[0-9]+$' }
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: data.state 为 PENDING、SUCCESS 或 FAILED。失败时附带 message，失败结果保存 24 小时。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              example: { success: true, data: { state: SUCCESS } }
+  /voucher-order/mine:
+    get:
+      tags: [优惠券订单]
+      summary: 按订单号倒序查询本人已入库订单
+      security: [{ LoginToken: [] }]
+      parameters:
+        - name: current
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: 每页 10 条。状态 1 至 6 分别为未支付、已支付、已核销、已取消、退款中、已退款。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              example:
+                success: true
+                data:
+                  - { id: '672512345678901234', voucherId: 10, title: 限时券, status: 1, createTime: '2026-12-17 10:00:00' }
+components:
+  securitySchemes:
+    LoginToken:
+      type: apiKey
+      in: header
+      name: authorization
+      description: 直接传入登录返回的 Token
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    City:
+      name: city
+      in: query
+      description: 城市名，可带市后缀，留空时不限城市
+      schema: { type: string }
+    CurrentPage:
+      name: current
+      in: query
+      required: false
+      description: 页码，默认为 1
+      schema: { type: integer, default: 1, minimum: 1 }
+  schemas:
+    Result:
+      type: object
+      properties:
+        success: { type: boolean }
+        errorMsg: { type: string, nullable: true }
+        data: { description: 可为对象、数组、字符串或数字 }
+        total: { type: integer, format: int64, nullable: true }
+    LoginForm:
+      type: object
+      required: [email]
+      oneOf:
+        - required: [code]
+        - required: [password]
+      properties:
+        password: { $ref: '#/components/schemas/Password' }
+        email: { type: string, format: email, maxLength: 255, example: user@example.com }
+        code: { type: string, pattern: '^[0-9]{6}$', example: '012345', description: 邮箱验证码 }
+    Password:
+      type: string
+      format: password
+      writeOnly: true
+      minLength: 8
+      description: 至少 8 个字符，UTF-8 编码最多 72 字节
+    PasswordForm:
+      type: object
+      required: [email, code, password]
+      properties:
+        email: { type: string, format: email, maxLength: 255 }
+        code: { type: string, pattern: '^[0-9]{6}$' }
+        password:
+          allOf:
+            - $ref: '#/components/schemas/Password'
+          description: 新密码必须同时包含大写字母 A–Z、小写字母 a–z、数字 0–9 和特殊符号（Unicode 标点或符号，空格不计）。校验失败不消耗验证码。
+    BlogInput:
+      type: object
+      required: [shopId, title, images, content]
+      properties:
+        shopId: { type: integer, format: int64 }
+        title: { type: string, maxLength: 255 }
+        images: { type: string, maxLength: 2048, description: 1 至 9 张图片路径以逗号分隔 }
+        content: { type: string, maxLength: 2048 }
+    Blog:
+      allOf:
+        - $ref: '#/components/schemas/BlogInput'
+        - type: object
+          properties:
+            id: { type: integer, format: int64 }
+            userId: { type: integer, format: int64 }
+            icon: { type: string, nullable: true }
+            name: { type: string, nullable: true }
+            isLike: { type: boolean, nullable: true }
+            liked: { type: integer, nullable: true }
+            comments: { type: integer, nullable: true }
+            createTime: { type: string, format: date-time }
+            updateTime: { type: string, format: date-time }
+    ShopInput:
+      type: object
+      required: [name, typeId, images, address, x, y, sold, comments, score]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        typeId: { type: integer, format: int64 }
+        images: { type: string, description: 多张图片 URL 以逗号分隔 }
+        city: { type: string, nullable: true, maxLength: 64, description: 城市名（不带市后缀） }
+        area: { type: string, nullable: true }
+        address: { type: string }
+        x: { type: number, format: double, description: 经度 }
+        y: { type: number, format: double, description: 纬度 }
+        avgPrice: { type: integer, format: int64, nullable: true }
+        sold: { type: integer }
+        comments: { type: integer }
+        score: { type: integer, description: 1 至 5 分乘以 10 保存 }
+        openHours: { type: string, nullable: true }
+    Shop:
+      allOf:
+        - $ref: '#/components/schemas/ShopInput'
+        - type: object
+          properties:
+            createTime: { type: string, format: date-time, nullable: true }
+            updateTime: { type: string, format: date-time, nullable: true }
+            distance: { type: number, format: double, nullable: true, description: 附近查询的直线距离（米） }
+    ShopType:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string, nullable: true }
+        icon: { type: string, nullable: true }
+        sort: { type: integer, nullable: true }
+    UserInfo:
+      type: object
+      properties:
+        userId: { type: integer, format: int64 }
+        city: { type: string, nullable: true }
+        introduce: { type: string, nullable: true }
+        fans: { type: integer, nullable: true }
+        followee: { type: integer, nullable: true }
+        gender: { type: boolean, nullable: true }
+        birthday: { type: string, format: date, nullable: true }
+        credits: { type: integer, nullable: true }
+        level: { type: boolean, nullable: true }
+    VoucherInput:
+      type: object
+      required: [title, payValue, actualValue]
+      properties:
+        shopId: { type: integer, format: int64, nullable: true }
+        title: { type: string }
+        subTitle: { type: string, nullable: true }
+        rules: { type: string, nullable: true }
+        payValue: { type: integer, format: int64, description: 金额单位为分 }
+        actualValue: { type: integer, format: int64, description: 金额单位为分 }
+        type: { type: integer, default: 0 }
+        status: { type: integer, default: 1 }
+    SeckillVoucherInput:
+      allOf:
+        - $ref: '#/components/schemas/VoucherInput'
+        - type: object
+          required: [stock, beginTime, endTime]
+          properties:
+            stock: { type: integer, minimum: 1 }
+            beginTime: { type: string, format: date-time }
+            endTime: { type: string, format: date-time }

@@ -1,0 +1,24 @@
+package com.ease2k.review.utils;
+
+/**
+ * 用户昵称和分页常量
+ */
+public class SystemConstants {
+    // 默认昵称前缀
+    public static final String USER_NICK_NAME_PREFIX = "user_";
+    // 默认每页记录数
+    public static final int DEFAULT_PAGE_SIZE = 5;
+    // 每页最大记录数
+    public static final int MAX_PAGE_SIZE = 10;
+
+    /**
+     * 点评列表只需当前页，限定为整型页码和服务端固定页长，避免拼接外部 SQL。
+     * @param current 页码，小于一时查询首页
+     * @param size 服务端指定的页长
+     * @return MySQL 分页子句
+     */
+    public static String pageLimit(int current, int size) {
+        long offset = (Math.max(1, current) - 1L) * size;
+        return "LIMIT " + offset + ", " + size;
+    }
+}

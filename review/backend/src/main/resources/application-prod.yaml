@@ -1,0 +1,11 @@
+logging:
+  level:
+    # 生产环境关闭项目调试日志，减少请求和 SQL 日志开销。
+    com.ease2k.review: info
+review:
+  # 生产环境必须同时指定商铺和顾客端地址，不继承开发机的入口。
+  takeout:
+    shop-id: ${TAKEOUT_SHOP_ID:0}
+    h5-url: ${TAKEOUT_H5_URL:}
+    # 留空时使用顾客端同源接口，避免回退到本地开发地址。
+    status-url: ${TAKEOUT_STATUS_URL:}

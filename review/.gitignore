@@ -1,0 +1,46 @@
+HELP.md
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+# IDEA 本地启动配置可能包含数据库密码、邮件密码和密钥。
+/.run/*.run.xml
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+# 本地 Nginx 打包文件可能包含运行日志和仓库元数据。
+/backend/src/main/resources/nginx-1.18.0/nginx-1.18.0.zip
+
+# React 依赖和构建产物由 npm 生成。
+/frontend/node_modules/
+/frontend/dist/
+
+# Python 字节码和缓存由解释器生成。
+__pycache__/
+*.py[cod]
