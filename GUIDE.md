@@ -95,6 +95,10 @@ python3 scripts/init_platform.py
 
 ## 后端统一构建
 
+根 `pom.xml` 继承 Spring Boot 父工程，统一管理 Java、编译器和依赖版本。点评、外卖聚合工程和 life-server 直接继承根工程，外卖的三个子模块继续继承外卖聚合工程。新增依赖先检查父工程的版本管理，业务模块按需声明。
+
+在完整 Life 目录中执行 `mvn -f review/backend/pom.xml verify` 或 `mvn -f takeout/pom.xml verify` 可分别验证两个业务后端，无需先安装父 POM。单独复制业务子目录时会缺少根父工程。
+
 单体使用 Java 21 和 Spring Boot 4.2.0。在 IDEA 中加载根目录的 [pom.xml](pom.xml) 即可导入 Review 和 Takeout 的 Maven 模块。根目录执行 `mvn verify` 运行常规后端检查，使用 `mvn -pl review/backend test` 或 `mvn -pl takeout/ease2k-server -am test` 单独测试。
 
 在根目录执行 `mvn -pl life-server -am package` 生成 `life-server/target/life-server-1.0-SNAPSHOT.jar`。打包时两个业务模块各自产出带 module 标记的普通 JAR，独立启动包仍可用于模块回归。运行单体时不要同时启动这两个独立后端，以免重复消费消息、调度订单任务。

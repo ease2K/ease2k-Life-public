@@ -4,30 +4,19 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>com.ease2k</groupId>
-    <artifactId>ease2k-review</artifactId>
-    <version>1.0-SNAPSHOT</version>
     <parent>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
-        <relativePath/><!-- 从 Maven 仓库解析父项目 -->
+        <groupId>com.ease2k</groupId>
+        <artifactId>ease2k-life</artifactId>
+        <version>1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
     </parent>
-
-    <properties>
-        <java.version>21</java.version>
-        <redisson.version>3.52.0</redisson.version>
-        <mybatis-plus.version>3.5.19</mybatis-plus.version>
-        <lombok.version>1.18.48</lombok.version>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    </properties>
+    <artifactId>ease2k-review</artifactId>
 
     <dependencies>
         <!-- 提供接口分组和操作说明，不启用额外的文档路由。 -->
         <dependency>
             <groupId>io.swagger.core.v3</groupId>
             <artifactId>swagger-annotations</artifactId>
-            <version>3.0.0</version>
         </dependency>
         <!-- 仅引入 BCrypt 密码处理，不改变现有 MVC 登录拦截器。 -->
         <dependency>
@@ -42,7 +31,6 @@
         <dependency>
             <groupId>org.redisson</groupId>
             <artifactId>redisson</artifactId>
-            <version>${redisson.version}</version>
         </dependency>
         <dependency>
             <groupId>org.apache.commons</groupId>
@@ -75,13 +63,11 @@
         <dependency>
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-spring-boot4-starter</artifactId>
-            <version>${mybatis-plus.version}</version>
         </dependency>
         <!-- Hutool 工具库 -->
         <dependency>
             <groupId>cn.hutool</groupId>
             <artifactId>hutool-all</artifactId>
-            <version>5.8.48</version>
         </dependency>
     </dependencies>
 
