@@ -9,7 +9,6 @@ import com.ease2k.review.utils.UserHolder;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseCookie;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /**
@@ -19,7 +18,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class LifeCustomerService implements TakeoutAccess {
     static final String COOKIE = "life_customer";
-    private final JdbcTemplate takeout;
+    private final MerchantCatalog catalog;
     private final CustomerIdentityService identities;
     private final CustomerSessionService sessions;
     private final TakeoutService shop;
@@ -30,8 +29,7 @@ public class LifeCustomerService implements TakeoutAccess {
      */
     @Override
     public boolean enabled() {
-        return shop.hasCustomerApp() && Boolean.TRUE.equals(takeout.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM life_merchant WHERE enabled=1)", Boolean.class));
+        return shop.hasCustomerApp() && catalog.anyEnabled();
     }
 
     /**

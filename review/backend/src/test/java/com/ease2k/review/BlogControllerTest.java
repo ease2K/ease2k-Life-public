@@ -3,9 +3,9 @@ package com.ease2k.review;
 import com.baomidou.mybatisplus.extension.conditions.query.QueryChainWrapper;
 import com.ease2k.review.controller.BlogController;
 import com.ease2k.review.entity.Blog;
-import com.ease2k.review.entity.User;
+import com.ease2k.review.dto.UserDTO;
 import com.ease2k.review.service.IBlogService;
-import com.ease2k.review.service.IUserService;
+import com.ease2k.review.service.UserDirectory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -23,7 +23,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class BlogControllerTest {
     @Mock private IBlogService blogs;
-    @Mock private IUserService users;
+    @Mock private UserDirectory users;
     @Mock private QueryChainWrapper<Blog> query;
     @InjectMocks private BlogController controller;
 
@@ -51,14 +51,19 @@ class BlogControllerTest {
         List<Blog> records = List.of(first, second, third, missing);
         mockPage(records, 0);
         List<Long> ids = List.of(2L, 1L, 3L);
-        when(users.listByIds(ids)).thenReturn(List.of(
-                new User().setId(1L).setNickName("甲"),
-                new User().setId(2L).setNickName("乙").setIcon("b.png")));
+        UserDTO firstAuthor = new UserDTO();
+        firstAuthor.setId(1L);
+        firstAuthor.setNickName("甲");
+        UserDTO secondAuthor = new UserDTO();
+        secondAuthor.setId(2L);
+        secondAuthor.setNickName("乙");
+        secondAuthor.setIcon("b.png");
+        when(users.profiles(ids)).thenReturn(List.of(firstAuthor, secondAuthor));
 
         assertThat(controller.queryHotBlog(1).getData()).isEqualTo(records);
         assertThat(records).extracting(Blog::getName).containsExactly("乙", "甲", "乙", null);
         assertThat(third.getIcon()).isEqualTo("b.png");
-        verify(users).listByIds(ids);
+        verify(users).profiles(ids);
         verify(query, never()).count();
         verifyNoMoreInteractions(users);
     }

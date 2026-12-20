@@ -1,6 +1,7 @@
 package com.ease2k.life;
 
 import com.ease2k.dto.CategoryPageQueryDTO;
+import com.ease2k.life.marketing.DeliveryCouponService;
 import com.ease2k.review.utils.EmailHmacUtils;
 import com.ease2k.review.utils.RedisConstants;
 import jakarta.servlet.http.Cookie;
@@ -17,13 +18,17 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.apache.ibatis.session.SqlSessionFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ease2k.authorization.MerchantScope;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -54,11 +59,83 @@ class LifeIntegrationTest {
     @Autowired IShopService shopService;
     @Autowired CategoryService categories;
     @Autowired PlatformShops platformShops;
+    @Autowired @Qualifier("scheduledMerchants") java.util.function.Supplier<List<Long>> scheduled;
+    @Autowired @Qualifier("orderRecipient") java.util.function.BiPredicate<Long, String> recipient;
     @Autowired com.ease2k.mapper.OrderMapper orderMapper;
     @Autowired com.ease2k.task.OrderTask orderTask;
     @Autowired JdbcTemplate takeout;
     @Autowired TransactionTemplate reviewTx;
     @Autowired @Qualifier("transactionManager") PlatformTransactionManager takeoutManager;
+
+    /**
+     * 空事务和单独的点评事务都不能锁外卖券，只有外卖事务可进入业务校验。
+     * @param coupons 当前容器中的营销服务代理
+     */
+    @Test
+    void couponRequiresTakeoutTransaction(@Autowired DeliveryCouponService coupons) {
+        var subtotal = java.math.BigDecimal.TEN;
+        assertThatThrownBy(() -> coupons.reserve(1L, 2L, -1L, "missing", subtotal))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        reviewTx.executeWithoutResult(status ->
+                assertThatThrownBy(() -> coupons.reserve(1L, 2L, -1L, "missing", subtotal))
+                        .isInstanceOf(IllegalTransactionStateException.class));
+        new TransactionTemplate(takeoutManager).executeWithoutResult(status ->
+                assertThat(coupons.reserve(1L, 2L, -1L, "missing", subtotal))
+                        .isEqualTo(DeliveryCouponService.Rejection.UNAVAILABLE));
+    }
+
+    /**
+     * 真实装配后检查两套 XML 归属、同名用户实体别名和每个订单任务的注册次数。
+     * @param review 点评会话工厂
+     * @param takeout 外卖会话工厂
+     * @param scheduler 当前容器的定时任务注册器
+     */
+    @Test
+    void moduleBindings(@Autowired @Qualifier("reviewSessions") SqlSessionFactory review,
+                        @Autowired @Qualifier("takeoutSessions") SqlSessionFactory takeout,
+                        @Autowired ScheduledAnnotationBeanPostProcessor scheduler) {
+        var content = review.getConfiguration();
+        var orders = takeout.getConfiguration();
+        String voucher = "com.ease2k.review.mapper.VoucherMapper.queryVoucherOfShop";
+        String lock = "com.ease2k.mapper.OrderMapper.lockMerchant";
+        assertThat(content.hasStatement(voucher)).isTrue();
+        assertThat(orders.hasStatement(voucher)).isFalse();
+        assertThat(orders.hasStatement(lock)).isTrue();
+        assertThat(content.hasStatement(lock)).isFalse();
+        assertThat(content.getTypeAliasRegistry().<Object>resolveAlias("User").getName())
+                .isEqualTo("com.ease2k.review.entity.User");
+        assertThat(orders.getTypeAliasRegistry().<Object>resolveAlias("User").getName())
+                .isEqualTo("com.ease2k.entity.User");
+        // Spring 包装了 Runnable，任务描述仍保留原方法的声明类和方法名。
+        String prefix = com.ease2k.task.OrderTask.class.getName() + ".";
+        var methods = scheduler.getScheduledTasks().stream().map(Object::toString)
+                .filter(name -> name.startsWith(prefix)).map(name -> name.substring(prefix.length())).toList();
+        assertThat(methods).containsExactlyInAnyOrder("processTimeoutOrder", "processOverdueDeliveryOrders");
+    }
+
+    /**
+     * 限制临时池只有一条物理连接，验证换店、离开请求后审计变量不会残留。
+     */
+    @Test
+    void reusedMerchantConnection() {
+        try (var source = new MerchantDataSource()) {
+            source.setJdbcUrl("jdbc:mysql://127.0.0.1:" + System.getProperty("life.test.mysql")
+                    + "/p3_test?serverTimezone=UTC");
+            source.setUsername("root");
+            source.setMaximumPoolSize(1);
+            var jdbc = new JdbcTemplate(source);
+            String state = "SELECT CONCAT(CONNECTION_ID(),':',@life_shop,':',IFNULL(@life_actor,0),':',@life_stock_edit)";
+            Long connection = jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class);
+            MerchantScope.within(2, () -> {
+                assertThat(jdbc.queryForObject(state, String.class)).isEqualTo(connection + ":2:0:0");
+                jdbc.execute("SET @life_actor=42, @life_stock_edit=1");
+                assertThat(MerchantScope.within(25, () -> jdbc.queryForObject(state, String.class)))
+                        .isEqualTo(connection + ":25:0:0");
+                return null;
+            });
+            assertThat(jdbc.queryForObject(state, String.class)).isEqualTo(connection + ":0:0:0");
+        }
+    }
 
     /**
      * 两个模块分别回滚一次实际写入，验证 Mapper 和事务没有串库。
@@ -457,6 +534,8 @@ class LifeIntegrationTest {
         assertThat(takeout.queryForObject(quantity, Long.class)).isZero();
         takeout.update("UPDATE life_orders SET order_time=NOW()-INTERVAL 2 DAY WHERE merchant_id=2 AND status=1");
         orderTask.processTimeoutOrder();
+        // 重跑同一轮超时扫描，已取消的订单不得再次回补库存或返券。
+        orderTask.processTimeoutOrder();
         assertThat(takeout.queryForObject(quantity, Long.class)).isOne();
         assertThat(takeout.queryForObject(state, String.class)).isEqualTo("RETURNED");
         assertThat(takeout.queryForObject("SELECT COUNT(*) FROM life_orders WHERE merchant_id=2 AND status=6",
@@ -549,12 +628,19 @@ class LifeIntegrationTest {
                 .content("{\"enabled\":false}")).andExpect(status().isForbidden());
         String disable = "{\"enabled\":false}";
         concurrentDisable();
+        // 直接验证任务和消息使用的实际 Bean，门店状态变化后不能沿用旧的接收范围。
+        Long ownerId = takeout.queryForObject("SELECT id FROM life_employee WHERE username='shop3'", Long.class);
+        String orderId = takeout.queryForObject("SELECT id FROM life_orders WHERE merchant_id=3", String.class);
+        assertThat(recipient.test(ownerId, orderId)).isTrue();
+        assertThat(recipient.test(staffId, orderId)).isFalse();
         mvc.perform(put(service).header("token", platform).contentType("application/json").content(disable))
                 .andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.msg").value(
                         com.ease2k.life.constant.PlatformShopMessageConstant.ACTIVE_ORDER));
         takeout.update("UPDATE life_orders SET status=5 WHERE merchant_id=3");
         mvc.perform(put(service).header("token", platform).contentType("application/json").content(disable))
                 .andExpect(jsonPath("$.code").value(1));
+        assertThat(scheduled.get()).contains(2L, 3L, 25L);
+        assertThat(recipient.test(ownerId, orderId)).isFalse();
         mvc.perform(get("/user/menu?shopId=3")).andExpect(status().isForbidden());
         mvc.perform(get("/admin/merchant/current").header("token", owner)).andExpect(status().isForbidden());
         mvc.perform(get("/shop/3/takeout/status")).andExpect(jsonPath("$.data").value("DISABLED"));
@@ -563,6 +649,7 @@ class LifeIntegrationTest {
                 .content("{\"enabled\":true}")).andExpect(jsonPath("$.code").value(1));
         mvc.perform(get("/admin/merchant/current").header("token", owner)).andExpect(jsonPath("$.data.id").value(3));
         assertThat(takeout.queryForObject("SELECT COUNT(*) FROM life_orders WHERE merchant_id=3", Long.class)).isOne();
+        assertThat(recipient.test(ownerId, orderId)).isTrue();
         // 结束后留在停用状态，不影响其他测试的可用门店列表。
         mvc.perform(put(service).header("token", platform).contentType("application/json").content(disable))
                 .andExpect(jsonPath("$.code").value(1));

@@ -18,6 +18,8 @@
     <modules>
         <module>takeout</module>
         <module>life-user</module>
+        <module>life-merchant</module>
+        <module>life-marketing</module>
         <module>review/backend</module>
         <module>life-server</module>
     </modules>
@@ -152,6 +154,16 @@
             <dependency>
                 <groupId>com.ease2k</groupId>
                 <artifactId>life-user</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.ease2k</groupId>
+                <artifactId>life-merchant</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.ease2k</groupId>
+                <artifactId>life-marketing</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

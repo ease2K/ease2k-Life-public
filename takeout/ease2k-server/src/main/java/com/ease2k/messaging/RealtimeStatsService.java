@@ -3,8 +3,9 @@ package com.ease2k.messaging;
 import com.ease2k.message.MessageEnvelope;
 import com.ease2k.vo.RealtimeStatsVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -16,21 +17,9 @@ import java.util.List;
 @RequiredArgsConstructor
 public class RealtimeStatsService {
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
-    private static final DefaultRedisScript<Long> APPLY = new DefaultRedisScript<>("""
-            if redis.call('SISMEMBER', KEYS[1], ARGV[1]) == 1 then return 0 end
-            local items = cjson.decode(ARGV[3])
-            redis.call('HINCRBY', KEYS[2], ARGV[4], 1)
-            if ARGV[4] == 'completedOrders' then
-              redis.call('HINCRBY', KEYS[2], 'turnoverFen', ARGV[2])
-              for _, item in ipairs(items) do
-                redis.call('ZINCRBY', KEYS[3], item.quantity, item.sku)
-                redis.call('HSET', KEYS[4], item.sku, item.name)
-              end
-            end
-            redis.call('SADD', KEYS[1], ARGV[1])
-            for _, key in ipairs(KEYS) do redis.call('EXPIREAT', key, ARGV[5]) end
-            return 1
-            """, Long.class);
+    // 按事件 ID 去重，只有已完成订单计入营业额和商品销量。
+    private static final RedisScript<Long> APPLY =
+            RedisScript.of(new ClassPathResource("lua/stats/apply-event.lua"), Long.class);
     private final StringRedisTemplate redis;
     private final JsonMapper json;
 

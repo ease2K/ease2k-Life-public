@@ -1,83 +1,51 @@
 package com.ease2k.review.service.impl;
 
-import com.ease2k.life.common.page.PageRequest;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.ease2k.review.dto.Result;
-import com.ease2k.review.entity.VoucherOrder;
-import com.ease2k.review.exception.VoucherException;
-import com.ease2k.review.mapper.VoucherOrderMapper;
 import com.ease2k.review.service.IVoucherOrderService;
-import com.ease2k.review.utils.UserHolder;
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
-import java.util.Map;
-
-import static com.ease2k.review.constant.VoucherMessageConstant.*;
-
 /**
- * 优惠券订单服务实现
+ * 将营销中心的业务结果适配为原有点评接口响应。
  */
 @Service
 @Qualifier("reviewTransactionManager")
-@RequiredArgsConstructor
-public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, VoucherOrder> implements IVoucherOrderService {
-    // 提交秒杀请求并读取异步处理结果。
-    private final SeckillQueue queue;
+public class VoucherOrderServiceImpl extends VoucherOrderRecords implements IVoucherOrderService {
+    /**
+     * 复用营销中心的预扣队列。
+     * @param queue 秒杀队列
+     */
+    public VoucherOrderServiceImpl(SeckillQueue queue) {
+        super(queue);
+    }
 
     /**
-     * 抢购秒杀优惠券
-     * @param voucherId 优惠券 ID
-     * @return 已受理的订单号，最终下单结果需另行查询
-     * @throws VoucherException 活动不可用、库存不足、重复抢购或无法受理请求
+     * 返回受理编号，最终结果由异步消费者写入。
+     * @param voucherId 优惠券编号
+     * @return 字符串订单号
      */
     @Override
     public Result seckill(Long voucherId) {
-        return Result.ok(queue.reserve(UserHolder.getUser().getId(), voucherId));
+        return Result.ok(reserveOrder(voucherId));
     }
 
     /**
-     * 查询当前用户的秒杀结果
-     * @param id 订单 ID
-     * @return 处理中、下单成功或下单失败的状态，失败时包含原因
-     * @throws VoucherException 找不到本人的受理结果和订单记录
+     * 保留查询成功但下单失败时的业务状态。
+     * @param id 订单编号
+     * @return 当前用户的秒杀结果
      */
     @Override
     public Result result(Long id) {
-        Long user = UserHolder.getUser().getId();
-        String state = queue.state(user, id);
-        // 缓存结果过期后，按用户和订单号共同核对已入库的订单。
-        if (state == null) {
-            if (!lambdaQuery().eq(VoucherOrder::getId, id).eq(VoucherOrder::getUserId, user).exists()) {
-                throw new VoucherException(NOT_FOUND);
-            }
-            state = "SUCCESS";
-        }
-        return switch (state) {
-            case "SUCCESS", "PENDING" -> Result.ok(Map.of("state", state));
-            case "DUPLICATE" -> failed(DUPLICATE);
-            case "SOLD_OUT" -> failed(SOLD_OUT);
-            default -> failed(INVALID);
-        };
+        return Result.ok(orderState(id));
     }
 
     /**
-     * 封装查询成功但下单失败的结果
-     * @param message 下单失败原因
-     * @return 包含失败状态和提示的查询结果
-     */
-    private Result failed(String message) {
-        return Result.ok(Map.of("state", "FAILED", "message", message));
-    }
-
-    /**
-     * 按订单号倒序查询当前用户的优惠券订单
-     * @param current 页码，小于 1 时按第 1 页查询
-     * @return 已入库的订单列表，每页最多 10 条
+     * 按原有分页规则返回本人订单。
+     * @param current 页码
+     * @return 订单摘要列表
      */
     @Override
     public Result mine(int current) {
-        return Result.ok(baseMapper.mine(UserHolder.getUser().getId(), new PageRequest(current, 10).offset()));
+        return Result.ok(myOrders(current));
     }
 }

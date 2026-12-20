@@ -4,8 +4,9 @@ import com.ease2k.constant.MessageConstant;
 import com.ease2k.entity.User;
 import com.ease2k.exception.BaseException;
 import com.ease2k.mapper.UserMapper;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -25,12 +26,9 @@ public class H5SessionService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    // 仅限制新建访客的频率，已有凭据可直接恢复。
-    private static final DefaultRedisScript<Long> ATTEMPT = new DefaultRedisScript<>("""
-            local count = redis.call('INCR', KEYS[1])
-            if count == 1 then redis.call('EXPIRE', KEYS[1], 60) end
-            return count
-            """, Long.class);
+    // 首次计数设置 60 秒有效期，恢复已有访客时跳过限流。
+    private static final RedisScript<Long> ATTEMPT =
+            RedisScript.of(new ClassPathResource("lua/guest/limit-registration.lua"), Long.class);
 
     private final StringRedisTemplate redis;
     private final UserMapper userMapper;

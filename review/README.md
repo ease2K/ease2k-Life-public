@@ -82,7 +82,7 @@ mvn -f ../pom.xml -pl review/backend -am -Dsurefire.failIfNoSpecifiedTests=false
 
 ## 本地开发
 
-项目根目录下，`backend/` 存放 Spring Boot 后端、初始化 SQL、迁移脚本和 API 契约，`frontend/` 存放 React 前端及其设计规范。使用 JDK 21 和 Maven 3.9。IDEA 打开 Life 根目录的 `../pom.xml` 以加载 life-common 和 life-user，将项目 SDK 和 Maven 运行 JDK 都设为 21。
+项目根目录下，`backend/` 存放 Spring Boot 后端、初始化 SQL、迁移脚本和 API 契约，`frontend/` 存放 React 前端及其设计规范。使用 JDK 21 和 Maven 3.9。IDEA 打开 Life 根目录的 `../pom.xml` 以加载 life-common、life-user、life-merchant 和 life-marketing，将项目 SDK 和 Maven 运行 JDK 都设为 21。
 
 1. 准备 MySQL 空库 `ease2k_review`，使用 utf8mb4 字符集。确认目标库为空后再导入 `backend/ease2k_review.sql`，脚本会删除并重建同名表。
 2. 在终端或 IDEA 运行配置中设置 `MYSQL_USER`（默认 root）、`MYSQL_PASSWORD`、`REDIS_PASSWORD` 和上述 `EMAIL_HMAC_SECRET`。MySQL 默认连接 127.0.0.1 的 3306 端口，Redis 默认连接 127.0.0.1 的 6379 端口。

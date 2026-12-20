@@ -1,10 +1,7 @@
 package com.ease2k.review.service.impl;
 
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.ease2k.review.dto.LoginFormDTO;
 import com.ease2k.review.dto.Result;
-import com.ease2k.review.entity.User;
-import com.ease2k.review.mapper.UserMapper;
 import com.ease2k.review.service.IUserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -16,7 +13,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 @Qualifier("reviewTransactionManager")
-public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IUserService {
+public class UserServiceImpl extends UserRecords implements IUserService {
     private final AuthService auth;
 
     /**

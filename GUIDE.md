@@ -53,6 +53,8 @@ python3 scripts/init_platform.py
 
 ## Life 统一管理后台
 
+[life-merchant](life-merchant/) 管理商铺目录、外卖开停、店长账号、登录保护、审计和消息的门店范围。商户中心沿用原有数据库和权限位，无需执行迁移 SQL。在根目录运行 `mvn -pl life-merchant -am test` 可检查角色限制，运行 `python3 scripts/check_monolith.py` 可验证真实双库下的门店隔离和事务。
+
 [平台管理员、店长和员工共用 5175 登录页](http://127.0.0.1:5175/)。登录后根据服务端返回的角色显示菜单，权限按每次请求重新核验，平台账号不能切换为商户身份。
 
 | 角色 | 范围 | 默认首页 |
@@ -97,9 +99,13 @@ python3 scripts/init_platform.py
 
 ## 后端统一构建
 
-根 `pom.xml` 继承 Spring Boot 父工程，统一管理 Java、编译器和依赖版本。life-common、life-user、点评、外卖聚合工程和 life-server 直接继承根工程，外卖的三个子模块继续继承外卖聚合工程。新增依赖先检查父工程的版本管理，业务模块按需声明。
+[life-marketing](life-marketing/) 管理到店券、秒杀和外卖满减券。点评独立运行时只装配到店券和秒杀。联合运行时，外卖券锁定与下单共用外卖事务，支付核销和取消返券继续由原有数据库触发器处理。已有环境无需迁移表、Redis 键或消费组。
 
-在 Life 根目录执行 `mvn -pl review/backend -am verify` 或 `mvn -f takeout/pom.xml verify` 可分别验证两个业务后端。点评使用 `-am` 同时构建 life-common 和 life-user，外卖聚合工程只收集 life-common，两者都无需预装本地快照。单独复制业务子目录会缺少父工程与公共源码。
+商铺详情、分类和地理查询由 life-merchant 提供，点评负责接入缓存。外卖持久化实体及引用它们的参数和响应对象随 ease2k-server 打包。只依赖 ease2k-pojo 的 Java 调用方若使用这些类，需引入 ease2k-server 的 module 包。HTTP 路径和数据格式保持不变。执行 `python3 -m unittest scripts.test_module_boundaries` 可检查 Mapper 引用、XML 归属和重复类。
+
+根 `pom.xml` 继承 Spring Boot 父工程，统一管理 Java、编译器和依赖版本。life-common、life-user、life-merchant、life-marketing、点评、外卖聚合工程和 life-server 直接继承根工程，外卖的三个子模块继续继承外卖聚合工程。新增依赖先检查父工程的版本管理，业务模块按需声明。
+
+在 Life 根目录执行 `mvn -pl review/backend -am verify` 或 `mvn -f takeout/pom.xml verify` 可分别验证两个业务后端。点评使用 `-am` 同时构建 life-common、life-user、life-merchant 和 life-marketing，外卖聚合工程只收集 life-common，两者都无需预装本地快照。单独复制业务子目录会缺少父工程与公共源码。
 
 单体使用 Java 21 和 Spring Boot 4.2.0。在 IDEA 中加载根目录的 [pom.xml](pom.xml) 即可导入 Review 和 Takeout 的 Maven 模块。根目录执行 `mvn verify` 运行常规后端检查，使用 `mvn -pl review/backend -am test` 或 `mvn -pl takeout/ease2k-server -am test` 单独测试。
 

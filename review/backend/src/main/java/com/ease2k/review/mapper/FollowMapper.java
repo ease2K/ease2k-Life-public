@@ -14,14 +14,6 @@ import java.util.List;
 public interface FollowMapper extends BaseMapper<Follow> {
 
     /**
-     * 通过用户主键串行化同一账号的关注写入，兼容关系表没有唯一键的旧库
-     * @param user 当前用户 ID
-     * @return 锁定的用户 ID，用户已删除时为空
-     */
-    @Select("SELECT id FROM tb_user WHERE id = #{user} FOR UPDATE")
-    Long lockUser(Long user);
-
-    /**
      * 两份关注关系取交集，历史重复记录按用户去重
      * @param user 当前用户 ID
      * @param other 对方 ID

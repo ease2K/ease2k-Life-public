@@ -3,9 +3,8 @@ package com.ease2k.review.controller;
 import com.ease2k.review.dto.Result;
 import com.ease2k.review.dto.UserDTO;
 import com.ease2k.review.entity.Blog;
-import com.ease2k.review.entity.User;
 import com.ease2k.review.service.IBlogService;
-import com.ease2k.review.service.IUserService;
+import com.ease2k.review.service.UserDirectory;
 import com.ease2k.review.utils.SystemConstants;
 import com.ease2k.review.utils.UserHolder;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,7 +32,7 @@ public class BlogController {
     private IBlogService blogService;
     // 查询笔记发布者的昵称和头像。
     @Resource
-    private IUserService userService;
+    private UserDirectory userService;
 
     /**
      * 发布探店笔记
@@ -139,10 +138,10 @@ public class BlogController {
         blogService.fillLikes(records);
         // 同一作者只查询一次，按原笔记顺序补全，保留作者已缺失的笔记。
         List<Long> authorIds = records.stream().map(Blog::getUserId).distinct().toList();
-        Map<Long, User> authors = userService.listByIds(authorIds).stream()
-                .collect(Collectors.toMap(User::getId, Function.identity()));
+        Map<Long, UserDTO> authors = userService.profiles(authorIds).stream()
+                .collect(Collectors.toMap(UserDTO::getId, Function.identity()));
         for (Blog blog : records) {
-            User author = authors.get(blog.getUserId());
+            UserDTO author = authors.get(blog.getUserId());
             if (author != null) {
                 blog.setName(author.getNickName());
                 blog.setIcon(author.getIcon());

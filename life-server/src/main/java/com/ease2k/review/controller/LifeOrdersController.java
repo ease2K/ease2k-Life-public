@@ -1,5 +1,6 @@
 package com.ease2k.review.controller;
 
+import com.ease2k.life.MerchantCatalog;
 import com.ease2k.review.dto.Result;
 import com.ease2k.review.service.TakeoutAccess;
 import com.ease2k.review.service.TakeoutService;
@@ -13,7 +14,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequiredArgsConstructor
 public class LifeOrdersController {
-    private final org.springframework.jdbc.core.JdbcTemplate db;
+    private final MerchantCatalog catalog;
 
     /**
      * 个人中心按店查看订单，打烊的店也可以查询。
@@ -21,7 +22,7 @@ public class LifeOrdersController {
      */
     @GetMapping("/user/takeout/shops")
     public Result shops() {
-        return Result.ok(db.queryForList("SELECT shop_id AS id,name FROM life_merchant WHERE enabled=1 ORDER BY shop_id DESC"));
+        return Result.ok(catalog.orderShops());
     }
 
     private final TakeoutAccess access;

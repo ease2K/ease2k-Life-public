@@ -59,6 +59,16 @@ flowchart LR
     A[点评网站] --> L[LifeApplication]
     B[点餐 H5] --> L
     C[统一管理后台] --> L
+    L --> K[life-marketing]
+    R --> K
+    K --> U
+    K --> D
+    K --> E
+    K --> F
+    L --> M[life-merchant]
+    R --> M
+    M --> D
+    M --> E
     L --> U[life-user]
     R --> U
     U --> D
@@ -77,10 +87,10 @@ flowchart LR
 | 问题 | 实现 |
 | --- | --- |
 | 如何防止员工查到其他店的订单？ | [连接上的门店上下文](life-server/src/main/java/com/ease2k/life/MerchantDataSource.java) · [带写入检查的数据库视图](life-server/database/merchants.sql) |
-| 如何避免停用门店时漏掉刚提交的订单？ | [商户状态管理](life-server/src/main/java/com/ease2k/life/MerchantRegistry.java) · [并发下单与停用测试](life-server/src/test/java/com/ease2k/life/LifeIntegrationTest.java) |
-| 重置密码后如何让旧会话失效？ | [账号管理](life-server/src/main/java/com/ease2k/life/MerchantAccounts.java) · [安全状态与审计触发器](life-server/database/account-security.sql) |
+| 如何避免停用门店时漏掉刚提交的订单？ | [商户状态管理](life-merchant/src/main/java/com/ease2k/life/PlatformShops.java) · [并发下单与停用测试](life-server/src/test/java/com/ease2k/life/LifeIntegrationTest.java) |
+| 重置密码后如何让旧会话失效？ | [账号管理](life-merchant/src/main/java/com/ease2k/life/MerchantAccounts.java) · [安全状态与审计触发器](life-server/database/account-security.sql) |
 | 热门商铺的缓存过期后，谁负责重建？ | [缓存客户端](review/backend/src/main/java/com/ease2k/review/cache/CacheClient.java) · [缓存脚本](review/backend/src/main/resources/lua/cache/) |
-| 抢券时如何处理重复购买和库存不足？ | [优惠券订单服务](review/backend/src/main/java/com/ease2k/review/service/impl/VoucherOrderServiceImpl.java) · [库存预留脚本](review/backend/src/main/resources/lua/seckill/) |
+| 抢券时如何处理重复购买和库存不足？ | [优惠券订单服务](life-marketing/src/main/java/com/ease2k/review/service/impl/VoucherOrderRecords.java) · [库存预留脚本](life-marketing/src/main/resources/lua/seckill/) |
 
 ### 接口文档与测试
 

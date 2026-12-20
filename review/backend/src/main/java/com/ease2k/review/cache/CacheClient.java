@@ -2,6 +2,8 @@ package com.ease2k.review.cache;
 
 import cn.hutool.json.JSONUtil;
 import com.ease2k.review.constant.SystemMessageConstant;
+import com.ease2k.review.entity.Shop;
+import com.ease2k.review.service.ShopCache;
 import com.ease2k.review.utils.RedisConstants;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +34,7 @@ import java.util.function.Function;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class CacheClient {
+public class CacheClient implements ShopCache {
 
     private final StringRedisTemplate redis;
     private final RedissonClient locks;
@@ -217,5 +219,25 @@ public class CacheClient {
                 redis.delete(keys);
             }
         });
+    }
+
+    /**
+     * 详情继续复用原互斥重建和空值缓存策略。
+     * @param id 商铺编号
+     * @param loader 商铺中心提供的回源查询
+     * @return 商铺详情或空
+     */
+    @Override
+    public Shop loadShop(Long id, Function<Long, Shop> loader) {
+        return query(CachePolicy.SHOP, id, Shop.class, loader);
+    }
+
+    /**
+     * 写入回滚时保留旧详情，提交后按原策略清理。
+     * @param id 商铺编号
+     */
+    @Override
+    public void evictShop(Long id) {
+        delete(CachePolicy.SHOP, id);
     }
 }

@@ -39,7 +39,7 @@ public class PlatformShopController {
                                    @RequestParam(defaultValue = "ALL") String service,
                                    @RequestParam(defaultValue = "1") int page,
                                    @RequestParam(defaultValue = "10") int pageSize) {
-        return Result.success(shops.list(keyword, city, service, page, pageSize));
+        return Result.success(PageResult.from(shops.list(keyword, city, service, page, pageSize)));
     }
 
     /**

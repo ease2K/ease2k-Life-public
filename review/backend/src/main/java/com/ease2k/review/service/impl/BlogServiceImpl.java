@@ -1,16 +1,14 @@
 package com.ease2k.review.service.impl;
 
-import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.ease2k.review.dto.ScrollResult;
 import com.ease2k.review.dto.UserDTO;
 import com.ease2k.review.entity.Blog;
-import com.ease2k.review.entity.User;
 import com.ease2k.review.exception.BlogException;
 import com.ease2k.review.mapper.BlogMapper;
 import com.ease2k.review.mapper.FollowMapper;
-import com.ease2k.review.mapper.ShopMapper;
-import com.ease2k.review.service.IUserService;
+import com.ease2k.review.service.IShopService;
+import com.ease2k.review.service.UserDirectory;
 import com.ease2k.review.service.IBlogService;
 import com.ease2k.review.utils.SystemConstants;
 import com.ease2k.review.utils.UserHolder;
@@ -40,8 +38,8 @@ import static com.ease2k.review.utils.RedisConstants.FEED_KEY;
 @RequiredArgsConstructor
 public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements IBlogService {
     private final FollowMapper follows;
-    private final ShopMapper shops;
-    private final IUserService users;
+    private final IShopService shops;
+    private final UserDirectory users;
     private final StringRedisTemplate redis;
 
     /**
@@ -63,7 +61,7 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements IB
         if (paths.length > 9 || Arrays.stream(paths).anyMatch(String::isBlank)) {
             throw new BlogException(INVALID);
         }
-        if (input.getShopId() == null || shops.selectById(input.getShopId()) == null) {
+        if (input.getShopId() == null || shops.getById(input.getShopId()) == null) {
             throw new BlogException(SHOP_MISSING);
         }
         Blog blog = new Blog().setUserId(UserHolder.getUser().getId()).setShopId(input.getShopId())
@@ -170,10 +168,9 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements IB
         var members = redis.opsForZSet().range(BLOG_LIKED_KEY + id, 0, 4);
         if (members == null || members.isEmpty()) return List.of();
         List<Long> ids = members.stream().map(Long::valueOf).toList();
-        Map<Long, User> profiles = users.listByIds(ids).stream()
-                .collect(Collectors.toMap(User::getId, Function.identity()));
-        return ids.stream().map(profiles::get).filter(Objects::nonNull)
-                .map(user -> BeanUtil.copyProperties(user, UserDTO.class)).toList();
+        Map<Long, UserDTO> profiles = users.profiles(ids).stream()
+                .collect(Collectors.toMap(UserDTO::getId, Function.identity()));
+        return ids.stream().map(profiles::get).filter(Objects::nonNull).toList();
     }
     /**
      * 按收件箱时间倒序读取关注动态

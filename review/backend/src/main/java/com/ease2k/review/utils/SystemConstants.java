@@ -9,7 +9,7 @@ public class SystemConstants {
     // 默认昵称前缀
     public static final String USER_NICK_NAME_PREFIX = LoginKeys.USER_NICK_NAME_PREFIX;
     // 默认每页记录数
-    public static final int DEFAULT_PAGE_SIZE = 5;
+    public static final int DEFAULT_PAGE_SIZE = com.ease2k.review.service.IShopGeoService.DEFAULT_PAGE_SIZE;
     // 每页最大记录数
     public static final int MAX_PAGE_SIZE = 10;
 

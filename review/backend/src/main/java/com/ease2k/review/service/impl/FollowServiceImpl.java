@@ -5,7 +5,7 @@ import com.ease2k.review.dto.UserDTO;
 import com.ease2k.review.entity.Follow;
 import com.ease2k.review.exception.FollowException;
 import com.ease2k.review.mapper.FollowMapper;
-import com.ease2k.review.service.IUserService;
+import com.ease2k.review.service.UserDirectory;
 import com.ease2k.review.service.IFollowService;
 import com.ease2k.review.utils.UserHolder;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +24,7 @@ import static com.ease2k.review.constant.FollowMessageConstant.*;
 @Qualifier("reviewTransactionManager")
 @RequiredArgsConstructor
 public class FollowServiceImpl extends ServiceImpl<FollowMapper, Follow> implements IFollowService {
-    private final IUserService users;
+    private final UserDirectory users;
 
     /**
      * 设置关注状态，重复提交同一目标保持幂等
@@ -38,13 +38,13 @@ public class FollowServiceImpl extends ServiceImpl<FollowMapper, Follow> impleme
     public boolean change(Long id, boolean following) {
         Long user = UserHolder.getUser().getId();
         if (user.equals(id)) throw new FollowException(SELF);
-        if (baseMapper.lockUser(user) == null) throw new FollowException(MISSING);
+        if (!users.lockForFollow(user)) throw new FollowException(MISSING);
         if (!following) {
             // 一次清除旧库中可能重复的关系，也允许清理已注销账号。
             lambdaUpdate().eq(Follow::getUserId, user).eq(Follow::getFollowUserId, id).remove();
             return false;
         }
-        if (users.getById(id) == null) throw new FollowException(MISSING);
+        if (!users.existsById(id)) throw new FollowException(MISSING);
         if (!isFollowing(id) && !save(new Follow().setUserId(user).setFollowUserId(id))) {
             throw new FollowException(FAILED);
         }

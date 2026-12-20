@@ -2,6 +2,7 @@ package com.ease2k.controller.admin;
 
 import com.ease2k.authorization.AdminPermission;
 import com.ease2k.life.MerchantAccounts;
+import com.ease2k.life.MerchantCatalog;
 import com.ease2k.authorization.MerchantScope;
 import com.ease2k.authorization.RequiresAdminPermission;
 import com.ease2k.life.StockException;
@@ -26,6 +27,7 @@ import java.util.Map;
 public class MerchantController {
     private final MerchantAccounts accounts;
     private final JdbcTemplate db;
+    private final MerchantCatalog catalog;
 
     /**
      * 显示当前员工所属店铺。
@@ -34,8 +36,7 @@ public class MerchantController {
     @GetMapping("/current")
     @RequiresAdminPermission(AdminPermission.ACCOUNT)
     public Result<Map<String, Object>> current() {
-        return Result.success(db.queryForMap("SELECT shop_id AS id,name FROM life_merchant WHERE shop_id=?",
-                MerchantScope.current()));
+        return Result.success(catalog.summary(MerchantScope.current()));
     }
 
     /**

@@ -21,6 +21,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 @RequiredArgsConstructor
 public class MerchantMenu implements ResponseBodyAdvice<Object> {
     private final JdbcTemplate db;
+    private final MerchantCatalog catalog;
 
     /**
      * 仅处理顾客菜单与配送信息。
@@ -52,8 +53,7 @@ public class MerchantMenu implements ResponseBodyAdvice<Object> {
         if (!(body instanceof Result<?> result)) return body;
         response.getHeaders().setCacheControl("no-store");
         if (result.getData() instanceof DeliverySettingsVO) {
-            return Result.success(db.queryForMap("SELECT name,address AS storeAddress FROM life_merchant WHERE shop_id=?",
-                    MerchantScope.current()));
+            return Result.success(catalog.delivery(MerchantScope.current()));
         }
         if (result.getData() instanceof MenuVO menu) {
             var sold = new java.util.HashSet<>(db.queryForList(

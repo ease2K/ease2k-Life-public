@@ -13,7 +13,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -27,7 +26,7 @@ import java.util.List;
 @Configuration(proxyBeanMethods = false)
 @RequiredArgsConstructor
 public class MerchantRegistry implements WebMvcConfigurer, HandlerInterceptor, MerchantDirectory {
-    private final JdbcTemplate db;
+    private final MerchantCatalog catalog;
 
     /**
      * 点评读取状态后恢复原门店。
@@ -38,27 +37,6 @@ public class MerchantRegistry implements WebMvcConfigurer, HandlerInterceptor, M
     @Override
     public TakeoutStatusClient.Status status(long id, java.util.function.Supplier<TakeoutStatusClient.Status> reader) {
         return MerchantScope.within(id, reader);
-    }
-
-    /**
-     * 即使商户停用，也应清理已创建的超时订单。
-     * @return 定时任务门店列表查询
-     */
-    @org.springframework.context.annotation.Bean
-    public java.util.function.Supplier<List<Long>> scheduledMerchants() {
-        return () -> db.queryForList("SELECT shop_id FROM life_merchant ORDER BY shop_id", Long.class);
-    }
-
-    /**
-     * WebSocket 发送前重新确认门店归属。
-     * @return 员工和订单的匹配规则
-     */
-    @org.springframework.context.annotation.Bean
-    public java.util.function.BiPredicate<Long, String> orderRecipient() {
-        return (employee, order) -> Boolean.TRUE.equals(db.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM life_employee e JOIN life_orders o USING(merchant_id) "
-                + "JOIN life_merchant m ON m.shop_id=e.merchant_id WHERE e.id=? AND o.id=? AND m.enabled=1)",
-                Boolean.class, employee, order));
     }
 
     /**
@@ -85,33 +63,29 @@ public class MerchantRegistry implements WebMvcConfigurer, HandlerInterceptor, M
         if (type.getPackageName().equals("com.ease2k.controller.admin")) {
             if (type == EmployeeController.class && method.getMethod().getName().equals("login")) return true;
             Employee employee = (Employee) request.getAttribute(JwtTokenAdminInterceptor.EMPLOYEE_ACCESS_ATTRIBUTE);
-            // 受限会话不能绕过前端直接调用业务接口，包括通用账号权限的营业状态接口。
-            if (employee != null && employee.isMustChange() && !(type == EmployeeController.class
-                    && List.of("currentAccess", "editPassword", "logout").contains(method.getMethod().getName()))) {
+            // 具体控制器和方法只在装配层识别，角色规则由商户中心判断。
+            boolean employeeApi = type == EmployeeController.class;
+            boolean self = employeeApi && List.of("currentAccess", "editPassword", "logout")
+                    .contains(method.getMethod().getName());
+            var target = type == PlatformShopController.class ? MerchantAccess.PLATFORM
+                    : self ? MerchantAccess.SELF
+                    : employeeApi || type == com.ease2k.controller.admin.AuditController.class
+                    ? MerchantAccess.SHARED : MerchantAccess.STORE;
+            boolean platform = AdminPermission.platform(employee);
+            if (!target.allows(platform, employee != null && employee.isMustChange())) {
                 response.setStatus(403);
                 return false;
             }
-            // 平台身份只放行平台控制器和本人账号操作，不能借 ACCOUNT 权限访问门店接口。
-            if (AdminPermission.platform(employee)) {
-                if (type == PlatformShopController.class || type == EmployeeController.class
-                        || type == com.ease2k.controller.admin.AuditController.class) return true;
-                response.setStatus(403);
-                return false;
-            }
-            if (type == PlatformShopController.class) {
-                response.setStatus(403);
-                return false;
-            }
-            List<Long> ids = db.queryForList("SELECT merchant_id FROM life_employee WHERE id=? AND status=1",
-                    Long.class, BaseContext.getCurrentId());
-            if (ids.isEmpty()) {
+            if (platform) return true;
+            var assigned = catalog.employeeShop(BaseContext.getCurrentId());
+            if (assigned.isEmpty()) {
                 response.setStatus(401);
                 return false;
             }
-            shop = ids.getFirst();
+            shop = assigned.getAsLong();
         } else if (type.getPackageName().equals("com.ease2k.controller.user")) {
             String selected = request.getParameter("shopId");
-            // 未带参数的 H5 请求 仍指向原餐厅。
+            // 未带参数的 H5 请求仍指向原餐厅。
             shop = selected == null ? 25L : selected.matches("[1-9][0-9]{0,17}") ? Long.parseLong(selected) : -1;
         } else {
             return true;
@@ -143,7 +117,6 @@ public class MerchantRegistry implements WebMvcConfigurer, HandlerInterceptor, M
      */
     @Override
     public boolean enabled(long id) {
-        return id > 0 && Boolean.TRUE.equals(db.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM life_merchant WHERE shop_id=? AND enabled=1)", Boolean.class, id));
+        return catalog.enabled(id);
     }
 }

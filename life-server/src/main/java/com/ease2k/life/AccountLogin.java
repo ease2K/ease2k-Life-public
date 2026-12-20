@@ -12,7 +12,6 @@ import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Before;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -23,19 +22,19 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Aspect
 @Component
 public class AccountLogin {
-    private final JdbcTemplate db;
+    private final MerchantLogin loginGuard;
     private final TransactionTemplate transactions;
     private final HttpServletRequest request;
 
     /**
      * 登录状态与员工记录均在外卖库中维护。
-     * @param db 外卖库
+     * @param loginGuard 商户登录保护
      * @param manager 外卖事务管理器
      * @param request 当前登录请求
      */
-    public AccountLogin(JdbcTemplate db, @Qualifier("transactionManager") PlatformTransactionManager manager,
+    public AccountLogin(MerchantLogin loginGuard, @Qualifier("transactionManager") PlatformTransactionManager manager,
                         HttpServletRequest request) {
-        this.db = db;
+        this.loginGuard = loginGuard;
         this.transactions = new TransactionTemplate(manager);
         this.request = request;
     }
@@ -51,29 +50,16 @@ public class AccountLogin {
     @Around("execution(* com.ease2k.service.impl.EmployeeServiceImpl.login(..)) && args(form)")
     public Employee login(ProceedingJoinPoint call, EmployeeLoginDTO form) {
         Object result = transactions.execute(tx -> {
-            var ids = db.queryForList("SELECT id FROM life_employee WHERE username=? FOR UPDATE",
-                    Long.class, form.getUsername());
-            if (ids.isEmpty()) return verify(call);
-            long id = ids.getFirst();
-            Boolean locked = db.queryForObject("SELECT COALESCE(locked_until>NOW(),0) FROM life_account_security "
-                    + "WHERE employee_id=? FOR UPDATE", Boolean.class, id);
-            if (Boolean.TRUE.equals(locked)) throw new MerchantAccountException(MerchantAccountMessageConstant.LOCKED);
+            Long id = loginGuard.lock(form.getUsername());
+            if (id == null) return verify(call);
             Employee employee;
             try {
                 employee = verify(call);
             } catch (PasswordErrorException failure) {
-                // MySQL 单表赋值按从左到右执行。固定窗口结束后从第一次失败重新计数。
-                db.update("UPDATE life_account_security SET failures=IF(window_start IS NULL OR "
-                        + "window_start<=NOW()-INTERVAL 15 MINUTE,1,failures+1),"
-                        + "window_start=IF(failures=1,NOW(),window_start),"
-                        + "locked_until=IF(failures>=5,NOW()+INTERVAL 15 MINUTE,NULL) WHERE employee_id=?", id);
+                loginGuard.failed(id);
                 return failure;
             }
-            // 只使用连接来源，不直接采信客户端提交的转发头。
-            db.update("UPDATE life_account_security SET failures=0,window_start=NULL,locked_until=NULL,"
-                    + "last_login=NOW(),last_ip=? WHERE employee_id=?", request.getRemoteAddr(), id);
-            employee.setSessionVersion(db.queryForObject("SELECT CONCAT('life:',revision) FROM life_account_security "
-                    + "WHERE employee_id=?", String.class, id));
+            employee.setSessionVersion(loginGuard.succeeded(id, request.getRemoteAddr()));
             return employee;
         });
         if (result instanceof PasswordErrorException failure) throw failure;

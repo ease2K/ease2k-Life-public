@@ -9,9 +9,10 @@ import com.ease2k.messaging.OrderMessages;
 import com.ease2k.websocket.OrderNotice;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -31,12 +32,9 @@ public class OrderReminderService {
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
     private static final String ORDER_REMINDER_KEY_PREFIX = "order:reminder:";
     private static final Duration ORDER_REMINDER_INTERVAL = Duration.ofSeconds(60);
-    private static final DefaultRedisScript<Long> RELEASE_REMINDER_LIMIT = new DefaultRedisScript<>("""
-            if redis.call('get', KEYS[1]) == ARGV[1] then
-                return redis.call('del', KEYS[1])
-            end
-            return 0
-            """, Long.class);
+    // 事务回滚时仅删除令牌匹配的催单记录，避免误删后续请求的限频键。
+    private static final RedisScript<Long> RELEASE_REMINDER_LIMIT =
+            RedisScript.of(new ClassPathResource("lua/order/release-reminder-limit.lua"), Long.class);
 
     private final OrderQueryService queryService;
     private final StringRedisTemplate stringRedisTemplate;

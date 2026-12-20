@@ -20,6 +20,14 @@
         </dependency>
         <dependency>
             <groupId>com.ease2k</groupId>
+            <artifactId>life-merchant</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.ease2k</groupId>
+            <artifactId>life-marketing</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.ease2k</groupId>
             <artifactId>ease2k-server</artifactId>
             <version>${project.version}</version>
             <classifier>module</classifier>

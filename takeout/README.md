@@ -63,9 +63,9 @@ flowchart TB
 | --- | --- |
 | [ease2k-admin-web](ease2k-admin-web/) | React、TypeScript、Vite 实现的商家工作台 |
 | [ease2k-customer-app](ease2k-customer-app/) | React 18、TypeScript、Taro 4.3.3 构建 H5 |
-| [ease2k-server](ease2k-server/) | HTTP 接口、业务服务、MyBatis Mapper、WebSocket 与定时任务 |
+| [ease2k-server](ease2k-server/) | HTTP 接口、业务服务、持久化实体、依赖实体的请求与响应对象、MyBatis Mapper、WebSocket 与定时任务 |
 | [ease2k-common](ease2k-common/) | 鉴权工具、配置属性、异常类型和通用返回结构 |
-| [ease2k-pojo](ease2k-pojo/) | 数据实体、请求参数和响应对象 |
+| [ease2k-pojo](ease2k-pojo/) | 不依赖持久化实体的请求、响应与消息对象 |
 | [database](database/) · [scripts](scripts/) | 空库建表、示例菜单、数据库增量脚本 |
 
 ## 订单处理

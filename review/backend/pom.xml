@@ -21,6 +21,14 @@
             <groupId>com.ease2k</groupId>
             <artifactId>life-user</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.ease2k</groupId>
+            <artifactId>life-merchant</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.ease2k</groupId>
+            <artifactId>life-marketing</artifactId>
+        </dependency>
         <!-- 提供接口分组和操作说明，不启用额外的文档路由。 -->
         <dependency>
             <groupId>io.swagger.core.v3</groupId>

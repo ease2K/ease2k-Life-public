@@ -32,7 +32,7 @@ public class RedisConstants {
     // 关注动态键前缀
     public static final String FEED_KEY = "feed:";
     // 商铺地理位置键前缀
-    public static final String SHOP_GEO_KEY = "shop:geo:";
+    public static final String SHOP_GEO_KEY = com.ease2k.review.service.IShopGeoService.SHOP_GEO_KEY;
     // 用户签到记录键前缀
     public static final String USER_SIGN_KEY = "sign:";
 }
