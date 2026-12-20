@@ -82,28 +82,28 @@ mvn -f ../pom.xml -pl review/backend -am -Dsurefire.failIfNoSpecifiedTests=false
 
 ## 本地开发
 
-项目根目录下，`backend/` 存放 Spring Boot 后端、初始化 SQL、迁移脚本和 API 契约，`frontend/` 存放 React 前端及其设计规范。使用 JDK 21 和 Maven 3.9。IDEA 打开 Life 根目录的 `../pom.xml` 以加载 life-common、life-user、life-merchant 和 life-marketing，将项目 SDK 和 Maven 运行 JDK 都设为 21。
+项目根目录下，`backend/` 存放 Spring Boot 后端、初始化 SQL、迁移脚本和 API 契约，`../frontend/apps/review-web/` 存放 React 前端及其设计规范。使用 JDK 21 和 Maven 3.9。IDEA 打开 Life 根目录的 `../pom.xml` 以加载 life-common、life-user、life-merchant 和 life-marketing，将项目 SDK 和 Maven 运行 JDK 都设为 21。
 
 1. 准备 MySQL 空库 `ease2k_review`，使用 utf8mb4 字符集。确认目标库为空后再导入 `backend/ease2k_review.sql`，脚本会删除并重建同名表。
 2. 在终端或 IDEA 运行配置中设置 `MYSQL_USER`（默认 root）、`MYSQL_PASSWORD`、`REDIS_PASSWORD` 和上述 `EMAIL_HMAC_SECRET`。MySQL 默认连接 127.0.0.1 的 3306 端口，Redis 默认连接 127.0.0.1 的 6379 端口。
 3. 在 `review/` 执行 `mvn -f ../pom.xml -pl review/backend -am package` 并在 `backend/` 下运行 `java -jar target/ease2k-review-1.0-SNAPSHOT.jar`（保留默认图片目录），或启动 `com.ease2k.review.Ease2kReviewApplication`，后端监听 8081。
-4. 使用 Node.js 22.12+ 和 npm 安装 [React 前端](frontend/) 依赖。
+4. 使用 Node.js 22.12+ 和 npm 安装 [React 前端](../frontend/apps/review-web/) 依赖。
 
 前端开发服务器在另一个终端启动。
 
 ```sh
-npm --prefix frontend ci
-npm --prefix frontend run dev
+npm --prefix ../frontend ci
+npm --prefix ../frontend/apps/review-web run dev
 ```
 
-使用 Vite 输出的本地地址，默认端口 5173。开发环境直接代理到 8081，无需启动 Nginx。使用 `npm --prefix frontend run check` 单独检查类型。
+使用 Vite 输出的本地地址，默认端口 5173。开发环境直接代理到 8081，无需启动 Nginx。使用 `npm --prefix ../frontend/apps/review-web run check` 单独检查类型。
 
 ## 使用 Nginx 运行构建产物
 
-请先在系统中安装 Nginx，仓库仅保留项目使用的配置、错误页和 Nginx 许可证。安装前端依赖后，在项目根目录执行以下命令。构建会先检查 TypeScript，成功后写入 `frontend/dist`。Nginx 按下面的前缀查找构建目录，并将 React 子路由回退到入口页。
+请先在系统中安装 Nginx，仓库仅保留项目使用的配置、错误页和 Nginx 许可证。安装前端依赖后，在项目根目录执行以下命令。构建会先检查 TypeScript，成功后写入 `../frontend/apps/review-web/dist`。Nginx 按下面的前缀查找构建目录，并将 React 子路由回退到入口页。
 
 ```sh
-npm --prefix frontend run build
+npm --prefix ../frontend/apps/review-web run build
 nginx -t -p "$PWD/backend/src/main/resources/nginx-1.18.0/" -c conf/nginx.conf
 ```
 
@@ -125,7 +125,7 @@ nginx -p "$PWD/backend/src/main/resources/nginx-1.18.0/" -c conf/nginx.conf
 
 打开 http://localhost:8080/ 。Nginx 将 `/api` 请求转发到后端。图片默认写入 `backend/src/main/resources/nginx-1.18.0/html/imgs`。通过 `IMAGE_UPLOAD_DIR` 自定义路径时，需让 Nginx 的 `/imgs/` 映射到同一目录。
 
-Vite 开发和预览默认读取同一图片目录。自定义上传目录时，同步修改 [vite.config.ts](frontend/vite.config.ts) 的图片路径。
+Vite 开发和预览默认读取同一图片目录。自定义上传目录时，同步修改 [vite.config.ts](../frontend/apps/review-web/vite.config.ts) 的图片路径。
 
 ## 笔记评论与二级回复
 

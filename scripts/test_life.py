@@ -109,6 +109,38 @@ class LauncherTest(unittest.TestCase):
                     life.start({}, mode)
                 self.assertEqual(list(stop.call_args.args[0]), names)
 
+    def test_workspace_install(self):
+        # 模拟三个应用共用一次安装，变更共享包声明或缺失链接都要重新准备依赖。
+        with tempfile.TemporaryDirectory() as folder, patch.object(life, "run") as run:
+            root = Path(folder)
+            web = {}
+            for name, (_, port, task) in life.WEB.items():
+                app = root / "apps" / name
+                web[name] = (app, port, task)
+                binary = app / "node_modules/.bin/tsc"
+                binary.parent.mkdir(parents=True)
+                binary.touch()
+                (app / "package.json").write_text("{}")
+            for name in (".npmrc", "package-lock.json", "package.json"):
+                (root / name).touch()
+            package = root / "packages/shared-types"
+            package.mkdir(parents=True)
+            manifest = package / "package.json"
+            manifest.write_text("{}")
+            link = root / "node_modules/@life/shared-types"
+            link.parent.mkdir(parents=True)
+            link.symlink_to(package, target_is_directory=True)
+            with patch.multiple(life, FRONTEND=root, WEB=web, STATE=root):
+                life.build(action="frontend")
+                life.build(action="frontend")
+                run.assert_called_once_with(root, "npm", "ci", "--no-audit", "--no-fund")
+                manifest.write_text('{"version":"1.0.0"}')
+                life.build(action="frontend")
+                self.assertEqual(run.call_count, 2)
+                link.unlink()
+                life.build(action="frontend")
+                self.assertEqual(run.call_count, 3)
+
     def test_local_schema(self):
         # 无效配置仍必须失败，避免离线模式意外取消配置校验。
         life.run(life.ROOT, "node", "-e",

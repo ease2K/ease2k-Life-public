@@ -1,0 +1,18 @@
+{
+  "name": "ease2k-life-frontend",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build:admin": "npm run build -w apps/admin-web",
+    "build:customer": "npm run type-check -w apps/customer-app && npm run build:h5 -w apps/customer-app",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "build:review": "npm run build -w apps/review-web",
+    "build": "npm run build:review && npm run build:admin && npm run build:customer"
+  }
+}

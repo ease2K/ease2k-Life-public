@@ -61,8 +61,8 @@ flowchart TB
 
 | 目录 | 职责 |
 | --- | --- |
-| [ease2k-admin-web](ease2k-admin-web/) | React、TypeScript、Vite 实现的商家工作台 |
-| [ease2k-customer-app](ease2k-customer-app/) | React 18、TypeScript、Taro 4.3.3 构建 H5 |
+| [ease2k-admin-web](../frontend/apps/admin-web/) | React、TypeScript、Vite 实现的商家工作台 |
+| [ease2k-customer-app](../frontend/apps/customer-app/) | React 18、TypeScript、Taro 4.3.3 构建 H5 |
 | [ease2k-server](ease2k-server/) | HTTP 接口、业务服务、持久化实体、依赖实体的请求与响应对象、MyBatis Mapper、WebSocket 与定时任务 |
 | [ease2k-common](ease2k-common/) | 鉴权工具、配置属性、异常类型和通用返回结构 |
 | [ease2k-pojo](ease2k-pojo/) | 不依赖持久化实体的请求、响应与消息对象 |
@@ -129,24 +129,26 @@ java -jar ease2k-server/target/ease2k-server-1.0-SNAPSHOT.jar --spring.profiles.
 **[商家管理端](http://127.0.0.1:5173/)**
 
 ```bash
-cd ease2k-admin-web
+cd ../frontend
 npm ci
+cd apps/admin-web
 npm run dev
 ```
 
 **[H5 顾客端](http://127.0.0.1:5174/)**
 
 ```bash
-cd ease2k-customer-app
+cd ../frontend
 npm ci
+cd apps/customer-app
 npm run dev:h5
 ```
 
-首次启动时，如果 Redis 中没有营业状态，店铺会显示打烊。请先登录管理端开启营业，再刷新顾客端。管理端的生产构建与反向代理配置见[部署说明](ease2k-admin-web/README.md)。
+首次启动时，如果 Redis 中没有营业状态，店铺会显示打烊。请先登录管理端开启营业，再刷新顾客端。管理端的生产构建与反向代理配置见[部署说明](../frontend/apps/admin-web/README.md)。
 
 ### 4. 顾客端构建
 
-顾客端使用 React 18 和 Taro 4.3.3，Node.js 要求为 22.12 或更高版本。在 `ease2k-customer-app/` 下执行以下命令。构建产物输出到 `dist/build/h5/`，生产 H5 部署路径为 `/h5/`。
+顾客端使用 React 18 和 Taro 4.3.3，Node.js 要求为 22.12 或更高版本。在 `../frontend/apps/customer-app/` 下执行以下命令。构建产物输出到 `dist/build/h5/`，生产 H5 部署路径为 `/h5/`。
 
 ```bash
 npm run type-check

@@ -19,14 +19,14 @@ cp .env.example .env
 
 | 应用 | 本地地址 | 源码 |
 | --- | --- | --- |
-| Review 网站 | http://127.0.0.1:5173 | review/frontend |
+| Review 网站 | http://127.0.0.1:5173 | frontend/apps/review-web |
 | 更新日志 | http://127.0.0.1:5173/changelog | [CHANGELOG.md](CHANGELOG.md) |
-| 顾客点餐 H5 | http://127.0.0.1:5174 | takeout/ease2k-customer-app |
-| Life 统一管理后台 | http://127.0.0.1:5175 | takeout/ease2k-admin-web |
+| 顾客点餐 H5 | http://127.0.0.1:5174 | frontend/apps/customer-app |
+| Life 统一管理后台 | http://127.0.0.1:5175 | frontend/apps/admin-web |
 | 点评兼容入口 | http://127.0.0.1:8081/shop/25/takeout/status | review/backend |
 | Life 主入口 | http://127.0.0.1:8080/user/shop/status | life-server |
 
-启动时按锁文件准备 npm 依赖，打包并启动一个 life-server，等待外卖分类与点评分类两个接口均返回成功后启动网页。统一管理后台在联合启动时使用 5175。后端日志在 `.life/life.log`，启动失败时会关闭本轮创建的服务。脚本不操作原项目进程，不初始化数据库，不切换门店营业状态。Life 的业务库与缓存同原项目分开，操作订单仅影响 Life 副本。外卖签名密钥如未配置会首次生成并保存在 .life/，原外卖登录可能需要重新登录。请勿共享 .life/、.env 或本机启动配置。
+启动时按 `frontend/package-lock.json` 一次安装三端依赖，打包并启动一个 life-server，等待外卖分类与点评分类两个接口均返回成功后启动网页。统一管理后台在联合启动时使用 5175。后端日志在 `.life/life.log`，启动失败时会关闭本轮创建的服务。脚本不操作原项目进程，不初始化数据库，不切换门店营业状态。Life 的业务库与缓存同原项目分开，操作订单仅影响 Life 副本。外卖签名密钥如未配置会首次生成并保存在 .life/，原外卖登录可能需要重新登录。请勿共享 .life/、.env 或本机启动配置。
 
 ## 首次准备本地库
 
@@ -95,7 +95,9 @@ python3 scripts/init_platform.py
 
 ## H5 构建
 
-统一入口使用当前 Taro Doctor 随包提供的本地校验规则，无需联网拉取配置规则。仍会校验项目配置。单独构建 H5 可在 takeout/ease2k-customer-app 下运行 `node ../../scripts/taro-local.cjs build --type h5`，加 `--watch` 启动开发服务。原项目 npm 脚本保留原有的联网校验行为。
+手动构建时在 Life 根目录运行 `npm --prefix frontend ci`，再运行 `npm --prefix frontend test` 和 `npm --prefix frontend run build`。单端构建可分别使用 `build:review`、`build:customer`、`build:admin`。锁文件采用嵌套安装，保留三端独立的 React 和 Vite 版本。
+
+统一入口使用当前 Taro Doctor 随包提供的本地校验规则，无需联网拉取配置规则。仍会校验项目配置。单独构建 H5 可在 frontend/apps/customer-app 下运行 `node ../../../scripts/taro-local.cjs build --type h5`，加 `--watch` 启动开发服务。原项目 npm 脚本保留原有的联网校验行为。
 
 ## 后端统一构建
 
@@ -136,7 +138,7 @@ python3 scripts/init_platform.py
 - **新增** · 顾客 · 在个人中心按门店查看外卖订单。
 ```
 
-类型可选「新增、优化、修复、重构」，角色可选「顾客、商家、平台、开发者」。主站构建时读取这份文件，日期错误、重复条目和未知分类会中止构建。运行 `cd review/frontend && npm run build` 即可验证。外卖顾客端和管理端的专属日志仍按 [Takeout 规范](takeout/AGENTS.md) 维护。
+类型可选「新增、优化、修复、重构」，角色可选「顾客、商家、平台、开发者」。主站构建时读取这份文件，日期错误、重复条目和未知分类会中止构建。运行 `cd frontend/apps/review-web && npm run build` 即可验证。外卖顾客端和管理端的专属日志仍按 [Takeout 规范](takeout/AGENTS.md) 维护。
 
 ### 常用检查
 

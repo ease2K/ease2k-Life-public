@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = Path("scripts/changes.txt")
 MANIFEST = ROOT / "scripts/public-sync.json"
-APPS = {"管理端": "ease2k-admin-web", "顾客端": "ease2k-customer-app"}
+APPS = {"管理端": "frontend/apps/admin-web", "顾客端": "frontend/apps/customer-app"}
 TYPES = {"新增": "added", "优化": "improved", "修复": "fixed", "重构": "changed"}
 
 
@@ -94,7 +94,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     stale = []
     for name, content in outputs().items():
-        path = ROOT / name
+        # Life 工作区在外卖目录的上一级，独立快照自带双端工作区。
+        base = ROOT.parent if name.parts[0] == "frontend" and not (ROOT / "frontend").is_dir() else ROOT
+        path = base / name
         if path.is_file() and path.read_bytes() == content.encode():
             continue
         if args.check:

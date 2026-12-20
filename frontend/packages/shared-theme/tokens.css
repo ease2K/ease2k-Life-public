@@ -1,0 +1,8 @@
+/* 只共享三端一致的色值与圆角，各应用保留语义变量。 */
+:root {
+  --life-primary: #2563eb;
+  --life-primary-hover: #174fc9;
+  --life-canvas: #f7f8fa;
+  --life-control-radius: 10px;
+  --life-panel-radius: 16px;
+}

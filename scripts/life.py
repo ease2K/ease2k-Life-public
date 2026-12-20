@@ -21,10 +21,11 @@ ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / ".life"
 REVIEW = ROOT / "review/backend"
 TAKEOUT = ROOT / "takeout"
+FRONTEND = ROOT / "frontend"
 WEB = {
-    "review-web": (ROOT / "review/frontend", 5173, "dev"),
-    "customer": (TAKEOUT / "ease2k-customer-app", 5174, "dev:h5"),
-    "admin": (TAKEOUT / "ease2k-admin-web", 5175, "dev"),
+    "review-web": (FRONTEND / "apps/review-web", 5173, "dev"),
+    "customer": (FRONTEND / "apps/customer-app", 5174, "dev:h5"),
+    "admin": (FRONTEND / "apps/admin-web", 5175, "dev"),
 }
 MODULES = {
     "takeout": TAKEOUT / "ease2k-server/target/ease2k-server-1.0-SNAPSHOT.jar",
@@ -147,11 +148,18 @@ def check_backends():
 
 def build(check=False, action="start"):
     # 分开启动时只准备本侧依赖，前端不触发 Maven，后端不改 node_modules。
-    for name, (folder, _, _) in (WEB.items() if action != "backend" else ()):
-        lock = hashlib.sha256((folder / "package-lock.json").read_bytes()).hexdigest()
-        stamp = STATE / f"{name}.lock"
-        if not (folder / "node_modules/.bin/tsc").exists() or not stamp.exists() or stamp.read_text() != lock:
-            run(folder, "npm", "ci", "--no-audit", "--no-fund")
+    if action != "backend":
+        # 工作区只安装一次。任一应用依赖或共享包链接缺失时重新安装。
+        inputs = [FRONTEND / ".npmrc", FRONTEND / "package-lock.json", FRONTEND / "package.json"]
+        for group in ("apps", "packages"):
+            inputs.extend(sorted((FRONTEND / group).glob("*/package.json")))
+        lock = hashlib.sha256(b"\0".join(path.read_bytes() for path in inputs)).hexdigest()
+        stamp = STATE / "frontend.lock"
+        binaries = [folder / "node_modules/.bin/tsc" for folder, _, _ in WEB.values()]
+        links = [FRONTEND / "node_modules/@life" / pkg.name for pkg in (FRONTEND / "packages").iterdir()
+                 if pkg.is_dir()]
+        if not all(path.exists() for path in binaries + links) or not stamp.exists() or stamp.read_text() != lock:
+            run(FRONTEND, "npm", "ci", "--no-audit", "--no-fund")
             stamp.write_text(lock)
     if action == "frontend":
         return
@@ -161,6 +169,7 @@ def build(check=False, action="start"):
     if check:
         run(ROOT, sys.executable, "-m", "unittest", "discover", "-s", "scripts")
         run(TAKEOUT, sys.executable, "scripts/generate_changelog.py", "--check")
+        run(FRONTEND, "npm", "test")
         for folder, _, task in WEB.values():
             if task == "dev:h5":
                 run(folder, "npm", "run", "type-check")

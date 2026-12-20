@@ -6,6 +6,8 @@
 !.env.example
 .life/
 node_modules/
+.swc/
+.taro/
 target/
 dist/
 __pycache__/
