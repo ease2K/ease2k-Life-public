@@ -15,6 +15,8 @@ import com.ease2k.review.handler.GlobalExceptionHandler;
 import com.ease2k.review.mapper.UserMapper;
 import com.ease2k.review.service.IUserInfoService;
 import com.ease2k.review.service.IUserService;
+import com.ease2k.review.service.PlatformSessionService;
+import com.ease2k.review.service.impl.AuthService;
 import com.ease2k.review.service.impl.UserServiceImpl;
 import com.ease2k.review.utils.EmailHmacUtils;
 import com.ease2k.review.utils.UserHolder;
@@ -81,7 +83,8 @@ class LoginTest {
     @Configuration
     @EnableWebMvc
     @ComponentScan(basePackageClasses = GlobalExceptionHandler.class)
-    @Import({MvcConfig.class, UserController.class, UserServiceImpl.class, EmailHmacUtils.class})
+    @Import({MvcConfig.class, UserController.class, UserServiceImpl.class, AuthService.class,
+            PlatformSessionService.class, EmailHmacUtils.class})
     static class Config {}
 
     @MockitoBean UserMapper mapper;

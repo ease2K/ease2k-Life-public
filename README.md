@@ -59,6 +59,11 @@ flowchart LR
     A[点评网站] --> L[LifeApplication]
     B[点餐 H5] --> L
     C[统一管理后台] --> L
+    L --> U[life-user]
+    R --> U
+    U --> D
+    U --> E
+    U --> F
     L --> R[Review]
     L --> T[Takeout]
     R --> D[(点评库)]

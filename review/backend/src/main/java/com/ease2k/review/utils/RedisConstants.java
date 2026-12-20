@@ -7,17 +7,17 @@ import java.time.Duration;
  */
 public class RedisConstants {
     // 邮箱验证码键前缀
-    public static final String EMAIL_CODE_KEY = "login:email:code:";
+    public static final String EMAIL_CODE_KEY = LoginKeys.EMAIL_CODE_KEY;
     // 邮箱验证码发送间隔键前缀
-    public static final String EMAIL_CODE_LIMIT_KEY = "login:email:limit:";
+    public static final String EMAIL_CODE_LIMIT_KEY = LoginKeys.EMAIL_CODE_LIMIT_KEY;
     // 邮箱验证码发送间隔时长
-    public static final Duration EMAIL_CODE_LIMIT_TTL = Duration.ofSeconds(60);
+    public static final Duration EMAIL_CODE_LIMIT_TTL = LoginKeys.EMAIL_CODE_LIMIT_TTL;
     // 邮箱验证码有效期
-    public static final Duration EMAIL_CODE_TTL = Duration.ofMinutes(5);
+    public static final Duration EMAIL_CODE_TTL = LoginKeys.EMAIL_CODE_TTL;
     // 登录用户信息键前缀
-    public static final String LOGIN_USER_KEY = "login:token:";
+    public static final String LOGIN_USER_KEY = LoginKeys.LOGIN_USER_KEY;
     // 登录状态有效期，每次有效访问后重新计时
-    public static final Duration LOGIN_USER_TTL = Duration.ofHours(24);
+    public static final Duration LOGIN_USER_TTL = LoginKeys.LOGIN_USER_TTL;
 
     // 空值缓存有效期
     public static final Duration CACHE_NULL_TTL = Duration.ofMinutes(2);

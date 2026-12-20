@@ -7,7 +7,7 @@ import com.ease2k.life.common.page.PageRequest;
  */
 public class SystemConstants {
     // 默认昵称前缀
-    public static final String USER_NICK_NAME_PREFIX = "user_";
+    public static final String USER_NICK_NAME_PREFIX = LoginKeys.USER_NICK_NAME_PREFIX;
     // 默认每页记录数
     public static final int DEFAULT_PAGE_SIZE = 5;
     // 每页最大记录数

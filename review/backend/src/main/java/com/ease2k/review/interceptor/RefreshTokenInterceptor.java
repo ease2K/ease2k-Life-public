@@ -1,13 +1,10 @@
 package com.ease2k.review.interceptor;
 
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.json.JSONUtil;
-import com.ease2k.review.dto.UserDTO;
-import com.ease2k.review.utils.RedisConstants;
+import com.ease2k.review.service.PlatformSessionService;
 import com.ease2k.review.utils.UserHolder;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.method.HandlerMethod;
@@ -16,10 +13,17 @@ import org.springframework.web.servlet.HandlerInterceptor;
 /**
  * 登录状态恢复与令牌续期拦截器
  */
-@RequiredArgsConstructor
 public class RefreshTokenInterceptor implements HandlerInterceptor {
 
-    private final StringRedisTemplate stringRedisTemplate;
+    private final PlatformSessionService sessions;
+
+    /**
+     * 保留手动装配入口，使用与平台登录一致的 Redis 存储。
+     * @param redis 点评会话存储
+     */
+    public RefreshTokenInterceptor(StringRedisTemplate redis) {
+        this.sessions = new PlatformSessionService(redis);
+    }
 
     /**
      * 公开接口也可以读取当前用户，缺少登录状态时交给后续拦截器判断
@@ -40,7 +44,7 @@ public class RefreshTokenInterceptor implements HandlerInterceptor {
             return true;
         }
         try {
-            restore(token);
+            sessions.restore(token);
         } catch (DataAccessException ex) {
             // 分类查询公开且与身份无关，Redis 断连时允许继续走数据库距离查询。
             if (!"GET".equals(request.getMethod()) || !"/shop/of/type".equals(request.getServletPath())) {
@@ -48,23 +52,6 @@ public class RefreshTokenInterceptor implements HandlerInterceptor {
             }
         }
         return true;
-    }
-
-    /**
-     * 仅在成功续期后恢复登录态
-     * @param token 当前请求的令牌
-     */
-    private void restore(String token) {
-        String key = RedisConstants.LOGIN_USER_KEY + token;
-        String json = stringRedisTemplate.opsForValue().get(key);
-        if (StrUtil.isNotBlank(json)) {
-            UserDTO user = JSONUtil.toBean(json, UserDTO.class);
-            // 按登录时的有效期续期，令牌已过期或注销时不恢复用户。
-            if (user.getId() != null && Boolean.TRUE.equals(
-                    stringRedisTemplate.expire(key, RedisConstants.LOGIN_USER_TTL))) {
-                UserHolder.saveUser(user);
-            }
-        }
     }
 
     /**

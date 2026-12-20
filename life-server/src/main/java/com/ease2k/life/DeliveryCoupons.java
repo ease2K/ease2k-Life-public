@@ -4,6 +4,7 @@ import com.ease2k.authorization.MerchantScope;
 import com.ease2k.constant.CouponMessageConstant;
 import com.ease2k.context.BaseContext;
 import com.ease2k.exception.CouponException;
+import com.ease2k.life.user.CustomerIdentityService;
 import com.ease2k.review.constant.VoucherMessageConstant;
 import com.ease2k.review.exception.VoucherException;
 import com.ease2k.service.OrderCoupon;
@@ -80,9 +81,10 @@ public class DeliveryCoupons implements OrderCoupon {
         return db.queryForList("""
                 SELECT c.id,a.minimum,a.discount FROM life_coupon_claim a
                 JOIN life_coupon c ON c.id=a.coupon_id JOIN life_merchant m ON m.shop_id=c.merchant_id
-                JOIN user u ON u.openid=CONCAT('life:',a.review_user)
+                JOIN user u ON u.openid=CONCAT(?,a.review_user)
                 WHERE u.id=? AND c.merchant_id=? AND a.state IN ('AVAILABLE','RETURNED') AND
-                """ + ACTIVE + " ORDER BY a.discount DESC", BaseContext.requireCurrentId(), MerchantScope.current());
+                """ + ACTIVE + " ORDER BY a.discount DESC", CustomerIdentityService.OPENID_PREFIX,
+                BaseContext.requireCurrentId(), MerchantScope.current());
     }
 
     /**
@@ -99,9 +101,10 @@ public class DeliveryCoupons implements OrderCoupon {
         var claims = db.queryForList("""
                 SELECT a.review_user,a.minimum,a.discount FROM life_coupon_claim a
                 JOIN life_coupon c ON c.id=a.coupon_id JOIN life_merchant m ON m.shop_id=c.merchant_id
-                JOIN user u ON u.openid=CONCAT('life:',a.review_user)
+                JOIN user u ON u.openid=CONCAT(?,a.review_user)
                 WHERE u.id=? AND c.merchant_id=? AND c.id=? AND a.state IN ('AVAILABLE','RETURNED') AND
-                """ + ACTIVE + " FOR UPDATE", BaseContext.requireCurrentId(), MerchantScope.current(), couponId);
+                """ + ACTIVE + " FOR UPDATE", CustomerIdentityService.OPENID_PREFIX,
+                BaseContext.requireCurrentId(), MerchantScope.current(), couponId);
         if (claims.size() != 1) throw new CouponException(CouponMessageConstant.UNAVAILABLE);
         var claim = claims.getFirst();
         if (subtotal.movePointRight(2).compareTo(new BigDecimal(claim.get("minimum").toString())) < 0) {

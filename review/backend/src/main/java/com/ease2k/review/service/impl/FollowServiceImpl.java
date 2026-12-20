@@ -5,7 +5,7 @@ import com.ease2k.review.dto.UserDTO;
 import com.ease2k.review.entity.Follow;
 import com.ease2k.review.exception.FollowException;
 import com.ease2k.review.mapper.FollowMapper;
-import com.ease2k.review.mapper.UserMapper;
+import com.ease2k.review.service.IUserService;
 import com.ease2k.review.service.IFollowService;
 import com.ease2k.review.utils.UserHolder;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +24,7 @@ import static com.ease2k.review.constant.FollowMessageConstant.*;
 @Qualifier("reviewTransactionManager")
 @RequiredArgsConstructor
 public class FollowServiceImpl extends ServiceImpl<FollowMapper, Follow> implements IFollowService {
-    private final UserMapper users;
+    private final IUserService users;
 
     /**
      * 设置关注状态，重复提交同一目标保持幂等
@@ -44,7 +44,7 @@ public class FollowServiceImpl extends ServiceImpl<FollowMapper, Follow> impleme
             lambdaUpdate().eq(Follow::getUserId, user).eq(Follow::getFollowUserId, id).remove();
             return false;
         }
-        if (users.selectById(id) == null) throw new FollowException(MISSING);
+        if (users.getById(id) == null) throw new FollowException(MISSING);
         if (!isFollowing(id) && !save(new Follow().setUserId(user).setFollowUserId(id))) {
             throw new FollowException(FAILED);
         }

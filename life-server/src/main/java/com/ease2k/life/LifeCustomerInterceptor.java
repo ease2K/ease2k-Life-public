@@ -3,11 +3,11 @@ package com.ease2k.life;
 import com.ease2k.context.BaseContext;
 import com.ease2k.controller.user.UserController;
 import com.ease2k.interceptor.JwtTokenUserInterceptor;
+import com.ease2k.life.user.CustomerSessionService;
 import com.ease2k.properties.JwtProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Primary;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.util.WebUtils;
@@ -18,17 +18,17 @@ import org.springframework.web.util.WebUtils;
 @Primary
 @Component
 public class LifeCustomerInterceptor extends JwtTokenUserInterceptor {
-    private final StringRedisTemplate redis;
+    private final CustomerSessionService sessions;
     private final String header;
 
     /**
      * 复用外卖顾客请求头和原有的请求结束清理。
      * @param properties 外卖认证配置
-     * @param redis 共享会话存储
+     * @param sessions 用户中心点餐会话
      */
-    public LifeCustomerInterceptor(JwtProperties properties, StringRedisTemplate redis) {
+    public LifeCustomerInterceptor(JwtProperties properties, CustomerSessionService sessions) {
         super(properties);
-        this.redis = redis;
+        this.sessions = sessions;
         this.header = properties.getUserTokenName();
     }
 
@@ -54,16 +54,10 @@ public class LifeCustomerInterceptor extends JwtTokenUserInterceptor {
             return false;
         }
         var cookie = WebUtils.getCookie(request, LifeCustomerService.COOKIE);
-        String selector = auth.substring(5);
-        if (cookie != null && selector.matches("[1-9][0-9]{0,17}[.][a-f0-9-]{36}")
-                && cookie.getValue().matches("[a-f0-9-]{36}")) {
-            String key = LifeCustomerService.PREFIX + selector + ":" + cookie.getValue();
-            String parent = redis.opsForValue().get(key);
-            if (parent != null && Boolean.TRUE.equals(redis.hasKey(parent))) {
-                if (account) redis.delete(key);
-                BaseContext.setCurrentId(Long.valueOf(selector.substring(0, selector.indexOf('.'))));
-                return true;
-            }
+        var customer = sessions.authenticate(auth.substring(5), cookie == null ? null : cookie.getValue(), account);
+        if (customer.isPresent()) {
+            BaseContext.setCurrentId(customer.getAsLong());
+            return true;
         }
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         return false;

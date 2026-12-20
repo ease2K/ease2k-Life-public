@@ -186,7 +186,24 @@ class LifeIntegrationTest {
                 .andExpect(jsonPath("$.data.takeoutOrders").value(true));
         mvc.perform(post("/user/takeout/orders")).andExpect(status().isUnauthorized());
         redis.opsForValue().set("shop:status", "1");
-        Entry alice = enter(first, false);
+        // 同一账号同时进入两个页面，顾客主键唯一，浏览器凭据各自独立。
+        Entry alice;
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var start = new java.util.concurrent.CyclicBarrier(2);
+            java.util.concurrent.Callable<Entry> open = () -> {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return enter(first, false);
+            };
+            var one = pool.submit(open);
+            var two = pool.submit(open);
+            alice = one.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            Entry other = two.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(other.header.substring(0, other.header.indexOf('.')))
+                    .isEqualTo(alice.header.substring(0, alice.header.indexOf('.')));
+            assertThat(other.header).isNotEqualTo(alice.header);
+            mvc.perform(get(cart).header("authentication", alice.header).cookie(other.cookie))
+                    .andExpect(status().isUnauthorized());
+        }
         mvc.perform(post("/user/shoppingCart/add").header("authentication", alice.header).cookie(alice.cookie)
                 .contentType("application/json").content("{\"dishId\":2}"))
                 .andExpect(jsonPath("$.code").value(1)).andExpect(jsonPath("$.data[0].dishId").value(2));
@@ -393,6 +410,12 @@ class LifeIntegrationTest {
         String quantity = "SELECT available FROM life_stock WHERE merchant_id=2 AND product_id=3 AND kind='dish'";
         assertThat(takeout.queryForObject(quantity, Long.class)).isZero();
         Long order = takeout.queryForObject("SELECT id FROM life_orders WHERE merchant_id=2", Long.class);
+        // 换一次平台登录仍能按原顾客主键查到刚才的订单。
+        Entry returning = enter(login("bob@example.com"), true);
+        mvc.perform(get("/user/order/historyOrders?shopId=2&page=1&pageSize=10")
+                        .header("authentication", returning.header).cookie(returning.cookie))
+                .andExpect(jsonPath("$.code").value(1))
+                .andExpect(jsonPath("$.data.records[0].id").value(order));
         // 同一订单、同一统计区间切换员工，缓存命中也必须执行本店隔离。
         mvc.perform(get("/admin/order/details/" + order).header("token", admin)).andExpect(jsonPath("$.code").value(0));
         mvc.perform(get("/admin/order/details/" + order).header("token", owner)).andExpect(jsonPath("$.code").value(1));

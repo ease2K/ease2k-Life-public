@@ -84,6 +84,8 @@ python3 scripts/init_platform.py
 
 ## Life 用户中心与单点登录
 
+[life-user](life-user/) 管理平台登录、用户资料、顾客映射和点餐会话。点评保留原用户接口与异常响应，life-server 负责浏览器跳转和 Cookie。原有数据库、登录键和外卖顾客主键继续使用，无需执行迁移 SQL。可在根目录用 `mvn -pl life-user -am test` 验证模块，登录接口回归和双库联调分别由点评和单体测试覆盖。
+
 - 登录后从 [测试餐厅](http://127.0.0.1:5173/shops/25) 点击「在线点餐」，或在 [个人中心](http://127.0.0.1:5173/profile) 点击「我的外卖订单」。打烊时仍能查单。直接打开独立 H5 不会自动读取点评登录令牌。
 - 外卖沿用 user.openid 唯一索引，用 `life:<点评用户 ID>` 建立顾客映射。首次进入自动创建，再次进入同步昵称并复用顾客 ID。两个库应成对保留，勿单独重置点评用户 ID。已有访客记录不自动合并，Life 模式隐藏本机访客购物袋和草稿。
 - 单点登录要求两个网页使用同一主机和协议，允许不同端口。线上在同一个 HTTPS 主机提供点评、`/api/`、`/h5/` 和 `/user/`，代理需保留 Set-Cookie 和认证请求头。顾客入口地址片段只携带标签页标识，H5 读取后清除。顾客接口同时校验标识、限定在 /user 的 HttpOnly Cookie 与 Redis 中的原登录状态。
@@ -95,9 +97,9 @@ python3 scripts/init_platform.py
 
 ## 后端统一构建
 
-根 `pom.xml` 继承 Spring Boot 父工程，统一管理 Java、编译器和依赖版本。life-common、点评、外卖聚合工程和 life-server 直接继承根工程，外卖的三个子模块继续继承外卖聚合工程。新增依赖先检查父工程的版本管理，业务模块按需声明。
+根 `pom.xml` 继承 Spring Boot 父工程，统一管理 Java、编译器和依赖版本。life-common、life-user、点评、外卖聚合工程和 life-server 直接继承根工程，外卖的三个子模块继续继承外卖聚合工程。新增依赖先检查父工程的版本管理，业务模块按需声明。
 
-在 Life 根目录执行 `mvn -pl review/backend -am verify` 或 `mvn -f takeout/pom.xml verify` 可分别验证两个业务后端。点评使用 `-am` 同时构建 life-common，外卖聚合工程直接收集该模块，两者都无需预装本地快照。单独复制业务子目录会缺少父工程与公共源码。
+在 Life 根目录执行 `mvn -pl review/backend -am verify` 或 `mvn -f takeout/pom.xml verify` 可分别验证两个业务后端。点评使用 `-am` 同时构建 life-common 和 life-user，外卖聚合工程只收集 life-common，两者都无需预装本地快照。单独复制业务子目录会缺少父工程与公共源码。
 
 单体使用 Java 21 和 Spring Boot 4.2.0。在 IDEA 中加载根目录的 [pom.xml](pom.xml) 即可导入 Review 和 Takeout 的 Maven 模块。根目录执行 `mvn verify` 运行常规后端检查，使用 `mvn -pl review/backend -am test` 或 `mvn -pl takeout/ease2k-server -am test` 单独测试。
 
