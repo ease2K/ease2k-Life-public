@@ -47,7 +47,7 @@ public class LifeCustomerService implements TakeoutAccess {
     @Override
     public String enter(long shopId, String home, boolean orders, String token, HttpServletResponse response) {
         var user = UserHolder.getUser();
-        // 专用前缀与微信、访客隔离，不按昵称、手机号或数字主键合并其他账户。
+        // 专用前缀与访客隔离，不按昵称、手机号或数字主键合并其他账户。
         String identity = "life:" + user.getId();
         takeout.update("INSERT INTO user(openid, name, create_time) VALUES (?, ?, NOW()) "
                 + "ON DUPLICATE KEY UPDATE name = ?", identity, user.getNickName(), user.getNickName());

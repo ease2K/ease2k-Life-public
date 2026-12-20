@@ -77,10 +77,6 @@ ease2k:
     user-ttl: 7200000
     user-token-name: authentication
 
-  wechat:
-    appid: ${EASE2K_WECHAT_APPID:}
-    secret: ${EASE2K_WECHAT_SECRET:}
-
 # 只采集内部指标，默认关闭 HTTP 和 JMX 管理端点。
 management:
   endpoints:

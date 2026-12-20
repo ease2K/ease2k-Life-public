@@ -19,7 +19,7 @@ public class User implements Serializable {
 
     private Long id;
 
-    //微信用户唯一标识
+    // 顾客唯一标识，由身份前缀区分 Life 和访客。
     private String openid;
 
     //姓名

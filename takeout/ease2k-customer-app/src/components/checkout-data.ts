@@ -10,7 +10,7 @@ customerSession.subscribe(current => {
   lastCustomer = current?.id
 })
 
-// 门店按北京时间营业，避免依赖微信运行环境的 Intl 时区数据。
+// 门店按北京时间营业，避免依赖浏览器的 Intl 时区数据。
 export function businessDateTime(time = Date.now()) {
   return new Date(time + 8 * 3600000).toISOString().slice(0, 19).replace('T', ' ')
 }

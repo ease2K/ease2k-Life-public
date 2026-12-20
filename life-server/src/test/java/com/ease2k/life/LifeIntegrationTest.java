@@ -44,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "review.email-hmac-secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "ease2k.jwt.admin-secret-key=integration-only-admin-key-not-for-deployment",
         "ease2k.jwt.user-secret-key=integration-only-user-key-not-for-deployment",
-        "ease2k.wechat.secret=", "review.seckill.consumer=false"
+        "review.seckill.consumer=false"
 })
 class LifeIntegrationTest {
     @Autowired EmailHmacUtils emailHmac;
@@ -191,8 +191,11 @@ class LifeIntegrationTest {
                 .contentType("application/json").content("{\"dishId\":2}"))
                 .andExpect(jsonPath("$.code").value(1)).andExpect(jsonPath("$.data[0].dishId").value(2));
         mvc.perform(get(cart).header("authentication", alice.header)).andExpect(status().isUnauthorized());
-        mvc.perform(post("/user/user/h5/approve").header("authentication", alice.header).cookie(alice.cookie))
-                .andExpect(status().isForbidden());
+        // 仅携带 Life 身份时，查询访客会话不能为该账号签发独立令牌。
+        mvc.perform(post("/user/user/h5/guest").header("authentication", alice.header).cookie(alice.cookie)
+                .contentType("application/json").content("{\"create\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(1))
+                .andExpect(jsonPath("$.data").doesNotExist());
         mvc.perform(get("/admin/category/page").header("authentication", alice.header).cookie(alice.cookie))
                 .andExpect(status().isUnauthorized());
         Entry bob = enter(login("bob@example.com"), false);

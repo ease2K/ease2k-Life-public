@@ -370,9 +370,6 @@ export default function CheckoutPage() {
                 <View className="ui-dd">¥{formatPrice(cartCount.value * 100)}</View>
               </View>
             </View>
-            {process.env.TARO_ENV === 'weapp' ? (
-              <View className="order-note">如需发票，请联系商家提供。</View>
-            ) : null}
             <View className="bag-total">
               <Text>合计</Text>
               <Text className="price ui-strong">¥{formatPrice(total.value)}</Text>

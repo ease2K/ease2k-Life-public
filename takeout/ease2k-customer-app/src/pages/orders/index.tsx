@@ -131,7 +131,7 @@ export default function OrdersPage() {
           </Button>
         ) : null}
       </View>
-      {process.env.TARO_ENV === 'h5' && drafts.value.length ? (
+      {drafts.value.length ? (
         <View className="local-drafts" aria-labelledby="draft-title">
           <View className="ui-h2" id="draft-title">
             本机草稿

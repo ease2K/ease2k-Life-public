@@ -1,7 +1,5 @@
 import { defineConfig } from '@tarojs/cli'
 
-// 两个目标分别输出，避免连续构建时覆盖另一端的产物。
-const web = process.env.TARO_ENV === 'h5'
 const production = process.env.NODE_ENV === 'production'
 export default defineConfig({
   projectName: 'ease2k-takeout',
@@ -11,13 +9,7 @@ export default defineConfig({
   framework: 'react',
   compiler: 'vite',
   sourceRoot: 'src',
-  outputRoot: web ? 'dist/build/h5' : 'dist/build/mp-weixin',
-  defineConstants: {
-    // 门店联系电话可选，未设置时隐藏拨号入口。
-    STORE_PHONE: JSON.stringify(process.env.TARO_APP_STORE_PHONE || ''),
-    API_BASE_URL: JSON.stringify(web ? '' : process.env.TARO_APP_API_BASE_URL || ''),
-  },
-  mini: { postcss: { pxtransform: { enable: false } } },
+  outputRoot: 'dist/build/h5',
   h5: {
     publicPath: production ? '/h5/' : '/',
     router: { mode: 'hash' },

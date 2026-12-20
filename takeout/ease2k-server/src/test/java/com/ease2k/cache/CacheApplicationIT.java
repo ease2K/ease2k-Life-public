@@ -36,8 +36,7 @@ class CacheApplicationIT {
                 "--spring.data.redis.host=127.0.0.1", "--spring.data.redis.password=",
                 "--spring.data.redis.port=" + System.getProperty("menu.test.redis.port"),
                 "--ease2k.jwt.admin-secret-key=" + java.util.UUID.randomUUID(),
-                "--ease2k.jwt.user-secret-key=" + java.util.UUID.randomUUID(),
-                "--ease2k.wechat.id=test", "--ease2k.wechat.secret=test");
+                "--ease2k.jwt.user-secret-key=" + java.util.UUID.randomUUID());
     }
 
     /**

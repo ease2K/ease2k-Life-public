@@ -31,7 +31,6 @@ public class MessageConstant {
     public static final String SETMEAL_DRINK_UNAVAILABLE = "套餐饮品已不可用，请重新选择";
     public static final String DISH_OFF_SALE = "该菜品已停售";
     public static final String ADDRESS_BOOK_IS_NULL = "用户地址为空，不能下单";
-    public static final String LOGIN_FAILED = "登录失败";
     public static final String UPLOAD_FAILED = "文件上传失败";
     public static final String SETMEAL_ENABLE_FAILED = "套餐内包含未启售菜品，无法启售";
     public static final String PASSWORD_EDIT_FAILED = "密码修改失败";
@@ -113,14 +112,9 @@ public class MessageConstant {
     public static final String IMAGE_DIMENSIONS_EXCEEDED = "图片单边不能超过 4096 像素，总像素不能超过 1200 万";
     public static final String IMAGE_UNREADABLE = "图片无法读取，请更换后重试";
 
-    // 网页与小程序配对和会话校验
+    // H5 访客会话校验
     public static final String SHA_256_UNAVAILABLE = "SHA-256 unavailable";
-    public static final String H5_PAIR_CODE_GENERATION_FAILED = "暂时无法生成配对码，请稍后重试";
-    public static final String H5_PAIR_MINI_PROGRAM_LOGIN_REQUIRED = "请先登录小程序";
-    public static final String H5_PAIR_CODE_EXPIRED_OR_USED = "配对码已过期或已使用，请在网页重新生成";
-    public static final String H5_PAIR_INVALIDATED = "配对已失效，请重新生成配对码";
     public static final String H5_SESSION_RATE_LIMITED = "会话请求过于频繁，请一分钟后重试";
-    public static final String H5_PAIR_CODE_INVALID = "请输入网页显示的 8 位配对码";
 
     // HTTP 请求失败原因
     public static final String HTTP_GET_FAILED = "HTTP GET 请求失败，状态码 %d";

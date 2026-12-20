@@ -1,4 +1,4 @@
-// Same province, city and district codes as the mini-program address picker.
+// 地址选择器使用的省、市、区编码。
 type District = [code: string, name: string]
 type City = [code: string, name: string, districts: District[]]
 type Province = [code: string, name: string, cities: City[]]

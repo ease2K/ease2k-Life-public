@@ -615,60 +615,6 @@ paths:
                     properties:
                       storeAddress:
                         type: string
-  /user/user/login:
-    post:
-      summary: 登录
-      tags:
-      - C端-用户接口
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                code:
-                  type: string
-                  description: 微信授权码
-              title: UserLoginDTO
-              required:
-              - code
-      responses:
-        '200':
-          description: 接口响应
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  code:
-                    type: integer
-                    format: int32
-                  data:
-                    type: object
-                    properties:
-                      id:
-                        type: integer
-                        format: int64
-                        description: 用户id
-                      openid:
-                        type: string
-                        description: 微信用户openid
-                      token:
-                        type: string
-                        description: jwt令牌
-                    title: UserLoginVO
-                    required:
-                    - id
-                    - openid
-                    - token
-                  msg:
-                    type: string
-                title: R«UserLoginVO»
-                required:
-                - code
-                - data
-      security: []
   /user/user/logout:
     post:
       summary: 退出登录

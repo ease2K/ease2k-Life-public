@@ -19,7 +19,7 @@
 
 | 使用者 | 主要操作 | 入口 |
 | --- | --- | --- |
-| 顾客 | 按城市找店、浏览笔记、评论点赞、抢优惠券、点餐和查单 | [点评网站](review/frontend/) · [点餐 H5 和微信小程序](takeout/ease2k-customer-app/) |
+| 顾客 | 按城市找店、浏览笔记、评论点赞、抢优惠券、点餐和查单 | [点评网站](review/frontend/) · [点餐 H5](takeout/ease2k-customer-app/) |
 | 店长 | 管理菜单和库存、分配员工权限、查看经营报表和操作日志 | [商家后台](takeout/ease2k-admin-web/) |
 | 员工 | 按岗位接单、处理配送、维护商品或办理退款 | [岗位与权限](GUIDE.md#life-统一管理后台) |
 | 平台管理员 | 为商铺开通或暂停外卖、管理店长账号、跨店查询操作记录 | [平台管理](life-server/src/main/java/com/ease2k/controller/admin/) |
@@ -34,7 +34,7 @@ cd ease2k-Life-public
 cp .env.example .env
 ```
 
-**只想检查代码**，运行 `./start.command check`。它会安装前端依赖、运行常规测试并构建三个网页和微信小程序，无需先创建业务库。
+**只想检查代码**，运行 `./start.command check`。它会安装前端依赖、运行常规测试并构建三个网页，无需先创建业务库。
 
 **想在本地体验**，先启动 MySQL 8+ 和 Redis，填写 `.env`，按[首次建库指南](GUIDE.md#首次准备本地库)初始化两个空库和平台账号，再运行 `./start.command`。首次建库需要 MySQL 客户端和 `htpasswd`。请勿在已有业务库重放初始化脚本。
 
@@ -57,7 +57,7 @@ cp .env.example .env
 ```mermaid
 flowchart LR
     A[点评网站] --> L[LifeApplication]
-    B[点餐 H5 / 微信小程序] --> L
+    B[点餐 H5] --> L
     C[统一管理后台] --> L
     L --> R[Review]
     L --> T[Takeout]

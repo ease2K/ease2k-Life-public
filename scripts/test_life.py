@@ -48,10 +48,10 @@ class LauncherTest(unittest.TestCase):
                 local.parent.mkdir()
                 local.write_text('<component><configuration><envs>'
                                  '<env name="MYSQL_PASSWORD" value="local"/>'
-                                 '<env name="EASE2K_WECHAT_SECRET" value="sample&amp;test=="/>'
+                                 '<env name="EASE2K_USER_SECRET_KEY" value="sample&amp;test=="/>'
                                  '<env name="PATH" value="other"/>'
                                  '</envs></configuration></component>')
-                self.assertEqual(life.config()["EASE2K_WECHAT_SECRET"], "sample&test==")
+                self.assertEqual(life.config()["EASE2K_USER_SECRET_KEY"], "sample&test==")
                 self.assertEqual(life.config()["EASE2K_DB_PASSWORD"], "local")
                 (root / ".env").write_text("MYSQL_PASSWORD=test==\n")
                 self.assertEqual(life.config()["MYSQL_PASSWORD"], "test==")

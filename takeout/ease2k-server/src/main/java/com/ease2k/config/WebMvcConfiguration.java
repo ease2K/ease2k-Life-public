@@ -49,10 +49,7 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
         registry.addInterceptor(jwtTokenUserInterceptor)
                 .addPathPatterns("/user/**")
                 .excludePathPatterns(
-                        "/user/user/login",
                         "/user/user/h5/guest",
-                        "/user/user/h5/start",
-                        "/user/user/h5/redeem",
                         "/user/shop/status",
                         "/user/shop/delivery",
                         // 整份菜单与分类列表均允许匿名浏览。

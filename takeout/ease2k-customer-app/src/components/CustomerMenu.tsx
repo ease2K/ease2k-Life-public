@@ -3,14 +3,7 @@ import { View, Button, Text, Image } from '@tarojs/components'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useComputed, useSignal } from '@preact/signals-react'
 import { useEffect } from 'react'
-import {
-  customerSession,
-  logoutPairedSession,
-  openMiniProgramLink,
-  loginWechat,
-  logoutWechat,
-} from '../api/customer'
-// 小程序直接使用 Review 标志内嵌的透明 PNG，避免依赖 SVG 渲染。
+import { customerSession, logoutLifeSession } from '../api/customer'
 import logo from '../assets/e-code.png'
 import kitchen from '../assets/customer-kitchen.webp'
 import CartLines from './CartLines'
@@ -30,9 +23,7 @@ import {
 } from './order-state'
 import { fetchMenu, fetchShopStatus, formatPrice, shopStatusError, showShopClosed } from './menu'
 import type { Category, MenuItem } from './menu'
-import { wechat } from '../api/platform'
 import DeliveryPanel from './DeliveryPanel'
-import SetmealContents from './SetmealContents'
 
 // 菜单和弹层状态属于当前页面，购物袋与结算页共享。
 export default function CustomerMenu() {
@@ -174,7 +165,7 @@ export default function CustomerMenu() {
     if (returningToGuest.value || cartBusy.value) return
     returningToGuest.value = true
     try {
-      await logoutPairedSession()
+      await logoutLifeSession()
       await reloadCart(true)
     } finally {
       returningToGuest.value = false
@@ -196,24 +187,8 @@ export default function CustomerMenu() {
     Taro.pageScrollTo({ scrollTop: 0, duration: 0 })
   }
 
-  // 微信端退出后等待主动登录，网页沿用访客或配对会话。
-  async function toggleWechat() {
-    if (cartBusy.value) return
-    try {
-      if (customerSession.value) {
-        const result = await Taro.showModal({ title: '退出登录', content: '确认退出当前小程序的登录？' })
-        if (result.confirm) await logoutWechat()
-      } else {
-        await loginWechat()
-        await reloadCart()
-      }
-    } catch (reason) {
-      Taro.showToast({ title: reason instanceof Error ? reason.message : '登录失败，请重试', icon: 'none' })
-    }
-  }
   useEffect(() => {
     void load()
-    if (wechat) return
     function outside(event: Event) {
       if (!(event.target as Element)?.closest?.('.account-menu')) moreOpen.value = false
     }
@@ -270,30 +245,15 @@ export default function CustomerMenu() {
                 <Button className="quiet control" onClick={showAddresses}>
                   地址簿
                 </Button>
-                {wechat ? (
-                  <>
-                    <Button className="quiet control" onClick={toggleWechat}>
-                      {customerSession.value ? '退出登录' : '微信登录'}
-                    </Button>
-                    {customerSession.value ? (
-                      <Button className="quiet control" onClick={openMiniProgramLink}>
-                        登录网页版
-                      </Button>
-                    ) : null}
-                  </>
-                ) : customerSession.value?.kind === 'life' || customerSession.value?.kind === 'paired' || returningToGuest.value ? (
+                {customerSession.value?.kind === 'life' || returningToGuest.value ? (
                   <Button
                     className="quiet control"
                     disabled={cartBusy.value || returningToGuest.value}
                     onClick={returnToGuest}
                   >
-                    {returningToGuest.value ? '正在退出…' : customerSession.value?.kind === 'life' ? '退出 Life 点餐' : '返回访客'}
+                    {returningToGuest.value ? '正在退出…' : '退出 Life 点餐'}
                   </Button>
-                ) : (
-                  <Button className="quiet control" onClick={openMiniProgramLink}>
-                    同步小程序
-                  </Button>
-                )}
+                ) : null}
               </View>
             </View>
           </View>
@@ -571,9 +531,6 @@ export default function CustomerMenu() {
             ) : null}
             {selectedItem.value.description ? (
               <View className="detail-desc ui-p">{selectedItem.value.description}</View>
-            ) : null}
-            {wechat && selectedItem.value.kind === 'setmeal' ? (
-              <SetmealContents key={selectedItem.value.id} id={selectedItem.value.id} />
             ) : null}
             {selectedItem.value.flavors.map((group, index) => (
               <View className="flavor-field" key={group.id}>

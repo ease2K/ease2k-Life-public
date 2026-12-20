@@ -1,5 +1,5 @@
 import { computed, signal } from '@preact/signals-react'
-import { wechat, shopId } from '../api/platform'
+import { shopId } from '../api/platform'
 import { changeCart, clearCustomerCart, customerSession, errorMessage, importCart, listCart, restoreGuestSession } from '../api/customer'
 import type { CartItem, CartSelection } from '../api/customer'
 import type { MenuItem } from './menu'
@@ -66,7 +66,6 @@ function isDraft(value: unknown): value is OrderDraft {
 }
 
 function persistState(next: OrderState) {
-  if (wechat) return
   try {
     localStorage.setItem(storageKey, JSON.stringify(next))
     if (shopId === '25') localStorage.removeItem(legacyStorageKey)
@@ -76,7 +75,6 @@ function persistState(next: OrderState) {
 }
 
 function readState(): OrderState {
-  if (wechat) return { cart: [], drafts: [] }
   try {
     const stored = localStorage.getItem(storageKey)
     const legacy = shopId === '25' && stored === null ? localStorage.getItem(legacyStorageKey) : null
@@ -116,8 +114,8 @@ customerSession.subscribe(current => {
   const previous = lastCustomer
   if (current?.id === previous) return
   lastCustomer = current?.id
-  // 首次建立访客或微信会话时保留排队操作，退出或换人时作废。
-  if (previous != null || current?.kind === 'paired') sessionVersion++
+  // 首次建立访客会话时保留排队操作，退出或换人时作废。
+  if (previous != null) sessionVersion++
   serverCart.value = []
   cartReady.value = false
   cartError.value = ''

@@ -4,7 +4,7 @@ import { shopId } from '../../api/platform'
 import CustomerMenu from '../../components/CustomerMenu'
 import { reloadCart } from '../../components/order-state'
 
-// 从地址簿、订单或配对页返回时按当前会话刷新购物袋。
+// 从地址簿或订单页返回时按当前会话刷新购物袋。
 export default function MenuPage() {
   useDidShow(() => {
     if (shopId) void reloadCart(true)

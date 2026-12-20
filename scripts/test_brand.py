@@ -11,7 +11,7 @@ class BrandTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         svg = (root / "review/frontend/public/favicon.svg").read_bytes()
         image = ElementTree.fromstring(svg).find("{http://www.w3.org/2000/svg}image")
-        self.assertIsNotNone(image, "Review 标志格式变化，请同步检查小程序使用的 PNG")
+        self.assertIsNotNone(image, "Review 标志格式变化，请同步检查点餐页使用的 PNG")
         prefix, payload = image.attrib["href"].split(",", 1)
         self.assertEqual(prefix, "data:image/png;base64")
         png = base64.b64decode(payload, validate=True)

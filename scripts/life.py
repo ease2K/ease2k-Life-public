@@ -39,7 +39,7 @@ API = {
 COMMON = {"MYSQL_USER", "MYSQL_PASSWORD", "REDIS_PASSWORD"}
 REVIEW_KEYS = COMMON | {"EMAIL_HMAC_SECRET", "MAIL_USERNAME", "MAIL_PASSWORD", "MAIL_FROM",
                         "MAIL_HOST", "MAIL_PORT", "MAIL_REPLY_TO"}
-TAKEOUT_KEYS = {"EASE2K_ADMIN_SECRET_KEY", "EASE2K_USER_SECRET_KEY", "EASE2K_WECHAT_SECRET",
+TAKEOUT_KEYS = {"EASE2K_ADMIN_SECRET_KEY", "EASE2K_USER_SECRET_KEY",
                 "EASE2K_DB_PASSWORD", "EASE2K_DATASOURCE_USERNAME", "REDIS_PASSWORD"}
 
 
@@ -68,7 +68,6 @@ def config():
         raise ValueError("缺少 MYSQL_PASSWORD，请在 IDEA 的 Life 全部启动环境变量或本机 .env 中配置")
     values.setdefault("EASE2K_DB_PASSWORD", values["MYSQL_PASSWORD"])
     values.setdefault("EASE2K_DATASOURCE_USERNAME", values.get("MYSQL_USER", "root"))
-    values.setdefault("EASE2K_WECHAT_SECRET", "")
     return values
 
 
@@ -166,7 +165,6 @@ def build(check=False, action="start"):
             if task == "dev:h5":
                 run(folder, "npm", "run", "type-check")
                 run(folder, *taro("h5"))
-                run(folder, *taro("weapp"))
             else:
                 run(folder, "npm", "run", "build")
 

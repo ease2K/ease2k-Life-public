@@ -13,7 +13,7 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.util.WebUtils;
 
 /**
- * 仅在单体的顾客接口接受 Life 会话，已有微信、配对和访客继续走 JWT。
+ * 仅在单体的顾客接口接受 Life 会话，独立访客继续走 JWT。
  */
 @Primary
 @Component
@@ -47,7 +47,7 @@ public class LifeCustomerInterceptor extends JwtTokenUserInterceptor {
                 || !method.getBeanType().getPackageName().equals("com.ease2k.controller.user")) {
             return super.preHandle(request, response, handler);
         }
-        // Life 身份不能为小程序配对发放独立于主会话的 JWT。
+        // 账号接口只允许 Life 会话退出当前点餐，避免误删其他会话。
         boolean account = method.getBeanType() == UserController.class;
         if (account && !method.getMethod().getName().equals("logout")) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);

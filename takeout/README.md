@@ -62,7 +62,7 @@ flowchart TB
 | 目录 | 职责 |
 | --- | --- |
 | [ease2k-admin-web](ease2k-admin-web/) | React、TypeScript、Vite 实现的商家工作台 |
-| [ease2k-customer-app](ease2k-customer-app/) | React 18、TypeScript、Taro 4.3.3 共用一套源码构建 H5 和微信小程序 |
+| [ease2k-customer-app](ease2k-customer-app/) | React 18、TypeScript、Taro 4.3.3 构建 H5 |
 | [ease2k-server](ease2k-server/) | HTTP 接口、业务服务、MyBatis Mapper、WebSocket 与定时任务 |
 | [ease2k-common](ease2k-common/) | 鉴权工具、配置属性、异常类型和通用返回结构 |
 | [ease2k-pojo](ease2k-pojo/) | 数据实体、请求参数和响应对象 |
@@ -144,19 +144,16 @@ npm run dev:h5
 
 首次启动时，如果 Redis 中没有营业状态，店铺会显示打烊。请先登录管理端开启营业，再刷新顾客端。管理端的生产构建与反向代理配置见[部署说明](ease2k-admin-web/README.md)。
 
-### 4. 顾客端构建与微信联调
+### 4. 顾客端构建
 
-顾客端使用 React 18 和 Taro 4.3.3，Node.js 要求为 22.12 或更高版本。在 `ease2k-customer-app/` 下执行以下命令。两个目标分别输出到 `dist/build/h5/` 和 `dist/build/mp-weixin/`，生产 H5 部署路径为 `/h5/`。
+顾客端使用 React 18 和 Taro 4.3.3，Node.js 要求为 22.12 或更高版本。在 `ease2k-customer-app/` 下执行以下命令。构建产物输出到 `dist/build/h5/`，生产 H5 部署路径为 `/h5/`。
 
 ```bash
 npm run type-check
 npm run build:h5
-TARO_APP_API_BASE_URL=https://api.example.com npm run build:mp-weixin
 ```
 
-H5 构建产物需由 Nginx 或其他静态文件服务挂载到 `/h5/`，并将所有前端路由回退到 `index.html`。将示例域名换成已配置为小程序合法请求域名的 HTTPS 后端地址。开发时可运行 `npm run dev:mp-weixin`，未指定地址时开发版连接本机 `127.0.0.1:8080`。在微信开发者工具中导入 `ease2k-customer-app/`，将游客 AppID 换成与后端一致的小程序 AppID。微信密钥只在后端配置。构建时可通过 `TARO_APP_STORE_PHONE` 配置小程序的门店联系电话。
-
-关联账号时，在网页「更多 → 同步小程序」生成配对码，在小程序「更多 → 登录网页版」中输入并确认。
+H5 构建产物需由 Nginx 或其他静态文件服务挂载到 `/h5/`，并将所有前端路由回退到 `index.html`。
 
 ## 接口与测试
 

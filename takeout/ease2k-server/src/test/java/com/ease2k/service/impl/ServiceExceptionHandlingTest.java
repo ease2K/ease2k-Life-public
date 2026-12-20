@@ -9,7 +9,6 @@ import com.ease2k.service.OrderQueryService;
 import com.ease2k.service.OrderPricingService;
 import com.ease2k.dto.OrdersSubmitDTO;
 import com.ease2k.dto.ShoppingCartDTO;
-import com.ease2k.dto.UserLoginDTO;
 import com.ease2k.entity.AddressBook;
 import com.ease2k.entity.Dish;
 import com.ease2k.entity.OrderDetail;
@@ -18,7 +17,6 @@ import com.ease2k.vo.OrderVO;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
 import com.ease2k.entity.ShoppingCart;
-import com.ease2k.exception.LoginFailedException;
 import com.ease2k.exception.OrderBusinessException;
 import com.ease2k.exception.ShoppingCartBusinessException;
 import com.ease2k.exception.UserNotLoginException;
@@ -31,22 +29,15 @@ import com.ease2k.mapper.OrderDetailMapper;
 import com.ease2k.mapper.OrderMapper;
 import com.ease2k.mapper.SetmealDrinkMapper;
 import com.ease2k.mapper.ShoppingCartMapper;
-import com.ease2k.mapper.UserMapper;
-import com.ease2k.properties.WeChatProperties;
-import com.ease2k.utils.HttpClientUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -54,10 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -84,16 +72,10 @@ class ServiceExceptionHandlingTest {
     private DishMapper dishMapper;
     @Mock
     private SetmealDrinkMapper setmealDrinkMapper;
-    @Mock
-    private UserMapper userMapper;
-    @Mock
-    private WeChatProperties weChatProperties;
     private OrderServiceImpl orderService;
 
     @InjectMocks
     private ShoppingCartServiceImpl shoppingCartService;
-    @InjectMocks
-    private UserServiceImpl userService;
 
     /** 使用真实的业务组件，只模拟外部依赖。 */
     @BeforeEach
@@ -320,30 +302,6 @@ class ServiceExceptionHandlingTest {
                 .isInstanceOf(ShoppingCartBusinessException.class).hasMessage(MessageConstant.SETMEAL_NOT_FOUND);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"", "{", "{\"errcode\":40029}"})
-    void reportsInvalidWeChatResponsesAsLoginFailures(String response) {
-        try (MockedStatic<HttpClientUtil> http = mockStatic(HttpClientUtil.class)) {
-            http.when(() -> HttpClientUtil.doGet(eq(UserServiceImpl.WECHAT_LOGIN), anyMap())).thenReturn(response);
-
-            assertThatThrownBy(() -> userService.wxLogin(loginRequest()))
-                    .isInstanceOf(LoginFailedException.class).hasMessage(MessageConstant.LOGIN_FAILED);
-            verifyNoInteractions(userMapper);
-        }
-    }
-
-    @Test
-    void reportsWeChatCommunicationErrorsAsLoginFailures() {
-        try (MockedStatic<HttpClientUtil> http = mockStatic(HttpClientUtil.class)) {
-            http.when(() -> HttpClientUtil.doGet(eq(UserServiceImpl.WECHAT_LOGIN), anyMap()))
-                    .thenThrow(new IOException("connection timed out"));
-
-            assertThatThrownBy(() -> userService.wxLogin(loginRequest()))
-                    .isInstanceOf(LoginFailedException.class).hasMessage(MessageConstant.LOGIN_FAILED);
-            verifyNoInteractions(userMapper);
-        }
-    }
-
     private void stubOrderAddress() {
         BaseContext.setCurrentId(USER_ID);
         AddressBook address = new AddressBook();
@@ -356,12 +314,6 @@ class ServiceExceptionHandlingTest {
         request.setAddressBookId(ADDRESS_ID);
         request.setPackAmount(1);
         request.setTablewareNumber(0);
-        return request;
-    }
-
-    private UserLoginDTO loginRequest() {
-        UserLoginDTO request = new UserLoginDTO();
-        request.setCode("test-code");
         return request;
     }
 }

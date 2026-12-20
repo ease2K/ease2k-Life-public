@@ -199,7 +199,7 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
             // 无饮品配置的套餐不保留请求中可能携带的旧口味。
             cart.setDishFlavor(null);
         } else {
-            // 旧版小程序未提交规格时沿用套餐配置的默认饮品。
+            // 未提交规格时沿用套餐配置的默认饮品。
             DrinkSelection selected = DrinkOption.availableSelection(options, cart.getDishFlavor())
                     .orElseThrow(() -> new ShoppingCartBusinessException(MessageConstant.SETMEAL_DRINK_REQUIRED));
             cart.setDishFlavor(selected.name());

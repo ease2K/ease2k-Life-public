@@ -156,7 +156,7 @@ export default function AddressPage() {
     }
   }
 
-  // 微信和 H5 统一从按钮触发校验，避免表单事件差异。
+  // 从保存按钮触发地址校验。
   function save() {
     const consignee = form.value.consignee.trim()
     const phone = form.value.phone.trim()

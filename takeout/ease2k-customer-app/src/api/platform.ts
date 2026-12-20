@@ -1,6 +1,3 @@
-declare const API_BASE_URL: string
-export const wechat = process.env.TARO_ENV === 'weapp'
-
 const shopKey = 'life.shop'
 const validShop = /^[1-9][0-9]{0,17}$/
 
@@ -14,7 +11,7 @@ function linkedShop(query = routeQuery()) {
 }
 
 function selectedShop() {
-  if (wechat || typeof window === 'undefined') return '25'
+  if (typeof window === 'undefined') return '25'
   let id = linkedShop()
   try {
     const saved: string | null = window.history.state?.lifeShop ?? sessionStorage.getItem(shopKey)
@@ -29,7 +26,7 @@ function selectedShop() {
 
 export const shopId = selectedShop()
 
-if (!wechat && typeof window !== 'undefined') {
+if (typeof window !== 'undefined') {
   // 路由切店时连同购物袋、订单草稿和身份一起初始化，禁止旧页面抢先请求新路由。
   function checkShop(event: Event) {
     const query = routeQuery()
@@ -52,13 +49,8 @@ if (!wechat && typeof window !== 'undefined') {
   }
 }
 
-// H5 走同源代理，小程序只能访问构建时配置的 HTTPS 服务。
+// H5 走同源代理，每次请求都携带当前门店。
 export function endpoint(path: string) {
   if (!shopId) throw new Error('门店链接无效，请重新选择门店。')
-  if (!wechat) return path + (path.includes('?') ? '&' : '?') + 'shopId=' + shopId
-  const base = API_BASE_URL.trim().replace(/\/+$/, '')
-  // 本地开发者工具可连接同机后端，正式构建要求 HTTPS。
-  if (process.env.NODE_ENV === 'development' && !base) return 'http://127.0.0.1:8080' + path
-  if (!/^https:\/\/[^/]+/.test(base)) throw new Error('请配置小程序 HTTPS 服务地址')
-  return base + path
+  return path + (path.includes('?') ? '&' : '?') + 'shopId=' + shopId
 }

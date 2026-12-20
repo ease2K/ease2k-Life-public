@@ -1,11 +1,8 @@
-import Taro from '@tarojs/taro'
 import { View, Button, Text } from '@tarojs/components'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useSignal } from '@preact/signals-react'
 import { useEffect } from 'react'
 import { getDeliverySettings } from '../api/delivery'
-
-declare const STORE_PHONE: string
 
 // 门店信息独立加载，失败时允许单独重试。
 export default function DeliveryPanel({ embedded }: { embedded?: boolean }) {
@@ -42,14 +39,6 @@ export default function DeliveryPanel({ embedded }: { embedded?: boolean }) {
           ) : (
             <Text className="store-address">正在读取门店信息</Text>
           )}
-          {process.env.TARO_ENV === 'weapp' && STORE_PHONE ? (
-            <Button
-              className="store-retry control"
-              onClick={() => Taro.makePhoneCall({ phoneNumber: STORE_PHONE })}
-            >
-              联系门店
-            </Button>
-          ) : null}
         </View>
       </View>
     </View>

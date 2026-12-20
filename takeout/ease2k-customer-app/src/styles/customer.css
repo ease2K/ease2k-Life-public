@@ -55,7 +55,7 @@ body {
   margin-inline: auto;
 }
 
-/* 统一 Taro 组件在网页与小程序中的默认间距。 */
+/* 统一 Taro 组件在网页中的默认间距。 */
 .control {
   width: auto;
   appearance: none;
@@ -530,8 +530,7 @@ body {
   font-size: 24px;
 }
 
-.primary,
-.pair-panel .quiet {
+.primary {
   --action-color: var(--primary);
   display: inline-flex;
   width: 100%;
@@ -547,8 +546,7 @@ body {
   transition: background-color .18s ease, transform .18s ease;
 }
 
-.primary:hover:not([disabled]:not([disabled="false"])),
-.pair-panel .quiet:hover:not(:disabled) {
+.primary:hover:not([disabled]:not([disabled="false"])) {
   --action-color: var(--primary-hover);
 }
 
@@ -964,15 +962,13 @@ body {
 }
 
 .address-panel,
-.pair-panel,
 .live-orders,
 .local-drafts {
   display: grid;
   gap: 12px;
 }
 
-.address-panel,
-.pair-panel {
+.address-panel {
   max-width: 720px;
 }
 
@@ -1018,13 +1014,6 @@ body {
   appearance: auto;
 }
 
-.pair-code {
-  color: var(--primary-hover);
-  font-size: clamp(26px, 7vw, 44px);
-  font-weight: 750;
-  letter-spacing: 0.12em;
-}
-
 .checkout-address,
 .order-list-card,
 .import-panel {
@@ -1062,13 +1051,13 @@ body {
 }
 
 @supports (clip-path: shape(from 8px 0, curve to 0 8px with 0 0 / 0 0, close)) {
-  :is(.primary, .pair-panel .quiet, .details.add-icon) {
+  :is(.primary, .details.add-icon) {
     --action-fill: transparent;
     position: relative;
     isolation: isolate;
   }
 
-  :is(.primary, .pair-panel .quiet, .details.add-icon)::before {
+  :is(.primary, .details.add-icon)::before {
     position: absolute;
     z-index: -1;
     inset: 0;
@@ -1082,7 +1071,7 @@ body {
   .customer-h5 .ui-dialog,
   .dish-photo,
   .detail-photo,
-  :is(.primary, .pair-panel .quiet, .details.add-icon)::before {
+  :is(.primary, .details.add-icon)::before {
     --top-corner: var(--corner-small);
     --bottom-corner: var(--corner-small);
     /* The shared control points at each outer corner give zero curvature where the curve meets a straight edge. */
@@ -1341,7 +1330,7 @@ body {
     display: none;
   }
 
-  /* 只压缩首页嵌入的门店信息，不改动小程序共用组件。 */
+  /* 只压缩首页嵌入的门店信息。 */
   .customer-h5 .ui-main .delivery-page-embedded {
     margin-bottom: 10px;
   }

@@ -17,7 +17,7 @@ public class JwtProperties {
     private String adminTokenName;
 
     /**
-     * 用户端微信用户生成jwt令牌相关配置
+     * H5 访客 JWT 配置
      */
     private String userSecretKey;
     private long userTtl;

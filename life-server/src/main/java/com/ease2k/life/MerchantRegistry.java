@@ -111,7 +111,7 @@ public class MerchantRegistry implements WebMvcConfigurer, HandlerInterceptor, M
             shop = ids.getFirst();
         } else if (type.getPackageName().equals("com.ease2k.controller.user")) {
             String selected = request.getParameter("shopId");
-            // 未带参数的旧版小程序和直接访问 H5 仍指向原餐厅。
+            // 未带参数的 H5 请求 仍指向原餐厅。
             shop = selected == null ? 25L : selected.matches("[1-9][0-9]{0,17}") ? Long.parseLong(selected) : -1;
         } else {
             return true;

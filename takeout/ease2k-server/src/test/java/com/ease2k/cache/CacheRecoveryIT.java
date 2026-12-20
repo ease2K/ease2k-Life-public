@@ -141,12 +141,12 @@ class CacheRecoveryIT {
             }
             verifySharedLoad(cache, metrics);
 
-            // 连接故障不可放行配对或下单，缓存熔断器不接管这些业务状态。
+            // 连接故障不可放行访客注册或下单，缓存熔断器不接管这些业务状态。
             var template = new StringRedisTemplate(offline);
             var orders = mock(OrderService.class);
             var controller = new OrderController(orders, new ShopStatusService(template, orders), null);
             assertThrows(ShopStatusException.class, () -> controller.submmit(null));
-            assertThrows(RedisConnectionFailureException.class, () -> new H5SessionService(template, null).start("local"));
+            assertThrows(RedisConnectionFailureException.class, () -> new H5SessionService(template, null).guest(null, true, "local"));
             verifyNoInteractions(orders);
         } finally {
             online.destroy();

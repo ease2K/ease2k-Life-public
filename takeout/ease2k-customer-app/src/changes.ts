@@ -4,6 +4,11 @@ export const changes = [
     "date": "2026-12-20",
     "items": [
       {
+        "kind": "重构",
+        "tone": "changed",
+        "text": "点餐统一使用 H5，可从 Life 进入或以访客身份下单，停止支持微信小程序登录及账号配对。"
+      },
+      {
         "kind": "修复",
         "tone": "fixed",
         "text": "统一网页标签页图标，修正标志宽高比。"

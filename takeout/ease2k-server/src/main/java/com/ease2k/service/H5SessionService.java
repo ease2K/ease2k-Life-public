@@ -12,39 +12,20 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
-import java.util.Locale;
 
+/**
+ * 创建和恢复独立于 Life 账号的访客身份。
+ */
 @Service
 public class H5SessionService {
 
-    private static final Duration LIFETIME = Duration.ofMinutes(5);
-    private static final String CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    private static final String SESSION_PREFIX = "user:h5:pair:";
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private static final DefaultRedisScript<Long> APPROVE = new DefaultRedisScript<>("""
-            local current = redis.call('GET', KEYS[1])
-            if not current or string.find(current, ':', 1, true) then return 0 end
-            local ttl = redis.call('PTTL', KEYS[1])
-            if ttl <= 0 then return 0 end
-            redis.call('PSETEX', KEYS[1], ttl, current .. ':' .. ARGV[1])
-            return 1
-            """, Long.class);
-
-    private static final DefaultRedisScript<String> REDEEM = new DefaultRedisScript<>("""
-            local current = redis.call('GET', KEYS[1])
-            if current == ARGV[1] then return 'pending' end
-            local prefix = ARGV[1] .. ':'
-            if not current or string.sub(current, 1, #prefix) ~= prefix then return 'expired' end
-            redis.call('DEL', KEYS[1])
-            return string.sub(current, #prefix + 1)
-            """, String.class);
-
+    // 仅限制新建访客的频率，已有凭据可直接恢复。
     private static final DefaultRedisScript<Long> ATTEMPT = new DefaultRedisScript<>("""
             local count = redis.call('INCR', KEYS[1])
             if count == 1 then redis.call('EXPIRE', KEYS[1], 60) end
@@ -54,11 +35,24 @@ public class H5SessionService {
     private final StringRedisTemplate redis;
     private final UserMapper userMapper;
 
+    /**
+     * 注入访客注册限流和账号存储。
+     * @param redis 限流计数存储
+     * @param userMapper 顾客数据访问接口
+     */
     public H5SessionService(StringRedisTemplate redis, UserMapper userMapper) {
         this.redis = redis;
         this.userMapper = userMapper;
     }
 
+    /**
+     * 优先恢复已有访客，只有明确请求创建时才写入账号。
+     * @param credential 浏览器访客凭据
+     * @param create 是否允许创建访客
+     * @param remoteAddress 注册限流使用的客户端地址
+     * @return 访客会话，仅查询且未匹配时返回 null
+     * @throws BaseException 注册请求触发限流
+     */
     public GuestSession guest(String credential, boolean create, String remoteAddress) {
         if (isCredential(credential)) {
             User existing = userMapper.getByOpenid(guestOpenid(credential));
@@ -76,59 +70,27 @@ public class H5SessionService {
         return new GuestSession(guest.getId(), issued, true);
     }
 
+    /**
+     * 使用摘要定位访客，数据库不保存凭据原文。
+     * @param credential 访客凭据
+     * @return 带访客前缀的账号标识
+     */
     private String guestOpenid(String credential) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(credential.getBytes(StandardCharsets.US_ASCII));
-            // Keep the identifier within 31 characters and in a separate namespace from WeChat OpenIDs.
+            // 截取摘要，带上访客前缀后不超过 31 个字符。
             return "h5:" + Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(hash, 21));
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException(MessageConstant.SHA_256_UNAVAILABLE, ex);
         }
     }
 
-    public Challenge start(String remoteAddress) {
-        limit("start:" + remoteAddress, 120);
-        String proof = newCredential();
-        for (int attempt = 0; attempt < 3; attempt++) {
-            StringBuilder code = new StringBuilder(8);
-            for (int i = 0; i < 8; i++) {
-                code.append(CODE_ALPHABET.charAt(RANDOM.nextInt(CODE_ALPHABET.length())));
-            }
-            String value = code.toString();
-            if (Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(SESSION_PREFIX + value, proof, LIFETIME))) {
-                return new Challenge(value, proof, LIFETIME.toSeconds());
-            }
-        }
-        // 尝试次数耗尽后返回统一的配对码生成失败提示。
-        throw new BaseException(MessageConstant.H5_PAIR_CODE_GENERATION_FAILED);
-    }
-
-    public void approve(String input, Long userId) {
-        if (userId == null) {
-            throw new BaseException(MessageConstant.H5_PAIR_MINI_PROGRAM_LOGIN_REQUIRED);
-        }
-        limit("approve:" + userId, 10);
-        Long approved = redis.execute(APPROVE, List.of(SESSION_PREFIX + normalizeCode(input)), userId.toString());
-        if (!Long.valueOf(1).equals(approved)) {
-            throw new BaseException(MessageConstant.H5_PAIR_CODE_EXPIRED_OR_USED);
-        }
-    }
-
-    public Long redeem(String input, String proof) {
-        String code = normalizeCode(input);
-        if (!isCredential(proof)) {
-            throw new BaseException(MessageConstant.H5_PAIR_INVALIDATED);
-        }
-        String value = redis.execute(REDEEM, List.of(SESSION_PREFIX + code), proof);
-        if ("pending".equals(value)) {
-            return null;
-        }
-        if (value == null || "expired".equals(value)) {
-            throw new BaseException(MessageConstant.H5_PAIR_INVALIDATED);
-        }
-        return Long.valueOf(value);
-    }
-
+    /**
+     * 按分钟限制访客注册次数。
+     * @param key 计数维度
+     * @param maximum 每分钟允许的请求数
+     * @throws BaseException 计数为空或超过上限
+     */
     private void limit(String key, long maximum) {
         Long count = redis.execute(ATTEMPT, List.of("user:h5:rate:" + key));
         if (count == null || count > maximum) {
@@ -136,27 +98,31 @@ public class H5SessionService {
         }
     }
 
+    /**
+     * 校验凭据长度和字符范围。
+     * @param value 待检查的凭据
+     * @return 是否符合访客凭据格式
+     */
     private boolean isCredential(String value) {
         return value != null && value.matches("[A-Za-z0-9_-]{43}");
     }
 
+    /**
+     * 生成随机访客凭据。
+     * @return 适合写入 Cookie 的无填充编码
+     */
     private String newCredential() {
         byte[] randomBytes = new byte[32];
         RANDOM.nextBytes(randomBytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
     }
 
-    private String normalizeCode(String input) {
-        String code = input == null ? "" : input.strip().toUpperCase(Locale.ROOT);
-        if (!code.matches("[A-HJ-NP-Z2-9]{8}")) {
-            throw new BaseException(MessageConstant.H5_PAIR_CODE_INVALID);
-        }
-        return code;
-    }
-
-    public record Challenge(String code, String proof, long expiresIn) {
-    }
-
+    /**
+     * 访客会话仅在服务端传递，凭据由控制器写入 HttpOnly Cookie。
+     * @param userId 顾客编号
+     * @param credential 访客凭据
+     * @param created 是否为本次新建
+     */
     public record GuestSession(Long userId, String credential, boolean created) {
     }
 }
