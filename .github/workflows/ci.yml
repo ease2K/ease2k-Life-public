@@ -19,6 +19,20 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: 配置 Maven Central 镜像
+        run: |
+          mkdir -p "$HOME/.m2"
+          cat > "$HOME/.m2/settings.xml" <<'EOF'
+          <settings>
+            <mirrors>
+              <mirror>
+                <id>google-maven-central</id>
+                <mirrorOf>central</mirrorOf>
+                <url>https://maven-central.storage-download.googleapis.com/maven2</url>
+              </mirror>
+            </mirrors>
+          </settings>
+          EOF
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
