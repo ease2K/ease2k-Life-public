@@ -1,5 +1,9 @@
 package com.ease2k.service.impl;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import com.ease2k.service.OrderCoupon;
+import com.ease2k.exception.CouponException;
+import com.ease2k.constant.CouponMessageConstant;
 import com.ease2k.constant.MessageConstant;
 import com.ease2k.context.BaseContext;
 import com.ease2k.dto.OrdersPageQueryDTO;
@@ -44,7 +48,9 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** 负责订单创建、支付及状态流转，对外保留统一订单接口。 */
+/**
+ * 负责订单创建、支付及状态流转，对外保留统一订单接口。
+ */
 @Service
 @RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
@@ -52,6 +58,10 @@ public class OrderServiceImpl implements OrderService {
     private static final long IMMEDIATE_ORDER_TIMEOUT_MINUTES = 90;
     private static final long RESERVED_ORDER_TIMEOUT_MINUTES = 60;
     private static final int MAX_ADMIN_ORDER_REASON_LENGTH = 255;
+
+    // 独立外卖服务没有点评券，收到选券请求时拒绝按原价下单。
+    @Autowired(required = false)
+    private OrderCoupon coupons;
 
     private final OrderMapper orderMapper;
     private final OrderDetailMapper orderDetailMapper;
@@ -65,9 +75,10 @@ public class OrderServiceImpl implements OrderService {
     private final OrderReminderService reminderService;
 
     /**
-     * 订单提交
-     * @param ordersSubmitDTO
-     * @return
+     * 按当前菜单计价，锁券、扣库存与订单同事务提交。
+     * @param ordersSubmitDTO 包含地址和可选券编号的下单信息
+     * @return 订单号和应付金额
+     * @throws CouponException 选中的券不可使用
      */
     @Override
     @Transactional
@@ -98,7 +109,7 @@ public class OrderServiceImpl implements OrderService {
         // 跳过客户端提交的总金额和打包费，按结算时的菜单价格统一计算
         Orders orders = new Orders();
         BeanUtils.copyProperties(ordersSubmitDTO, orders, "amount", "packAmount");
-        pricingService.calculateOrderAmount(shoppingCartList, orders);
+        var subtotal = pricingService.calculateOrderAmount(shoppingCartList, orders);
         orders.setOrderTime(LocalDateTime.now(BUSINESS_ZONE));
         orders.setPayMethod(Orders.SIMULATED_PAYMENT);
         orders.setPayStatus(Orders.UN_PAID);
@@ -112,6 +123,14 @@ public class OrderServiceImpl implements OrderService {
                 .collect(Collectors.joining("")));
         orders.setUserId(userId);
 
+        Long couponId = ordersSubmitDTO.getCouponId();
+        if (couponId != null) {
+            if (coupons == null) {
+                throw new CouponException(CouponMessageConstant.UNAVAILABLE);
+            }
+            var discount = coupons.reserve(couponId, orders.getNumber(), subtotal);
+            orders.setAmount(orders.getAmount().subtract(discount));
+        }
         orderMapper.insert(orders);
         // 使用数据库生成的订单 ID，明细写入失败时超时任务一起回滚。
         orderMessages.created(orders);

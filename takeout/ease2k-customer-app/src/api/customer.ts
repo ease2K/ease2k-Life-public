@@ -305,7 +305,12 @@ export const changeCart = (item: CartSelection, change: -1 | 1) =>
   request<CartItem[]>(`${cartPath}/${change === 1 ? 'add' : 'sub'}`, 'POST', item)
 export const clearCustomerCart = () => request<CartItem[]>(`${cartPath}/clean`, 'DELETE')
 
+// 活动门槛和抵扣金额均以分展示，提交只传编号。
+export interface DeliveryCoupon { id: number; minimum: number; discount: number }
+export const listCoupons = () => request<DeliveryCoupon[]>('/user/order/coupons')
+
 export interface OrderInput {
+  couponId?: number
   addressBookId: number
   remark: string
   estimatedDeliveryTime: string

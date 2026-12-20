@@ -18,6 +18,11 @@ class BrandTest(unittest.TestCase):
         for version in ("takeout",):
             with self.subTest(version=version):
                 admin = root / version / "ease2k-admin-web/public/favicon.svg"
-                customer = root / version / "ease2k-customer-app/src/assets/e-code.png"
+                customer_src = root / version / "ease2k-customer-app/src"
+                customer_favicon = customer_src / "assets/favicon.svg"
+                customer = customer_src / "assets/e-code.png"
                 self.assertTrue(admin.read_bytes() == svg, f"{admin} 与 Review 标志不一致")
+                self.assertTrue(customer_favicon.read_bytes() == svg, f"{customer_favicon} 与 Review 标志不一致")
+                self.assertIn('href="./assets/favicon.svg"', (customer_src / "index.html").read_text(),
+                              "顾客端网页应引用统一的正方形图标")
                 self.assertTrue(customer.read_bytes() == png, f"{customer} 与 Review 内嵌图片不一致")

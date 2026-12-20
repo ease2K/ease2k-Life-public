@@ -1,3 +1,4 @@
+import { DeliveryCoupons } from "./DeliveryCoupons";
 import { Comments } from "./Comments";
 import { Visitors } from "./Visitors";
 import { useEffect, useRef, useState } from "react";
@@ -248,7 +249,8 @@ function Offers({ id }: { id: number }) {
         <Ticket />
         店铺优惠
       </h2>
-      <Status q={q} empty={!q.data?.length ? "暂无可用优惠券" : ""}>
+      <DeliveryCoupons shop={id} />
+      <Status q={q} empty={!q.data?.length ? "暂无其他优惠券" : ""}>
         {q.data?.map((v) => (
           <div className="coupon" key={v.id}>
             <h3>{v.title}</h3>

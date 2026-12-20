@@ -28,7 +28,7 @@ public class MvcConfig implements WebMvcConfigurer {
         registry.addInterceptor(new LoginInterceptor())
                 .excludePathPatterns("/uv", "/uv/shop/{id}", "/user/code", "/user/login", "/user/password", "/user/info/{id}",
                         "/shop/{id}", "/shop/{id}/takeout/status", "/shop/of/type", "/shop/of/name", "/shop-type/list",
-                        "/blog-comments/of/{blogId}", "/blog/hot", "/blog/{id}", "/blog/likes/{id}", "/voucher/list/{shopId}", "/error")
+                        "/blog-comments/of/{blogId}", "/blog/hot", "/blog/{id}", "/blog/likes/{id}", "/voucher/list/{shopId}", "/voucher/delivery/shop/{id}", "/error")
                 .order(1);
     }
 }

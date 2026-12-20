@@ -1136,6 +1136,34 @@ paths:
                 title: R«OrderVO»
         '401':
           description: 令牌缺失、无效或已过期
+  /user/order/coupons:
+    get:
+      summary: Life 查询本人在当前门店可选的外卖券
+      tags: [C端-订单接口]
+      parameters:
+        - name: shopId
+          in: query
+          schema: { type: integer, format: int64, default: 25 }
+      responses:
+        '401':
+          description: 登录失效
+        '200':
+          description: 结算时按商品小计判断门槛，金额单位为分
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer }
+                  msg: { type: string }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer, format: int64 }
+                        minimum: { type: integer }
+                        discount: { type: integer }
   /user/order/submit:
     post:
       summary: 用户下单
@@ -1148,6 +1176,10 @@ paths:
             schema:
               type: object
               properties:
+                couponId:
+                  type: integer
+                  format: int64
+                  description: 可选的本店外卖券活动编号，限一张，服务端按商品小计核价，不可用则拒绝提交
                 addressBookId:
                   type: integer
                   format: int64

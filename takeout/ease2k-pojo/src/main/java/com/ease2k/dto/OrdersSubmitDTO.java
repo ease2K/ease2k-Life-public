@@ -11,6 +11,8 @@ import java.time.LocalDateTime;
 public class OrdersSubmitDTO implements Serializable {
     //地址簿id
     private Long addressBookId;
+    // 可选外卖券活动编号，金额由服务端核算。
+    private Long couponId;
     //备注
     private String remark;
     //预计送达时间

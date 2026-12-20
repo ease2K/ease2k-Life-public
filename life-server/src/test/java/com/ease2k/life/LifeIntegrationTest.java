@@ -267,6 +267,61 @@ class LifeIntegrationTest {
     }
 
     /**
+     * 模拟重复领取、他人持券和未达门槛，确认均不能错误抵扣。
+     * @param user 点餐用户
+     * @param token 对应点评令牌
+     * @return 本店活动编号
+     * @throws Exception 请求执行失败
+     */
+    private long checkCoupons(Entry user, String token) throws Exception {
+        // 游客只能浏览，重复领取及跨店查询不应多发券。
+        long coupon = takeout.queryForObject("SELECT id FROM life_coupon WHERE merchant_id=2", Long.class);
+        String claim = "/voucher/delivery/claim/" + coupon;
+        mvc.perform(get("/voucher/delivery/shop/2")).andExpect(jsonPath("$.data[0].state").value("NEW"));
+        mvc.perform(post(claim)).andExpect(status().isUnauthorized());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post(claim).header("authorization", token)).andExpect(jsonPath("$.success").value(true));
+        }
+        String wallet = "/user/order/coupons?shopId=";
+        mvc.perform(get(wallet + 25).cookie(user.cookie).header("authentication", user.header))
+                .andExpect(jsonPath("$.data.length()").value(0));
+        mvc.perform(get(wallet + 2).cookie(user.cookie).header("authentication", user.header))
+                .andExpect(jsonPath("$.data.length()").value(1));
+        // 另一个人领取的券不能由当前顾客提交。本人领取后仍不能用配送费凑满 7 元。
+        takeout.update("""
+                INSERT INTO life_coupon(merchant_id,minimum,discount,starts,expires)
+                SELECT merchant_id,700,100,starts,expires FROM life_coupon WHERE id=?
+                """, coupon);
+        Long other = takeout.queryForObject("SELECT id FROM life_coupon WHERE minimum=700", Long.class);
+        String path = "/voucher/delivery/claim/" + other;
+        mvc.perform(post(path).header("authorization", login("alice@example.com")))
+                .andExpect(jsonPath("$.success").value(true));
+        rejectCoupon(user, other, com.ease2k.constant.CouponMessageConstant.UNAVAILABLE);
+        mvc.perform(post(path).header("authorization", token)).andExpect(jsonPath("$.success").value(true));
+        rejectCoupon(user, other, com.ease2k.constant.CouponMessageConstant.MINIMUM);
+        takeout.update("UPDATE life_coupon SET starts='2020-01-01',expires='2020-02-01' WHERE id=?", other);
+        rejectCoupon(user, other, com.ease2k.constant.CouponMessageConstant.UNAVAILABLE);
+        mvc.perform(post(path).header("authorization", token)).andExpect(jsonPath("$.success").value(false));
+        return coupon;
+    }
+
+    /**
+     * 提交含伪造总额的完整订单，验证服务端拒绝不可用的券。
+     * @param user 当前顾客会话
+     * @param id 券活动编号
+     * @param expected 预期拒绝原因
+     * @throws Exception 请求执行失败
+     */
+    private void rejectCoupon(Entry user, long id, String expected) throws Exception {
+        String body = """
+                {"addressBookId":100,"couponId":%d,"amount":0,"tablewareNumber":0,"tablewareStatus":0,"deliveryStatus":1}
+                """.formatted(id);
+        mvc.perform(post("/user/order/submit?shopId=2").cookie(user.cookie).header("authentication", user.header)
+                .contentType("application/json").content(body)).andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.msg").value(expected));
+    }
+
+    /**
      * 两个员工交替访问，校验门店归属、冷热菜单、开关、库存和顾客订单隔离。
      * @throws Exception 模拟请求失败
      */
@@ -314,15 +369,21 @@ class LifeIntegrationTest {
                 .andExpect(jsonPath("$.code").value(1));
         mvc.perform(get("/user/menu?shopId=2")).andExpect(jsonPath("$.data.dishes.length()").value(1));
         String submit = "/user/order/submit?shopId=2";
+        long coupon = checkCoupons(user, token);
+        String state = "SELECT state FROM life_coupon_claim WHERE coupon_id=" + coupon;
+        String payload = """
+                {"addressBookId":100,"couponId":%d,"tablewareNumber":0,"tablewareStatus":0,"deliveryStatus":1}
+                """.formatted(coupon);
         mvc.perform(post(submit).cookie(user.cookie).header("authentication", user.header)
-                .contentType("application/json").content("{\"addressBookId\":100,\"tablewareNumber\":0,\"tablewareStatus\":0,\"deliveryStatus\":1}"))
+                .contentType("application/json").content(payload))
                 .andExpect(jsonPath("$.msg").value(StockMessageConstant.SHORTAGE));
+        assertThat(takeout.queryForObject(state, String.class)).isEqualTo("AVAILABLE");
         assertThat(takeout.queryForObject("SELECT COUNT(*) FROM life_orders WHERE merchant_id=2", Long.class)).isZero();
         mvc.perform(put(stock).header("token", owner).contentType("application/json")
                 .content("{\"kind\":\"dish\",\"productId\":3,\"expected\":0,\"available\":1}"))
                 .andExpect(jsonPath("$.code").value(1));
         mvc.perform(post(submit).cookie(user.cookie).header("authentication", user.header)
-                .contentType("application/json").content("{\"addressBookId\":100,\"tablewareNumber\":0,\"tablewareStatus\":0,\"deliveryStatus\":1}")).andExpect(jsonPath("$.code").value(1));
+                .contentType("application/json").content(payload)).andExpect(jsonPath("$.code").value(1));
         // 两次人工调整应有且仅有两条记录，跨店失败和自动扣减都不能记为员工调整。
         mvc.perform(get("/admin/audit?action=STOCK&actor=shop2").header("token", owner))
                 .andExpect(jsonPath("$.data.total").value(2));
@@ -339,6 +400,16 @@ class LifeIntegrationTest {
         mvc.perform(get("/user/takeout/shops").header("authorization", token)).andExpect(jsonPath("$.data.length()").value(2));
         mvc.perform(post("/user/takeout/orders?shopId=2").header("authorization", token))
                 .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.endsWith("&shopId=2")));
+        // 6 元商品减 1 元，配送 6 元与打包 1 元原价收取，支付后核销。
+        assertThat(takeout.queryForObject(state, String.class)).isEqualTo("LOCKED");
+        assertThat(takeout.queryForObject("SELECT amount FROM life_orders WHERE id=?", java.math.BigDecimal.class, order))
+                .isEqualByComparingTo("12.00");
+        String number = takeout.queryForObject("SELECT number FROM life_orders WHERE id=?", String.class, order);
+        mvc.perform(put("/user/order/payment?shopId=2").cookie(user.cookie).header("authentication", user.header)
+                .contentType("application/json").content("{\"orderNumber\":\"" + number + "\"}"))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/voucher/delivery/mine").header("authorization", token))
+                .andExpect(jsonPath("$.data[*].state").value(org.hamcrest.Matchers.hasItems("USED", "EXPIRED")));
         String cancel = "/user/order/cancel/" + order;
         mvc.perform(put(cancel + "?shopId=25").cookie(user.cookie).header("authentication", user.header))
                 .andExpect(jsonPath("$.code").value(0));
@@ -346,6 +417,7 @@ class LifeIntegrationTest {
                 .andExpect(jsonPath("$.code").value(1));
         mvc.perform(put(cancel + "?shopId=2").cookie(user.cookie).header("authentication", user.header));
         assertThat(takeout.queryForObject(quantity, Long.class)).isOne();
+        assertThat(takeout.queryForObject(state, String.class)).isEqualTo("RETURNED");
 
         assertThat(takeout.queryForObject("SELECT COUNT(*) FROM life_audit WHERE action='ORDER_CANCEL' "
                 + "AND actor_id IS NULL AND target_id=?", Long.class, order)).isOne();
@@ -354,12 +426,13 @@ class LifeIntegrationTest {
         mvc.perform(post(add).cookie(user.cookie).header("authentication", user.header)
                 .contentType("application/json").content("{\"dishId\":3}")).andExpect(jsonPath("$.code").value(1));
         mvc.perform(post(submit).cookie(user.cookie).header("authentication", user.header)
-                .contentType("application/json").content("{\"addressBookId\":100,\"tablewareNumber\":0,\"tablewareStatus\":0,\"deliveryStatus\":1}"))
+                .contentType("application/json").content(payload))
                 .andExpect(jsonPath("$.code").value(1));
         assertThat(takeout.queryForObject(quantity, Long.class)).isZero();
         takeout.update("UPDATE life_orders SET order_time=NOW()-INTERVAL 2 DAY WHERE merchant_id=2 AND status=1");
         orderTask.processTimeoutOrder();
         assertThat(takeout.queryForObject(quantity, Long.class)).isOne();
+        assertThat(takeout.queryForObject(state, String.class)).isEqualTo("RETURNED");
         assertThat(takeout.queryForObject("SELECT COUNT(*) FROM life_orders WHERE merchant_id=2 AND status=6",
                 Long.class)).isEqualTo(2L);
     }

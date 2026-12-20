@@ -39,6 +39,7 @@ mysql -u root -p ease2k_life_takeout < takeout/database/schema.sql
 mysql -u root -p ease2k_life_takeout < takeout/database/seed.sql
 mysql -u root -p ease2k_life_takeout < life-server/database/merchants.sql
 mysql -u root -p ease2k_life_takeout < life-server/database/demo.sql
+mysql -u root -p ease2k_life_takeout < life-server/database/coupons.sql
 mysql -u root -p ease2k_life_takeout < life-server/database/account-security.sql
 python3 scripts/init_platform.py
 ```
@@ -104,6 +105,14 @@ python3 scripts/init_platform.py
 - 营业状态由 `ShopStatusService` 提供，单体无需 `TAKEOUT_STATUS_URL`。开通状态由 life_merchant 目录管理，25 号是本地默认推荐店，生产应显式指定 prod、两套数据源和必要密钥，并配置 `TAKEOUT_SHOP_ID` 及 HTTPS 的 `TAKEOUT_H5_URL`。本地启动器只用于开发。
 
 ## 维护和验证
+
+### 点评领券与外卖抵扣
+
+已有多商户开发库只需执行一次 [coupons.sql](life-server/database/coupons.sql)，再重启后端。脚本新增活动表、领券表和订单状态触发器。2 号店满 6 减 1，25 号店满 20 减 3，活动自初始化起一年内有效。其他门店可在外卖库 life_coupon 配置新活动，金额单位为分，起止时间为北京时间。已发布活动不改门槛和面额。
+
+登录点评进入店铺，免费领取后点「去点餐」。在 H5 结算页选择本店券，门槛仅计算商品，每人每活动限领一次，每单限用一张。提交订单锁券，模拟支付后核销。取消、拒单、超时自动返券，过期不延长。个人中心可查状态。原堂食券、秒杀订单及独立访客、微信账户不参与。
+
+点评接口为 GET `/voucher/delivery/shop/{id}`、POST `/voucher/delivery/claim/{id}`（活动编号）和 GET `/voucher/delivery/mine`。外卖 GET `/user/order/coupons` 返回当前门店可选券，POST `/user/order/submit` 可附带 `couponId`，不可用时拒绝提交。以订单提交时的有效期为准，锁券后仍按原支付窗口付款。
 
 ### 更新日志
 

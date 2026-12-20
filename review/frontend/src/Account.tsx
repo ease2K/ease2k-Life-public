@@ -1,3 +1,4 @@
+import { DeliveryCoupons } from "./DeliveryCoupons";
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -431,6 +432,7 @@ export function Profile({ settings = false }: { settings?: boolean }) {
           )}
         </section>
       )}
+      <DeliveryCoupons />
       <MyOrders />
       <section>
         <h2>我的笔记</h2>

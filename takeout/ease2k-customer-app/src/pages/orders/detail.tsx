@@ -68,6 +68,12 @@ export default function OrderDetail() {
     })),
   )
 
+  // 用下单时的商品、费用和实付快照还原优惠，返券再用也不影响历史订单。
+  const discount = useComputed(() => order.value
+    ? lines.value.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
+      + 600 + order.value.packAmount * 100 - Math.round(Number(order.value.amount) * 100)
+    : 0)
+
   useLoad((query) => {
     id.value = Number(query?.id)
   })
@@ -212,6 +218,10 @@ export default function OrderDetail() {
               ))}
             </View> : null}
             <View className="order-fees">
+              {discount.value > 0 && <View className="row-container">
+                <View className="ui-dt">外卖券抵扣</View>
+                <View className="ui-dd">−¥{formatPrice(discount.value)}</View>
+              </View>}
               <View className="row-container">
                 <View className="ui-dt">订单号</View>
                 <View className="ui-dd">{order.value.number}</View>

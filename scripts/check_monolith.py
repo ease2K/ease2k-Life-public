@@ -50,6 +50,7 @@ def main():
                           ("p3_test", "takeout/database/schema.sql"), ("p3_test", "takeout/database/seed.sql"),
                           ("p3_test", "life-server/database/merchants.sql"),
                           ("p3_test", "life-server/database/demo.sql"),
+                          ("p3_test", "life-server/database/coupons.sql"),
                           ("p3_test", "life-server/database/account-security.sql")]:
             with (ROOT / sql).open("rb") as source:
                 subprocess.run(client + [name], stdin=source, check=True)

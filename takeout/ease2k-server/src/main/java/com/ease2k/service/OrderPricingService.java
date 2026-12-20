@@ -51,8 +51,9 @@ public class OrderPricingService {
      * 校验商品和规格，按当前在售价格计算订单金额
      * @param cart 本次下单已锁定的购物车条目
      * @param order 待写入总金额和打包费的订单
+     * @return 不含配送和打包费的商品小计（元）
      */
-    public void calculateOrderAmount(List<ShoppingCart> cart, Orders order) {
+    public BigDecimal calculateOrderAmount(List<ShoppingCart> cart, Orders order) {
         Menu menu = loadMenu(cart);
         BigDecimal subtotal = BigDecimal.ZERO; // 商品小计，含饮品加价
         int packAmount = 0;
@@ -69,6 +70,7 @@ public class OrderPricingService {
         }
         order.setPackAmount(packAmount);
         order.setAmount(subtotal.add(DELIVERY_FEE).add(BigDecimal.valueOf(packAmount)));
+        return subtotal;
     }
 
     /** 同一次请求只查一次菜品和一次套餐，重复规格共享查询结果。 */

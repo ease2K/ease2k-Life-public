@@ -885,6 +885,52 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Result' }
+  /voucher/delivery/shop/{id}:
+    get:
+      tags: [优惠券]
+      summary: Life 查询本店有效的免费外卖券
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: data 为活动数组，含 id、shopId、name、minimum、discount、expires 和 state。金额单位分，游客状态为 NEW。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+  /voucher/delivery/claim/{id}:
+    post:
+      tags: [优惠券]
+      summary: Life 按活动编号免费领券，重复领取不重置状态
+      security: [{ LoginToken: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: 领取结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+  /voucher/delivery/mine:
+    get:
+      tags: [优惠券]
+      summary: Life 查询本人外卖券
+      security: [{ LoginToken: [] }]
+      responses:
+        '401':
+          description: 未登录或登录已过期
+        '200':
+          description: data 为已领券数组，状态为 AVAILABLE、LOCKED、USED、RETURNED、EXPIRED 或 DISABLED。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
   /voucher/list/{shopId}:
     get:
       tags: [优惠券]

@@ -10,6 +10,8 @@ import {
   CustomerApiError,
   errorMessage,
   listAddresses,
+  listCoupons,
+  type DeliveryCoupon,
   submitOrder,
 } from '../../api/customer'
 import type { Address } from '../../api/customer'
@@ -52,7 +54,13 @@ export default function CheckoutPage() {
       addresses.value.find((address) => address.isDefault === 1) ??
       (addresses.value.length === 1 ? addresses.value[0] : undefined),
   )
-  const total = useComputed(() => cartSubtotal.value + deliveryFee + cartCount.value * 100)
+  const coupons = useSignal<DeliveryCoupon[]>([])
+  const couponId = useSignal('')
+  const couponError = useSignal(false)
+  // 门槛只比较商品金额。已选券失效时要求重新确认，避免静默改为原价。
+  const eligible = useComputed(() => coupons.value.filter((c) => c.minimum <= cartSubtotal.value))
+  const chosen = useComputed(() => eligible.value.find((c) => String(c.id) === couponId.value))
+  const total = useComputed(() => cartSubtotal.value + deliveryFee + cartCount.value * 100 - (chosen.value?.discount ?? 0))
   const timer = useRef<ReturnType<typeof setInterval>>()
 
   useDidShow(() => {
@@ -66,9 +74,23 @@ export default function CheckoutPage() {
   useDidHide(() => clearInterval(timer.current))
   useUnload(() => clearInterval(timer.current))
   useCustomerChange(() => {
+    coupons.value = []
+    couponId.value = ''
+    couponError.value = false
     addresses.value = []
     addressLoaded.value = false
   })
+
+  async function refreshCoupons() {
+    if (customerSession.value?.kind !== 'life') return
+    couponError.value = false
+    try {
+      coupons.value = await listCoupons()
+    } catch {
+      coupons.value = []
+      couponError.value = true
+    }
+  }
 
   async function load() {
     if (loading.value) return
@@ -88,7 +110,7 @@ export default function CheckoutPage() {
         return
       }
       shopOpen.value = true
-      const [addressResult] = await Promise.allSettled([listAddresses(), reloadCart()])
+      const [addressResult] = await Promise.allSettled([listAddresses(), reloadCart(), refreshCoupons()])
       if (addressResult.status === 'rejected') throw addressResult.reason
       addresses.value = addressResult.value
       addressLoaded.value = true
@@ -168,9 +190,14 @@ export default function CheckoutPage() {
       const estimatedDeliveryTime = delivery.value || currentTime
       const tablewareNumber =
         tableware.value === 'by-meal' ? cartCount.value : tableware.value === 'none' ? 0 : Number(tableware.value)
+      if (couponId.value && !chosen.value) {
+        error.value = '所选外卖券已不可用，请重新选择。'
+        return
+      }
       requested = true
       const order = await submitOrder({
         addressBookId: address.id,
+        couponId: chosen.value?.id,
         remark: remark.value.trim(),
         estimatedDeliveryTime,
         deliveryStatus: delivery.value ? 0 : 1,
@@ -192,7 +219,7 @@ export default function CheckoutPage() {
         requested && !(reason instanceof CustomerApiError)
           ? '暂时无法确认提交结果，请先到「我的订单」核对，再决定是否重试。'
           : errorMessage(reason)
-      if (requested) await reloadCart()
+      if (requested) await Promise.all([reloadCart(), refreshCoupons()])
     } finally {
       submitting.value = false
     }
@@ -309,7 +336,27 @@ export default function CheckoutPage() {
               订单明细
             </View>
             <CartLines lines={cart.value}></CartLines>
+            {customerSession.value?.kind === 'life' && (
+              <View>
+                <View className="ui-h2">本店外卖券</View>
+                {couponError.value && <Button onClick={refreshCoupons}>加载失败，重新查询</Button>}
+                <Choice value={couponId.value} disabled={loading.value || submitting.value}
+                  options={[['', '不使用外卖券'], ...eligible.value.map((c) =>
+                    [String(c.id), '满 ¥' + formatPrice(c.minimum) + ' 减 ¥' + formatPrice(c.discount)])]}
+                  fallback="所选券不可用，请重新选择" onChange={(value) => { couponId.value = value }} />
+                {couponId.value && !chosen.value && <Button disabled={submitting.value}
+                  onClick={() => { couponId.value = '' }}>取消用券</Button>}
+                {!couponError.value && !coupons.value.length && <View className="order-note">暂无可用券，可到点评店铺页领券。</View>}
+                {coupons.value.filter((c) => c.minimum > cartSubtotal.value).map((c) => (
+                  <View className="order-note" key={c.id}>商品再买 ¥{formatPrice(c.minimum - cartSubtotal.value)} 可减 ¥{formatPrice(c.discount)}</View>
+                ))}
+              </View>
+            )}
             <View className="order-fees">
+              {chosen.value && <View className="row-container">
+                <View className="ui-dt">外卖券抵扣</View>
+                <View className="ui-dd">−¥{formatPrice(chosen.value.discount)}</View>
+              </View>}
               <View className="row-container">
                 <View className="ui-dt">菜品小计</View>
                 <View className="ui-dd">¥{formatPrice(cartSubtotal.value)}</View>
