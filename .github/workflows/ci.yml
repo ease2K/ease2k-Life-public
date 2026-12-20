@@ -27,5 +27,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y mysql-server redis-server apache2-utils
           echo /usr/sbin >> "$GITHUB_PATH"
-      - run: ./start.command check
+      - name: 构建、测试和前端检查
+        run: |
+          # Maven Central 偶发返回 429，重试整个检查以复用已下载的依赖缓存。
+          for attempt in 1 2 3; do
+            if ./start.command check; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          exit 1
       - run: python3 scripts/check_monolith.py
