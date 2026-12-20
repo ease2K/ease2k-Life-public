@@ -64,10 +64,10 @@ public class MessageConstant {
     public static final String ORDER_REMIND_TOO_FREQUENT = "催单过于频繁，请稍后再试";
     public static final String ORDER_USER_CANCEL_NOT_ALLOWED = "当前订单无法自助取消，请联系商家";
     public static final String ORDER_REPEAT_EMPTY = "该订单暂无可重新添加的商品";
-    public static final String ORDER_PAGINATION_INVALID = "分页参数不正确";
+    public static final String ORDER_PAGINATION_INVALID = PaginationMessageConstant.ORDER_INVALID;
 
     // 管理端分页上限由调用方填入，避免文案重复维护数值。
-    public static final String PAGINATION_INVALID = "页码必须大于 0，每页条数必须为 1 至 %s";
+    public static final String PAGINATION_INVALID = PaginationMessageConstant.INVALID;
 
     // 购物车、商品、地址和门店状态校验
     public static final String SETMEAL_OFF_SALE = "该套餐已停售";
@@ -102,7 +102,7 @@ public class MessageConstant {
     public static final String ADMIN_PERMISSION_DENIED = "当前账号没有此功能的权限";
 
     // 通知查询和标记已读
-    public static final String NOTIFICATION_PAGINATION_INVALID = "页码必须大于 0，每页条数必须为 1 至 100";
+    public static final String NOTIFICATION_PAGINATION_INVALID = PaginationMessageConstant.NOTIFICATION_INVALID;
     public static final String NOTIFICATION_STATUS_INVALID = "通知状态只能为 1（未读）或 2（已读）";
     public static final String NOTIFICATION_IDS_INVALID = "请提供 1 至 100 个有效的通知 ID";
 

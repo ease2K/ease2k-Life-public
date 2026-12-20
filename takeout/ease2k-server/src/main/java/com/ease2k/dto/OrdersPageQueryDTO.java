@@ -6,6 +6,9 @@ import org.springframework.format.annotation.DateTimeFormat;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 
+/**
+ * 订单分页参数由服务层校验，保留原日期绑定格式。
+ */
 @Data
 public class OrdersPageQueryDTO implements Serializable {
 

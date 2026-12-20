@@ -1,5 +1,6 @@
 package com.ease2k.review.dto;
 
+import com.ease2k.life.common.page.PageData;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -47,6 +48,15 @@ public class Result {
      */
     public static Result ok(List<?> data, Long total){
         return new Result(true, null, data, total);
+    }
+
+    /**
+     * 把公共分页数据适配为点评的顶层 total 和 data。
+     * @param page 已统计总数的分页结果
+     * @return 点评分页响应
+     */
+    public static Result fromPage(PageData<?> page) {
+        return ok(page.records(), page.total());
     }
 
     /**

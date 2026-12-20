@@ -13,6 +13,10 @@
         <argLine></argLine>
     </properties>
     <dependencies>
+        <dependency>
+            <groupId>com.ease2k</groupId>
+            <artifactId>life-common</artifactId>
+        </dependency>
         <!-- 仅为菜单提供单实例短期缓存，版本由 Spring Boot 管理。 -->
         <dependency>
             <groupId>com.github.ben-manes.caffeine</groupId>

@@ -1,5 +1,6 @@
 package com.ease2k.authorization;
 
+import com.ease2k.life.common.context.ThreadContext;
 import java.util.function.Supplier;
 
 /**
@@ -26,8 +27,7 @@ public final class MerchantScope {
      * @param id 门店编号，空表示清理
      */
     public static void bind(Long id) {
-        if (id == null) SHOP.remove();
-        else SHOP.set(id);
+        ThreadContext.bind(SHOP, id);
     }
 
     /**
@@ -38,13 +38,7 @@ public final class MerchantScope {
      * @return 操作结果
      */
     public static <T> T within(long id, Supplier<T> operation) {
-        Long previous = current();
-        try {
-            bind(id);
-            return operation.get();
-        } finally {
-            bind(previous);
-        }
+        return ThreadContext.within(SHOP, id, operation);
     }
 
     /**

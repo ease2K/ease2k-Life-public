@@ -1,5 +1,6 @@
 package com.ease2k.controller.admin;
 
+import com.ease2k.life.common.page.PageRequest;
 import com.ease2k.authorization.AdminPermission;
 import com.ease2k.authorization.MerchantScope;
 import com.ease2k.authorization.RequiresAdminPermission;
@@ -48,7 +49,8 @@ public class AuditController {
             @RequestParam(defaultValue = "") String action, @RequestParam(required = false) LocalDate from,
             @RequestParam(required = false) LocalDate to, @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int pageSize) {
-        if (page < 1 || pageSize < 1 || pageSize > 100 || actor.length() > 64 || action.length() > 40
+        PageRequest pagination = new PageRequest(page, pageSize);
+        if (!pagination.isValid(100) || actor.length() > 64 || action.length() > 40
                 || (shopId != null && shopId < 1) || (from != null && to != null && to.isBefore(from))) {
             throw new AuditException(AuditMessageConstant.FILTER);
         }
@@ -86,7 +88,7 @@ public class AuditController {
         }
         long total = db.queryForObject("SELECT COUNT(*)" + sql, Long.class, args.toArray());
         args.add(pageSize);
-        args.add((long) (page - 1) * pageSize);
+        args.add(pagination.offset());
         var rows = db.queryForList("SELECT a.id,a.merchant_id AS shopId,a.actor_id AS actorId,e.username,"
                 + "a.action,CAST(a.target_id AS CHAR) AS targetId,a.detail,"
                 + "DATE_FORMAT(a.occurred_at,'%Y-%m-%d %H:%i:%s') AS occurredAt"

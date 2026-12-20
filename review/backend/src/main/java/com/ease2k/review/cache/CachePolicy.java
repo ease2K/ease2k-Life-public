@@ -1,10 +1,11 @@
 package com.ease2k.review.cache;
 
+import com.ease2k.life.common.cache.CacheTtl;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 import java.time.Duration;
-import java.util.concurrent.ThreadLocalRandom;
+import java.time.temporal.ChronoUnit;
 
 /**
  * 按业务配置重建策略、新鲜期、随机延长时间和过期宽限期
@@ -60,7 +61,7 @@ public enum CachePolicy {
      * @return 包含随机延长时间及适用宽限期的缓存有效期
      */
     Duration nextTtl() {
-        Duration fresh = ttl.plusMillis(ThreadLocalRandom.current().nextLong(jitter.toMillis() + 1));
+        Duration fresh = ttl.plus(CacheTtl.between(0, Math.toIntExact(jitter.toMillis()), ChronoUnit.MILLIS));
         return strategy == CacheStrategy.LOGICAL_EXPIRE ? fresh.plus(grace) : fresh;
     }
 }

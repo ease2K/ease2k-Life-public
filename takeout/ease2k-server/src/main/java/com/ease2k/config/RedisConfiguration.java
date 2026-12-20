@@ -1,5 +1,7 @@
 package com.ease2k.config;
 
+import com.ease2k.life.common.page.PageData;
+import com.ease2k.life.common.cache.CacheTtl;
 import com.ease2k.cache.CacheInvalidations;
 import com.ease2k.cache.LocalCachePolicy;
 import com.ease2k.cache.LocalMenuCache;
@@ -40,15 +42,16 @@ import org.springframework.data.redis.serializer.RedisSerializer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ThreadLocalRandom;
 
 import static java.util.Map.entry;
 
-// 菜单缓存与会话、营业状态使用独立的故障处理策略。
+/**
+ * 菜单缓存与会话、营业状态使用独立的故障处理策略。
+ */
 @Configuration
 @EnableCaching
 @EnableConfigurationProperties(LocalCachePolicy.class)
@@ -169,43 +172,68 @@ public class RedisConfiguration {
      * @return 按写入计算有效期的函数
      */
     private RedisCacheWriter.TtlFunction jitter(int min, int max) {
-        return (key, value) -> Duration.ofSeconds(ThreadLocalRandom.current().nextInt(min, max + 1));
+        return (key, value) -> CacheTtl.between(min, max, ChronoUnit.SECONDS);
     }
 
-    /** 按报表类型反序列化公开版的四类统计缓存。 */
+    /**
+     * 以指定类型还原缓存值。
+     * @param configuration 原缓存配置
+     * @param jsonMapper JSON 映射器
+     * @param reportType 缓存值类型
+     * @return 带类型信息的缓存配置
+     */
     private RedisCacheConfiguration withReportSerializer(
             RedisCacheConfiguration configuration, JsonMapper jsonMapper, Class<?> reportType) {
         return configuration.serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(
                 new JacksonJsonRedisSerializer<>(jsonMapper, reportType)));
     }
 
-    // PageResult 的 records 没有泛型，反序列化时显式恢复每行的 Java 类型。
+    /**
+     * 缓存按行类型反序列化，防止旧分页结果被还原为无类型的 Map。
+     * @param configuration 原缓存配置
+     * @param jsonMapper 保留时间精度的映射器
+     * @param rowType 分页行类型
+     * @return 带分页序列化器的配置
+     */
     private RedisCacheConfiguration withPageSerializer(
             RedisCacheConfiguration configuration, JsonMapper jsonMapper, Class<?> rowType) {
-        JacksonJsonRedisSerializer<CachedPage<?>> jsonSerializer = new JacksonJsonRedisSerializer<>(
-                jsonMapper, jsonMapper.getTypeFactory().constructParametricType(CachedPage.class, rowType));
+        JacksonJsonRedisSerializer<PageData<?>> jsonSerializer = new JacksonJsonRedisSerializer<>(
+                jsonMapper, jsonMapper.getTypeFactory().constructParametricType(PageData.class, rowType));
         RedisSerializer<PageResult> serializer = new RedisSerializer<>() {
+            /**
+             * 沿用 total 和 records 字段。
+             * @param page 外卖分页结果
+             * @return 缓存字节
+             */
             @Override
             public byte[] serialize(PageResult page) {
                 if (page == null) {
                     return jsonSerializer.serialize(null);
                 }
                 List<?> records = page.getRecords();
-                return jsonSerializer.serialize(new CachedPage<>(page.getTotal(), records));
+                return jsonSerializer.serialize(new PageData<>(page.getTotal(), records));
             }
 
+            /**
+             * 恢复外卖原有分页模型。
+             * @param bytes 缓存字节
+             * @return 分页结果或空值
+             */
             @Override
             public PageResult deserialize(byte[] bytes) {
-                CachedPage<?> cachedPage = jsonSerializer.deserialize(bytes);
-                return cachedPage == null ? null : new PageResult(cachedPage.total(), cachedPage.records());
+                PageData<?> cachedPage = jsonSerializer.deserialize(bytes);
+                return cachedPage == null ? null : PageResult.from(cachedPage);
             }
         };
         return configuration.serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(serializer));
     }
 
-    private record CachedPage<T>(long total, List<T> records) {
-    }
-
+    /**
+     * 按字符串键和 JSON 节点值读写缓存。
+     * @param connectionFactory Redis 连接工厂
+     * @param jsonMapper JSON 映射器
+     * @return 节点读写模板
+     */
     @Bean
     public RedisTemplate<String, JsonNode> jsonRedisTemplate(
             RedisConnectionFactory connectionFactory, JsonMapper jsonMapper) {

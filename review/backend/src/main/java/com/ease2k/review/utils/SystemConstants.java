@@ -1,5 +1,7 @@
 package com.ease2k.review.utils;
 
+import com.ease2k.life.common.page.PageRequest;
+
 /**
  * 用户昵称和分页常量
  */
@@ -18,7 +20,7 @@ public class SystemConstants {
      * @return MySQL 分页子句
      */
     public static String pageLimit(int current, int size) {
-        long offset = (Math.max(1, current) - 1L) * size;
+        long offset = new PageRequest(current, size).offset();
         return "LIMIT " + offset + ", " + size;
     }
 }

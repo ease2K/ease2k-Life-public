@@ -1,5 +1,6 @@
 package com.ease2k.life;
 
+import com.ease2k.life.common.page.PageRequest;
 import com.ease2k.authorization.AdminPermission;
 import com.ease2k.authorization.MerchantScope;
 import com.ease2k.dto.EmployeeDTO;
@@ -80,7 +81,8 @@ public class PlatformShops {
      * @throws PlatformShopException 非法筛选条件
      */
     public PageResult list(String keyword, String city, String state, int page, int size) {
-        if (page < 1 || size < 1 || size > 100 || keyword.length() > 128 || city.length() > 64
+        PageRequest pagination = new PageRequest(page, size);
+        if (!pagination.isValid(100) || keyword.length() > 128 || city.length() > 64
                 || !List.of("ALL", "NEW", "ENABLED", "DISABLED").contains(state)) {
             throw new PlatformShopException(INVALID);
         }
@@ -92,7 +94,7 @@ public class PlatformShops {
         params.put("keyword", keyword.strip());
         params.put("city", city.strip());
         params.put("size", size);
-        params.put("offset", (long) (page - 1) * size);
+        params.put("offset", pagination.offset());
         String where = " FROM tb_shop WHERE (:city='' OR city=:city) AND (:keyword='' OR LOCATE(:keyword,name)>0 "
                 + "OR LOCATE(:keyword,address)>0 OR CAST(id AS CHAR)=:keyword)";
         if (!state.equals("ALL")) {

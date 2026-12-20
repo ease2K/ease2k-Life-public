@@ -11,6 +11,10 @@
     <artifactId>ease2k-common</artifactId>
     <dependencies>
         <dependency>
+            <groupId>com.ease2k</groupId>
+            <artifactId>life-common</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
         </dependency>

@@ -1,9 +1,11 @@
 package com.ease2k.review.exception;
 
+import com.ease2k.life.common.exception.BusinessException;
+
 /**
  * 业务异常基类
  */
-public class BaseException extends RuntimeException {
+public class BaseException extends BusinessException {
 
     /**
      * 使用统一的业务提示构造异常

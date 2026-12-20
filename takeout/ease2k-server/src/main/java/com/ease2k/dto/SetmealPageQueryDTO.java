@@ -4,6 +4,9 @@ import lombok.Data;
 
 import java.io.Serializable;
 
+/**
+ * 套餐列表的请求参数，页码与页长在启动分页前校验。
+ */
 @Data
 public class SetmealPageQueryDTO implements Serializable {
 

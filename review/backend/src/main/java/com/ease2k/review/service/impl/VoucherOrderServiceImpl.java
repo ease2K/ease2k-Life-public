@@ -1,5 +1,6 @@
 package com.ease2k.review.service.impl;
 
+import com.ease2k.life.common.page.PageRequest;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.ease2k.review.dto.Result;
 import com.ease2k.review.entity.VoucherOrder;
@@ -77,6 +78,6 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
      */
     @Override
     public Result mine(int current) {
-        return Result.ok(baseMapper.mine(UserHolder.getUser().getId(), Math.max(0L, (long) current - 1) * 10));
+        return Result.ok(baseMapper.mine(UserHolder.getUser().getId(), new PageRequest(current, 10).offset()));
     }
 }

@@ -14,7 +14,7 @@
     <version>1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
-    <!-- 聚合两个可独立构建的后端，不将外卖公开版快照重复加入构建。 -->
+    <!-- 外卖聚合工程同时收集 life-common，避免同一模块进入构建两次。 -->
     <modules>
         <module>takeout</module>
         <module>review/backend</module>
@@ -142,6 +142,11 @@
                 <groupId>javax.xml.bind</groupId>
                 <artifactId>jaxb-api</artifactId>
                 <version>${jaxb-api.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.ease2k</groupId>
+                <artifactId>life-common</artifactId>
+                <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.ease2k</groupId>

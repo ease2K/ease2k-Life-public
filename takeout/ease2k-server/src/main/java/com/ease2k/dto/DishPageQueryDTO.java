@@ -4,6 +4,9 @@ import lombok.Data;
 
 import java.io.Serializable;
 
+/**
+ * 菜品列表的请求参数，页码与页长在启动分页前校验。
+ */
 @Data
 public class DishPageQueryDTO implements Serializable {
 

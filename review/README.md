@@ -77,16 +77,16 @@ Lua 校验活动时间、库存和购买记录，预扣库存后由 Redis Stream
 单机业务使用 `RLock`。[RedissonLockTest](backend/src/test/java/com/ease2k/review/service/impl/RedissonLockTest.java) 使用三个独立 Redis 实例验证 `MultiLock` 在部分加锁失败时回滚，以及全部加锁成功后统一释放。准备三个本地免密测试实例后，在项目根目录运行以下命令，按实际端口调整参数。
 
 ```sh
-mvn -f backend/pom.xml -Dtest=RedissonLockTest -Dcache.test.port=16482 -Dlock.second.port=16483 -Dlock.third.port=16484 test
+mvn -f ../pom.xml -pl review/backend -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=RedissonLockTest -Dcache.test.port=16482 -Dlock.second.port=16483 -Dlock.third.port=16484 test
 ```
 
 ## 本地开发
 
-项目根目录下，`backend/` 存放 Spring Boot 后端、初始化 SQL、迁移脚本和 API 契约，`frontend/` 存放 React 前端及其设计规范。使用 JDK 21 和 Maven 3.9。IDEA 可打开 `backend/pom.xml`，将项目 SDK 和 Maven 运行 JDK 都设为 21。
+项目根目录下，`backend/` 存放 Spring Boot 后端、初始化 SQL、迁移脚本和 API 契约，`frontend/` 存放 React 前端及其设计规范。使用 JDK 21 和 Maven 3.9。IDEA 打开 Life 根目录的 `../pom.xml` 以加载 life-common，将项目 SDK 和 Maven 运行 JDK 都设为 21。
 
 1. 准备 MySQL 空库 `ease2k_review`，使用 utf8mb4 字符集。确认目标库为空后再导入 `backend/ease2k_review.sql`，脚本会删除并重建同名表。
 2. 在终端或 IDEA 运行配置中设置 `MYSQL_USER`（默认 root）、`MYSQL_PASSWORD`、`REDIS_PASSWORD` 和上述 `EMAIL_HMAC_SECRET`。MySQL 默认连接 127.0.0.1 的 3306 端口，Redis 默认连接 127.0.0.1 的 6379 端口。
-3. 进入 `backend/` 后运行 `mvn spring-boot:run`（也可在仓库根目录执行 `mvn -f backend/pom.xml spring-boot:run`），或启动 `com.ease2k.review.Ease2kReviewApplication`，后端监听 8081。
+3. 在 `review/` 执行 `mvn -f ../pom.xml -pl review/backend -am package` 并在 `backend/` 下运行 `java -jar target/ease2k-review-1.0-SNAPSHOT.jar`（保留默认图片目录），或启动 `com.ease2k.review.Ease2kReviewApplication`，后端监听 8081。
 4. 使用 Node.js 22.12+ 和 npm 安装 [React 前端](frontend/) 依赖。
 
 前端开发服务器在另一个终端启动。
@@ -110,7 +110,7 @@ nginx -t -p "$PWD/backend/src/main/resources/nginx-1.18.0/" -c conf/nginx.conf
 Nginx 将 `/api` 请求等权轮询到 8081 和 8082。保持 8081 运行，在另一个终端从项目根目录启动第二个实例。两个实例使用相同的 MySQL、Redis、`EMAIL_HMAC_SECRET` 和图片目录。
 
 ```sh
-mvn -f backend/pom.xml spring-boot:run -Dspring-boot.run.arguments=--server.port=8082
+(cd backend && java -jar target/ease2k-review-1.0-SNAPSHOT.jar --server.port=8082)
 ```
 
 Nginx 按 CPU 数启动工作进程，每个进程最多处理 4096 个连接，客户端和上游连接共用额度。各进程共享后端节点状态。生产环境在两个后端实例上设置 `SPRING_PROFILES_ACTIVE=prod`，项目日志级别切换为 INFO，本地默认保留 DEBUG。

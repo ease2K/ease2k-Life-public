@@ -1,6 +1,9 @@
 package com.ease2k.service.impl;
 
+import com.ease2k.life.common.page.PageRequest;
 import com.ease2k.constant.MessageConstant;
+import com.ease2k.constant.PaginationMessageConstant;
+import com.ease2k.exception.PaginationException;
 import com.ease2k.context.BaseContext;
 import com.ease2k.entity.Notification;
 import com.ease2k.exception.BaseException;
@@ -15,6 +18,9 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * 管理当前员工的通知和已读状态。
+ */
 @Service
 @RequiredArgsConstructor
 public class NotificationServiceImpl implements NotificationService {
@@ -47,13 +53,14 @@ public class NotificationServiceImpl implements NotificationService {
      * @param pageNum 页码
      * @param pageSize 每页条数
      * @param status 状态
-     * @return
+     * @return 当前员工的通知分页
+     * @throws PaginationException 分页参数越界
      */
     @Override
     public PageResult page(int pageNum, int pageSize, int status) {
         // 页码从 1 开始，限制单页大小后再查询通知。
-        if (pageNum < 1 || pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
-            throw new BaseException(MessageConstant.NOTIFICATION_PAGINATION_INVALID);
+        if (!new PageRequest(pageNum, pageSize).isValid(MAX_PAGE_SIZE)) {
+            throw new PaginationException(PaginationMessageConstant.NOTIFICATION_INVALID);
         }
         if (status != UNREAD && status != READ) {
             throw new BaseException(MessageConstant.NOTIFICATION_STATUS_INVALID);
@@ -68,7 +75,7 @@ public class NotificationServiceImpl implements NotificationService {
 
     /**
      * 查询当前员工的未读通知数
-     * @return
+     * @return 未读条数
      */
     @Override
     public long countUnread() {
@@ -76,8 +83,8 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     /**
-     * 将一条通知标记为已读
-     * @param ids
+     * 批量将本人的通知标记为已读
+     * @param ids 通知编号列表
      */
     @Override
     public void markRead(List<Long> ids) {

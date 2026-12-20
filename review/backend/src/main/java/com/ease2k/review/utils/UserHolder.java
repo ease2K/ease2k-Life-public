@@ -1,5 +1,6 @@
 package com.ease2k.review.utils;
 
+import com.ease2k.life.common.context.ThreadContext;
 import com.ease2k.review.dto.UserDTO;
 
 /**
@@ -14,7 +15,7 @@ public class UserHolder {
      * @param user 用户信息
      */
     public static void saveUser(UserDTO user){
-        tl.set(user);
+        ThreadContext.bind(tl, user);
     }
 
     /**

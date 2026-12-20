@@ -12,6 +12,10 @@
     <dependencies>
         <dependency>
             <groupId>com.ease2k</groupId>
+            <artifactId>life-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.ease2k</groupId>
             <artifactId>ease2k-server</artifactId>
             <version>${project.version}</version>
             <classifier>module</classifier>

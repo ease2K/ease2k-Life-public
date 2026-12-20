@@ -13,6 +13,8 @@
     <packaging>pom</packaging>
     <name>ease2k-Takeout</name>
     <modules>
+        <!-- 单独验证外卖时也从源码构建上游公共模块，无需预装本地快照。 -->
+        <module>../life-common</module>
         <module>ease2k-common</module>
         <module>ease2k-pojo</module>
         <module>ease2k-server</module>
