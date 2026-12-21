@@ -129,6 +129,7 @@ python3 scripts/init_platform.py
 登录点评进入店铺，免费领取后点「去点餐」。在 H5 结算页选择本店券，门槛仅计算商品，每人每活动限领一次，每单限用一张。提交订单锁券，模拟支付后核销。取消、拒单、超时自动返券，过期不延长。个人中心可查状态。原堂食券、秒杀订单及独立访客账户不参与。
 
 点评接口为 GET `/voucher/delivery/shop/{id}`、POST `/voucher/delivery/claim/{id}`（活动编号）和 GET `/voucher/delivery/mine`。外卖 GET `/user/order/coupons` 返回当前门店可选券，POST `/user/order/submit` 可附带 `couponId`，不可用时拒绝提交。以订单提交时的有效期为准，锁券后仍按原支付窗口付款。
+下单时 `deliveryStatus=1` 表示立即配送，省略时沿用立即配送。`deliveryStatus=0` 表示预约配送，`estimatedDeliveryTime` 必须晚于下单时的北京时间，格式为 `yyyy-MM-dd HH:mm:ss`。
 
 ### 更新日志
 
@@ -145,6 +146,7 @@ python3 scripts/init_platform.py
 ### 常用检查
 
 - `python3 scripts/check_monolith.py` 创建临时 MySQL 双库和 Redis，验证平台和店长权限、商户开通回滚、并发下单与停用、恢复、分页、事务回滚、冷热菜单、跨店订单与报表、并发扣库存、取消与超时回补、身份及异常响应。需本机可执行 mysqld、mysql、htpasswd 和 redis-server。测试退出时自动清理临时实例。
+- 同一脚本会在本机随机端口运行 [新店履约测试](backend/life-server/src/test/java/com/ease2k/life/FulfilmentFlow.java)。平台开店后，店长上架限量菜品，顾客领券并发提交同一购物袋。首单模拟支付后拒单退款，第二单复用退券并完成配送，最后核对库存、券状态和退款审计。验证码预置在临时 Redis，员工认证使用 MockMvc，不发送邮件或实际扣款。
 - `./start.command doctor` 检查命令、端口及配置是否存在，不登录数据库。
 - `python3 -m unittest discover -s scripts -v` 单独验证启动逻辑，无需数据库。
 - `./start.command check` 执行 Maven verify、运行依赖比对、启动器测试、外卖更新日志检查，以及三个前端构建。依赖外部服务的集成测试需要另行准备隔离的 MySQL 和 Redis。

@@ -3,6 +3,8 @@ package com.ease2k.service.impl;
 import com.ease2k.messaging.OrderMessages;
 
 import com.ease2k.constant.MessageConstant;
+import com.ease2k.constant.OrderDeliveryMessageConstant;
+import com.ease2k.exception.OrderDeliveryException;
 import com.ease2k.constant.StatusConstant;
 import com.ease2k.context.BaseContext;
 import com.ease2k.service.OrderQueryService;
@@ -184,6 +186,22 @@ class ServiceExceptionHandlingTest {
     private void stubCart(ShoppingCart... lines) {
         stubOrderAddress();
         when(shoppingCartMapper.listByUserIdForUpdate(USER_ID)).thenReturn(List.of(lines));
+    }
+
+    /**
+     * 模拟购物车已锁定但预约时间缺失，验证不会写订单或清空购物车。
+     */
+    @Test
+    void rejectsReservationWithoutTime() {
+        stubCart(dishLine());
+        when(checkoutMapper.dishesForShare(List.of(PRODUCT_ID))).thenReturn(List.of(
+                new DishRow(PRODUCT_ID, BigDecimal.TEN, null, "当前商品", "image")));
+        OrdersSubmitDTO request = orderRequest();
+        request.setDeliveryStatus(Orders.DELIVERY_RESERVED);
+        assertThatThrownBy(() -> orderService.submitOrder(request))
+                .isInstanceOf(OrderDeliveryException.class).hasMessage(OrderDeliveryMessageConstant.INVALID_TIME);
+        verify(orderMapper, never()).insert(any());
+        verify(shoppingCartMapper, never()).deleteByUserIdAndIds(any(), any());
     }
 
     /** 客户端传入错误费用时，两份单价 10 元的菜品加打包费和配送费共 28 元。 */

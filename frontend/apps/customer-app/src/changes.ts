@@ -1,6 +1,16 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-21",
+    "items": [
+      {
+        "kind": "修复",
+        "tone": "fixed",
+        "text": "预约配送必须选择未来的送达时间，时间已过时可重新选择，购物袋和优惠券会保留。修复快速重复提交同一购物袋时偶发的下单报错。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-20",
     "items": [
       {

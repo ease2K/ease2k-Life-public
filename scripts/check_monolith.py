@@ -95,7 +95,7 @@ def main():
         if not report.exists() or report.stat().st_mtime_ns == previous:
             raise RuntimeError("本轮没有生成单体集成测试报告")
         suite = ElementTree.parse(report).getroot()
-        if int(suite.get("tests", 0)) < 7 or any(int(suite.get(key, 0)) for key in ("skipped", "errors", "failures")):
+        if int(suite.get("tests", 0)) < 14 or any(int(suite.get(key, 0)) for key in ("skipped", "errors", "failures")):
             raise RuntimeError("单体集成测试未全部执行通过")
 
 

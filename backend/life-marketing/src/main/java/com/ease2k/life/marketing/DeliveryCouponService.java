@@ -113,12 +113,13 @@ public class DeliveryCouponService {
      */
     @Transactional(transactionManager = "transactionManager", propagation = Propagation.MANDATORY)
     public Reservation reserve(long customer, Long shop, long couponId, String number, BigDecimal subtotal) {
+        // 下单已持有门店共享锁。只排他锁定领券记录，避免并发用券时互相等待门店锁升级。
         var claims = db.queryForList("""
                 SELECT a.review_user,a.minimum,a.discount FROM life_coupon_claim a
                 JOIN life_coupon c ON c.id=a.coupon_id JOIN life_merchant m ON m.shop_id=c.merchant_id
                 JOIN user u ON u.openid=CONCAT(?,a.review_user)
                 WHERE u.id=? AND c.merchant_id=? AND c.id=? AND a.state IN ('AVAILABLE','RETURNED') AND
-                """ + ACTIVE + " FOR UPDATE", CustomerIdentityService.OPENID_PREFIX,
+                """ + ACTIVE + " FOR UPDATE OF a FOR SHARE OF c, m, u", CustomerIdentityService.OPENID_PREFIX,
                 customer, shop, couponId);
         if (claims.size() != 1) return Rejection.UNAVAILABLE;
         var claim = claims.getFirst();

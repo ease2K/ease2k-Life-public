@@ -38,7 +38,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnabledIfSystemProperty(named = "life.test.mysql", matches = "[0-9]+")
 @EnabledIfSystemProperty(named = "life.test.redis", matches = "[0-9]+")
 @AutoConfigureMockMvc
-@SpringBootTest(properties = {
+@org.junit.jupiter.api.TestMethodOrder(org.junit.jupiter.api.MethodOrderer.OrderAnnotation.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "server.address=127.0.0.1",
         "spring.profiles.active=dev",
         "spring.datasource.url=jdbc:mysql://127.0.0.1:${life.test.mysql}/p3_test?serverTimezone=UTC",
         "life.review.jdbc-url=jdbc:mysql://127.0.0.1:${life.test.mysql}/review_sale_test?serverTimezone=UTC",
@@ -860,5 +862,25 @@ class LifeIntegrationTest {
             return null;
         }));
         assertThat(takeout.queryForObject(count, Long.class)).isEqualTo(before);
+    }
+
+    /**
+     * 最后新增第四号店，避免改变双店基线用例的门店和审计计数。
+     * @param port 仅绑定回环地址的临时服务端口
+     * @throws Exception 开店、认证或履约请求失败
+     */
+    @Test
+    @org.junit.jupiter.api.Order(Integer.MAX_VALUE)
+    void fulfilment(@org.springframework.beans.factory.annotation.Value("${local.server.port}") int port) throws Exception {
+        String email = "delivery@example.com";
+        redis.opsForValue().set(RedisConstants.EMAIL_CODE_KEY + emailHmac.digest(email), "123456",
+                RedisConstants.EMAIL_CODE_TTL);
+        try (var http = java.net.http.HttpClient.newBuilder().cookieHandler(new java.net.CookieManager())
+                .connectTimeout(java.time.Duration.ofSeconds(5)).build()) {
+            var flow = new FulfilmentFlow(http, port, takeout);
+            String platform = employee("life_platform");
+            String password = flow.open(platform);
+            flow.run(signInEmployee("shop4", password), platform, email);
+        }
     }
 }

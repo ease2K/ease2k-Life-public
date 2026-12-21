@@ -16,6 +16,8 @@ import com.ease2k.entity.Notification;
 import com.ease2k.entity.OrderDetail;
 import com.ease2k.entity.Orders;
 import com.ease2k.entity.ShoppingCart;
+import com.ease2k.constant.OrderDeliveryMessageConstant;
+import com.ease2k.exception.OrderDeliveryException;
 import com.ease2k.exception.OrderBusinessException;
 import com.ease2k.mapper.AddressBookMapper;
 import com.ease2k.mapper.OrderDetailMapper;
@@ -79,6 +81,7 @@ public class OrderServiceImpl implements OrderService {
      * @param ordersSubmitDTO 包含地址和可选券编号的下单信息
      * @return 订单号和应付金额
      * @throws CouponException 选中的券不可使用
+     * @throws OrderDeliveryException 配送方式无效或预约时间不晚于下单时间
      */
     @Override
     @Transactional
@@ -111,6 +114,18 @@ public class OrderServiceImpl implements OrderService {
         BeanUtils.copyProperties(ordersSubmitDTO, orders, "amount", "packAmount");
         var subtotal = pricingService.calculateOrderAmount(shoppingCartList, orders);
         orders.setOrderTime(LocalDateTime.now(BUSINESS_ZONE));
+        // 旧请求未指定方式时按立即配送处理，避免订单无法命中任何超时规则。
+        if (orders.getDeliveryStatus() == null) {
+            orders.setDeliveryStatus(Orders.DELIVERY_IMMEDIATE);
+        } else if (Orders.DELIVERY_RESERVED.equals(orders.getDeliveryStatus())) {
+            // 等待购物车锁期间预约时间可能已过，按实际下单时间复核。
+            if (orders.getEstimatedDeliveryTime() == null
+                    || !orders.getEstimatedDeliveryTime().isAfter(orders.getOrderTime())) {
+                throw new OrderDeliveryException(OrderDeliveryMessageConstant.INVALID_TIME);
+            }
+        } else if (!Orders.DELIVERY_IMMEDIATE.equals(orders.getDeliveryStatus())) {
+            throw new OrderDeliveryException(OrderDeliveryMessageConstant.INVALID_MODE);
+        }
         orders.setPayMethod(Orders.SIMULATED_PAYMENT);
         orders.setPayStatus(Orders.UN_PAID);
         orders.setStatus(Orders.PENDING_PAYMENT);
