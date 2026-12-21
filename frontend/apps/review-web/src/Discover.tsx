@@ -75,7 +75,7 @@ function Categories({ active = 0 }) {
         );
       })}
       {types.isError && (
-        <button onClick={() => types.refetch()}>重新加载分类</button>
+        <button disabled={types.isFetching} onClick={() => types.refetch()}>重新加载分类</button>
       )}
     </nav>
   );
@@ -101,7 +101,7 @@ export function Home() {
             <ChevronRight size={16} />
           </Link>
         </div>
-        <Status q={shops} empty={!shops.items.length ? "暂无商户" : ""}>
+        <Status preview q={shops} empty={!shops.items.length ? "暂无商户" : ""}>
           <div className="cards picks">
             {shops.items.slice(0, 5).map((s) => (
               <ShopCard shop={s} key={s.id} />
@@ -327,6 +327,20 @@ export function Shops({ search = false }: { search?: boolean }) {
         </div>
         <Status
           q={shops}
+          emptyAction={
+            name || nearby || type ? (
+              <button type="button" className="life-action" onClick={() => {
+                // 只清除本次搜索或筛选，保留城市和最近搜索。
+                if (search) submit("");
+                else {
+                  setPosition(undefined);
+                  set({});
+                }
+              }}>
+                {name ? "清除搜索" : "清除筛选"}
+              </button>
+            ) : null
+          }
           empty={
             !shops.items.length
               ? nearby

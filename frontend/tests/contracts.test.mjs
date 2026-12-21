@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { couponPaths } from '@life/shared-api'
-import { orderStatus } from '@life/shared-types'
+import { customerOrderLabels, merchantOrderLabels, orderEventLabels, orderStatus } from '@life/shared-types'
+import { menuState } from '../apps/customer-app/src/components/menu-state.ts'
 import { yuanFromFen } from '@life/shared-utils'
 
 test('券包、店铺和结算请求保持各自的路径与身份入口', () => {
@@ -18,4 +19,25 @@ test('按分展示优惠，已接单和待派送共用状态 3', () => {
   assert.deepEqual(orderStatus, {
     unpaid: 1, pending: 2, accepted: 3, delivering: 4, completed: 5, cancelled: 6,
   })
+})
+
+test('顾客和店员共用订单状态，接单后分别提示已接单与待派送', () => {
+  assert.deepEqual(Object.keys(customerOrderLabels), Object.values(orderStatus).map(String))
+  assert.equal(customerOrderLabels[orderStatus.accepted], '已接单')
+  assert.deepEqual(merchantOrderLabels, { ...customerOrderLabels, [orderStatus.accepted]: '待派送' })
+  assert.equal(orderEventLabels.ORDER_REJECTED, '商家拒单')
+  assert.equal(orderEventLabels.ORDER_CANCELLED, '订单取消')
+})
+
+test('营业状态查询失败和打烊分别提供重试与查单入口，不能展示上次的菜单', () => {
+  assert.equal(menuState(null, true, false, 2), 'checking')
+  assert.equal(menuState(null, false, false, 2), 'unavailable')
+  assert.equal(menuState(false, false, false, 2), 'closed')
+})
+
+test('仅营业且菜单读取成功后才展示空分类或菜品', () => {
+  assert.equal(menuState(true, true, false, 0), 'loading')
+  assert.equal(menuState(true, false, true, 0), 'failed')
+  assert.equal(menuState(true, false, false, 0), 'empty')
+  assert.equal(menuState(true, false, false, 2), 'ready')
 })

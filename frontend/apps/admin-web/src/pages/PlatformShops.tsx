@@ -125,7 +125,7 @@ function Owners({ shop, onClose }: { shop: Shop; onClose: () => void }) {
   return <Modal title="店长账号" onClose={onClose}>
     <div className="form">
       <strong>{shop.name} · #{shop.id}</strong>
-      {owners.loading && <p role="status">正在加载账号…</p>}
+      {owners.loading && <p className="life-loading" role="status">正在加载账号…</p>}
       <ErrorNotice message={owners.error} retry={owners.reload} />
       {owners.data?.length === 0 && <p>未找到店长账号，请核对门店初始化记录。</p>}
       {owners.data?.map(owner => <div key={owner.id}>

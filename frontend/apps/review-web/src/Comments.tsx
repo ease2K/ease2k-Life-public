@@ -1,3 +1,4 @@
+import { LoadError } from "./ui";
 import { useState } from "react";
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -255,7 +256,7 @@ function Thread({ blog, parent = 0 }: { blog: number; parent?: number }) {
           )}
         </>
       )}
-      {q.isPending && <p className="muted">加载中…</p>}
+      {q.isPending && <p className="life-loading" role="status">正在加载…</p>}
       {first && !items.length && (
         <p className="muted">
           {parent ? "暂无回复" : "还没有评论，来分享你的看法吧"}
@@ -267,9 +268,7 @@ function Thread({ blog, parent = 0 }: { blog: number; parent?: number }) {
         ))}
       </ul>
       {q.isError && !q.isFetchNextPageError && (
-        <button className="link" onClick={() => q.refetch()}>
-          加载失败，点击重试
-        </button>
+        <LoadError message={parent ? "回复加载失败。" : "评论加载失败。"} q={q} />
       )}
       {q.hasNextPage && (
         <button
@@ -278,9 +277,9 @@ function Thread({ blog, parent = 0 }: { blog: number; parent?: number }) {
           onClick={() => q.fetchNextPage()}
         >
           {q.isFetching
-            ? "加载中…"
+            ? "正在加载…"
             : q.isFetchNextPageError
-              ? "重试加载"
+              ? "重新加载"
               : parent
                 ? "更多回复"
                 : "更多评论"}

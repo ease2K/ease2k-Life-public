@@ -26,7 +26,7 @@ function Snapshot({ loading, error, reload, children }: {
   loading: boolean; error: string; reload: () => void; children: ReactNode
 }) {
   if (error) return <ErrorNotice message={error} retry={reload} />
-  if (loading) return <p className="loading" role="status">正在加载…</p>
+  if (loading) return <p className="life-loading" role="status">正在加载…</p>
   return children
 }
 
@@ -141,7 +141,7 @@ export default function Dashboard({ name, canManageOrders, canManageCatalog, can
             {realtime.data.data.topSales.length ? <ol>{realtime.data.data.topSales.map((item) =>
               <li key={item.sku}>{item.name} · <strong>{item.quantity} 份</strong></li>)}</ol> : <p>今日暂无已完成订单的销量。</p>}
             <small>{realtime.data.data.businessDate} · 按事件发生日统计，营业额和销量按完成时间计算，取消含拒单。每 15 秒刷新。</small>
-          </> : <p className="loading">Kafka 实时统计未启用。</p>}
+          </> : <p className="service-note">实时统计未启用。</p>}
         </Snapshot>
       </section>}
       {unavailable.length > 0 && <p className="dashboard-unavailable" role="status">{unavailable.join('、')}尚未接入。</p>}

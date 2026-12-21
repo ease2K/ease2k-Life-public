@@ -57,6 +57,7 @@ export default function CheckoutPage() {
   const coupons = useSignal<DeliveryCoupon[]>([])
   const couponId = useSignal('')
   const couponError = useSignal(false)
+  const couponLoading = useSignal(false)
   // 门槛只比较商品金额。已选券失效时要求重新确认，避免静默改为原价。
   const eligible = useComputed(() => coupons.value.filter((c) => c.minimum <= cartSubtotal.value))
   const chosen = useComputed(() => eligible.value.find((c) => String(c.id) === couponId.value))
@@ -82,13 +83,16 @@ export default function CheckoutPage() {
   })
 
   async function refreshCoupons() {
-    if (customerSession.value?.kind !== 'life') return
+    if (customerSession.value?.kind !== 'life' || couponLoading.value || submitting.value) return
+    couponLoading.value = true
     couponError.value = false
     try {
       coupons.value = await listCoupons()
     } catch {
       coupons.value = []
       couponError.value = true
+    } finally {
+      couponLoading.value = false
     }
   }
 
@@ -154,6 +158,7 @@ export default function CheckoutPage() {
   async function submit() {
     if (
       !shopOpen.value ||
+      couponLoading.value ||
       submitting.value ||
       importing.value ||
       loading.value ||
@@ -251,25 +256,30 @@ export default function CheckoutPage() {
         </View>
       ) : null}
       {loading.value ? (
-        <View className="order-note ui-p" role="status">
+        <View className="life-loading" role="status">
           {shopOpen.value ? '正在读取地址簿和购物袋…' : '正在查询营业状态…'}
         </View>
       ) : null}
       {error.value || cartError.value ? (
-        <View className="order-error checkout-alert" role="alert">
-          {error.value || cartError.value}{' '}
+        <View className="life-error checkout-alert" role="alert">
+          <Text className="life-message">{error.value || cartError.value}</Text>
           {!cartReady.value || !addressLoaded.value ? (
-            <Button className="quiet control" disabled={loading.value || cartBusy.value} onClick={() => load()}>
+            <Button className="life-action control" disabled={loading.value || cartBusy.value} onClick={() => load()}>
               重新加载
             </Button>
           ) : null}
-          <Button className="quiet control" onClick={showOrders}>
+          <Button className="life-action control" onClick={showOrders}>
             我的订单
           </Button>
         </View>
       ) : null}
-      {shopOpen.value && !loading.value && cartReady.value && !cartCount.value ? (
-        <View className="order-empty ui-p" role="status">购物袋是空的，返回菜单选品后再下单。</View>
+      {shopOpen.value && !loading.value && !error.value && !cartError.value && cartReady.value && !cartCount.value ? (
+        <View className="life-empty" role="status">
+          购物袋还是空的
+          <Button className="life-action control" onClick={() => Taro.reLaunch({ url: '/pages/index/index' })}>
+            返回菜单
+          </Button>
+        </View>
       ) : null}
       {shopOpen.value && cartCount.value ? (
         <View className="checkout-layout">
@@ -339,14 +349,20 @@ export default function CheckoutPage() {
             {customerSession.value?.kind === 'life' && (
               <View>
                 <View className="ui-h2">本店外卖券</View>
-                {couponError.value && <Button onClick={refreshCoupons}>加载失败，重新查询</Button>}
-                <Choice value={couponId.value} disabled={loading.value || submitting.value}
+                {couponLoading.value && !loading.value && <View className="life-loading" role="status">正在加载外卖券…</View>}
+                {couponError.value && (
+                  <View className="life-error" role="alert">
+                    <Text className="life-message">外卖券加载失败。</Text>
+                    <Button className="life-action control" disabled={submitting.value} onClick={refreshCoupons}>重新加载</Button>
+                  </View>
+                )}
+                <Choice value={couponId.value} disabled={loading.value || couponLoading.value || submitting.value}
                   options={[['', '不使用外卖券'], ...eligible.value.map((c) =>
                     [String(c.id), '满 ¥' + formatPrice(c.minimum) + ' 减 ¥' + formatPrice(c.discount)])]}
                   fallback="所选券不可用，请重新选择" onChange={(value) => { couponId.value = value }} />
                 {couponId.value && !chosen.value && <Button disabled={submitting.value}
                   onClick={() => { couponId.value = '' }}>取消用券</Button>}
-                {!couponError.value && !coupons.value.length && <View className="order-note">暂无可用券，可到点评店铺页领券。</View>}
+                {!couponLoading.value && !couponError.value && !coupons.value.length && <View className="order-note">暂无可用券，可到点评店铺页领券。</View>}
                 {coupons.value.filter((c) => c.minimum > cartSubtotal.value).map((c) => (
                   <View className="order-note" key={c.id}>商品再买 ¥{formatPrice(c.minimum - cartSubtotal.value)} 可减 ¥{formatPrice(c.discount)}</View>
                 ))}
@@ -379,6 +395,7 @@ export default function CheckoutPage() {
               onClick={submit}
               disabled={
                 loading.value ||
+                couponLoading.value ||
                 importing.value ||
                 submitting.value ||
                 cartBusy.value ||

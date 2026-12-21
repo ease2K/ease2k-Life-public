@@ -1,4 +1,4 @@
-/* 只共享三端一致的色值与圆角，各应用保留语义变量。 */
+/* 共享品牌色、圆角与操作反馈，各应用保留语义变量。 */
 :root {
   --life-primary: #2563eb;
   --life-primary-hover: #174fc9;
@@ -6,3 +6,76 @@
   --life-control-radius: 10px;
   --life-panel-radius: 16px;
 }
+
+/* 三端共用反馈层级，提示不覆盖当前列表，窄屏允许操作独立换行。 */
+.life-loading, .life-empty, .life-error, .life-success {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+  color: #536176;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.life-loading, .life-empty {
+  justify-content: center;
+  padding: 24px 16px;
+  text-align: center;
+}
+.life-loading::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border: 2px solid #d8e4f8;
+  border-top-color: var(--life-primary);
+  border-radius: 50%;
+}
+@keyframes life-turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: no-preference) {
+  .life-loading::before { animation: life-turn .8s linear infinite; }
+}
+.life-empty {
+  flex-direction: column;
+  min-height: 132px;
+  background: var(--life-canvas);
+  border-radius: var(--life-panel-radius);
+}
+.life-error, .life-success {
+  padding: 10px 14px;
+  border: 1px solid #f3d9de;
+  border-radius: var(--life-control-radius);
+  color: #912f3c;
+  background: #fff3f4;
+}
+.life-success {
+  color: #086253;
+  border-color: #c4e7da;
+  background: #eaf8f2;
+}
+.life-message { flex: 1 1 140px; min-width: 0; }
+/* 限定在反馈区域内，避免影响表单主按钮和菜单加购按钮。 */
+:is(.life-error, .life-empty, .life-success) .life-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 0 14px;
+  font: inherit;
+  font-weight: 600;
+  background: #fff;
+  color: var(--life-primary-hover);
+  border: 1px solid #cad9f4;
+  border-radius: var(--life-control-radius);
+  cursor: pointer;
+  white-space: normal;
+}
+.life-action::after { border: 0; }
+.life-action:focus-visible { outline: 3px solid var(--life-primary); outline-offset: 2px; }
+.life-action:enabled:hover, .life-action:active { background: #eff6ff; }
+.life-action:disabled { opacity: .6; cursor: default; }

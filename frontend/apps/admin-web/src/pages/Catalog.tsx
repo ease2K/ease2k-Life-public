@@ -142,7 +142,7 @@ export function ProductEditor({ kind, id }: { kind: Kind; id?: Id }) {
   return (
     <section className="panel editor catalog-editor">
       <a className="back-link" href={`#/${kind}`}>返回{names[kind]}列表</a>
-      {(product.loading || categories.loading) && <p role="status">正在加载…</p>}
+      {(product.loading || categories.loading) && <p className="life-loading" role="status">正在加载…</p>}
       <ErrorNotice message={product.error} retry={product.reload} />
       <ErrorNotice message={categories.error} retry={categories.reload} />
       {product.data !== undefined && categories.data && <ProductForm kind={kind} product={product.data} categories={categories.data} />}

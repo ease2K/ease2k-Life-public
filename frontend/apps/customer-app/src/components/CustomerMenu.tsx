@@ -23,6 +23,7 @@ import {
 } from './order-state'
 import { fetchMenu, fetchShopStatus, formatPrice, shopStatusError, showShopClosed } from './menu'
 import type { Category, MenuItem } from './menu'
+import { menuState } from './menu-state'
 import DeliveryPanel from './DeliveryPanel'
 
 // 菜单和弹层状态属于当前页面，购物袋与结算页共享。
@@ -73,6 +74,7 @@ export default function CustomerMenu() {
       ? items.value
       : items.value.filter((item) => item.categoryId === activeCategory.value),
   )
+  const phase = useComputed(() => menuState(isOpen.value, busy.value, loadError.value, filteredMenu.value.length))
   const shopStatus = useComputed(() =>
     isOpen.value === null ? '营业状态待更新' : isOpen.value ? '营业中' : '已打烊',
   )
@@ -272,31 +274,19 @@ export default function CustomerMenu() {
           </View>
         </View>
         <DeliveryPanel embedded></DeliveryPanel>
-        {isOpen.value === false ? (
-          <View className="menu-message">
-            <View className="ui-p" role="status">
-              已打烊
-            </View>
-            <Button className="quiet control" disabled={busy.value} onClick={() => load()}>
-              刷新营业状态
+        {phase.value === 'closed' ? (
+          <View className="life-empty" role="status">
+            <Text>本店已打烊，仍可查看历史订单。</Text>
+            <Button className="life-action control" disabled={busy.value} onClick={() => load()}>
+              {busy.value ? '正在查询…' : '刷新营业状态'}
             </Button>
           </View>
-        ) : isOpen.value === null ? (
-          <View className="menu-message">
-            {busy.value ? (
-              <View className="ui-p" role="status">
-                正在查询营业状态…
-              </View>
-            ) : (
-              <>
-                <View className="ui-p" role="alert">
-                  {shopStatusError}
-                </View>
-                <Button className="quiet control" onClick={() => load()}>
-                  重新加载
-                </Button>
-              </>
-            )}
+        ) : phase.value === 'checking' ? (
+          <View className="life-loading" role="status">正在查询营业状态…</View>
+        ) : phase.value === 'unavailable' ? (
+          <View className="life-error" role="alert">
+            <Text className="life-message">{shopStatusError}</Text>
+            <Button className="life-action control" onClick={() => load()}>重新加载</Button>
           </View>
         ) : (
           <View className="ordering-layout">
@@ -331,19 +321,24 @@ export default function CustomerMenu() {
                   ))}
                 </View>
               ) : null}
-              {loadError.value ? (
-                <View className="menu-message" role="alert">
-                  <View className="ui-p">菜单加载失败。</View>
-                  <Button className="quiet control" onClick={() => load()}>
-                    重新加载
-                  </Button>
+              {phase.value === 'failed' ? (
+                <View className="life-error" role="alert">
+                  <Text className="life-message">菜单加载失败。</Text>
+                  <Button className="life-action control" onClick={() => load()}>重新加载</Button>
                 </View>
-              ) : busy.value ? (
-                <View className="menu-message ui-p" role="status">
-                  正在加载菜单…
+              ) : phase.value === 'loading' ? (
+                <View className="life-loading" role="status">正在加载菜单…</View>
+              ) : phase.value === 'empty' ? (
+                <View className="life-empty" role="status">
+                  {items.value.length ? '当前分类暂无在售商品' : '本店暂无在售商品'}
+                  {items.value.length ? (
+                    <Button className="life-action control" onClick={() => { activeCategory.value = null }}>
+                      查看全部商品
+                    </Button>
+                  ) : (
+                    <Button className="life-action control" onClick={() => load()}>刷新菜单</Button>
+                  )}
                 </View>
-              ) : !filteredMenu.value.length ? (
-                <View className="menu-message ui-p">当前分类暂无在售商品。</View>
               ) : (
                 <View className="menulist">
                   {filteredMenu.value.map((item) => (
@@ -442,10 +437,10 @@ export default function CustomerMenu() {
                 <View className="order-note ui-p">有本机选品，可在结算时导入。</View>
               ) : null}
               {cartError.value ? (
-                <View className="order-error ui-p" role="alert">
-                  {cartError.value}{' '}
-                  <Button className="quiet control" onClick={() => reloadCart(true)}>
-                    刷新购物袋
+                <View className="life-error" role="alert">
+                  <Text className="life-message">{cartError.value}</Text>
+                  <Button className="life-action control" onClick={() => reloadCart(true)}>
+                    重新加载
                   </Button>
                 </View>
               ) : null}
@@ -581,7 +576,7 @@ export default function CustomerMenu() {
               </View>
             ))}
             {cartError.value ? (
-              <View className="order-error ui-p" role="alert">
+              <View className="life-error" role="alert">
                 {cartError.value}
               </View>
             ) : null}
@@ -632,10 +627,10 @@ export default function CustomerMenu() {
               <View className="order-note ui-p">有本机选品，可在结算时导入。</View>
             ) : null}
             {cartError.value ? (
-              <View className="order-error ui-p" role="alert">
-                {cartError.value}{' '}
-                <Button className="quiet control" onClick={() => reloadCart(true)}>
-                  刷新购物袋
+              <View className="life-error" role="alert">
+                <Text className="life-message">{cartError.value}</Text>
+                <Button className="life-action control" onClick={() => reloadCart(true)}>
+                  重新加载
                 </Button>
               </View>
             ) : null}

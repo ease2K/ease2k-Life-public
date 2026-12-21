@@ -13,7 +13,7 @@ import {
   request,
   photos,
 } from "./api";
-import { FollowButton, Back, More, Posts, Photo, Status } from "./ui";
+import { LoadError, FollowButton, Back, More, Posts, Photo, Status } from "./ui";
 
 // 与后端按 Unicode 码点和 UTF-8 字节分别检查长度，只记录各项是否满足。
 function passwordRules(password: string) {
@@ -260,8 +260,8 @@ function DailySign() {
         </p>
       </div>
       {days.isError ? (
-        <button className="pill" onClick={() => days.refetch()}>
-          重试
+        <button className="pill" disabled={days.isFetching} onClick={() => days.refetch()}>
+          重新加载
         </button>
       ) : (
         <button
@@ -401,21 +401,17 @@ export function Profile({ settings = false }: { settings?: boolean }) {
       </section>
       {signed && <DailySign />}
       {/* 门店列表和个人资料分别重试，列表为空时不展示无效下拉框。 */}
-      {me.isError && (
-        <div className="empty" role="alert">
-          个人资料加载失败 <button className="link" onClick={() => me.refetch()}>重试</button>
-        </div>
-      )}
+      {me.isError && <LoadError message="个人资料加载失败。" q={me} />}
       {me.data?.takeoutOrders && (
         <section aria-labelledby="takeout-title">
           <h2 id="takeout-title">我的外卖订单</h2>
           {merchants.isPending ? (
-            <p className="muted mt-3" role="status">正在获取门店…</p>
+            <p className="life-loading" role="status">正在加载门店…</p>
           ) : merchants.isError || !selectedShop ? (
-            <div className="empty" role={merchants.isError ? "alert" : "status"}>
+            <div className={merchants.isError ? "life-error" : "life-empty"} role={merchants.isError ? "alert" : "status"}>
               {merchants.isError ? "门店加载失败" : "暂无可查询订单的门店"}{" "}
-              <button className="link" disabled={merchants.isFetching} onClick={() => merchants.refetch()}>
-                {merchants.isFetching ? "正在刷新…" : "重新获取门店"}
+              <button className="life-action" disabled={merchants.isFetching} onClick={() => merchants.refetch()}>
+                {merchants.isFetching ? "正在加载…" : "重新加载"}
               </button>
             </div>
           ) : (
@@ -436,18 +432,9 @@ export function Profile({ settings = false }: { settings?: boolean }) {
       <MyOrders />
       <section>
         <h2>我的笔记</h2>
-        {q.isError && !q.isFetchNextPageError ? (
-          <div className="empty">
-            暂时无法读取个人笔记。
-            <button className="link" onClick={() => q.refetch()}>
-              重试
-            </button>
-          </div>
-        ) : (
-          <Status q={q} empty={!q.items.length ? "还没有发布笔记" : ""}>
-            <Posts mine items={q.items} />
-          </Status>
-        )}
+        <Status q={q} empty={!q.items.length ? "还没有发布笔记" : ""}>
+          <Posts mine items={q.items} />
+        </Status>
         <More q={q} />
       </section>
     </>

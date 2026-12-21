@@ -1,4 +1,4 @@
-import { orderStatus } from '@life/shared-types'
+export { merchantOrderLabels as orderStatuses } from '@life/shared-types'
 import { cloneElement, useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, ReactElement, ReactNode } from 'react'
 import { AlertCircle, ChevronLeft, ChevronRight, Ellipsis, Inbox, X } from 'lucide-react'
@@ -6,15 +6,6 @@ import { api, ApiUnavailableError, errorMessage } from './api'
 import type { Page } from './api'
 
 export const categoryTypes = { 1: '菜品分类', 2: '套餐分类' }
-export const orderStatuses = {
-  [orderStatus.unpaid]: '待付款',
-  [orderStatus.pending]: '待接单',
-  [orderStatus.accepted]: '待派送',
-  [orderStatus.delivering]: '派送中',
-  [orderStatus.completed]: '已完成',
-  [orderStatus.cancelled]: '已取消',
-}
-
 export function dateText(value?: string) {
   return value?.replace('T', ' ').slice(0, 19) || '—'
 }
@@ -32,15 +23,15 @@ export function Status({ active, pending, children }: { active?: boolean; pendin
 export function ErrorNotice({ message, retry }: { message: string; retry?: () => void }) {
   if (!message) return null
   return (
-    <div className="error-notice" role="alert">
-      <AlertCircle size={17} /><span>{message}</span>
-      {retry && <button type="button" className="text-button" onClick={retry}>重试</button>}
+    <div className="life-error" role="alert">
+      <AlertCircle size={17} aria-hidden="true" /><span className="life-message">{message}</span>
+      {retry && <button type="button" className="life-action" onClick={retry}>重新加载</button>}
     </div>
   )
 }
 
-export function Empty({ text = '暂无数据' }: { text?: string }) {
-  return <div className="empty" role="status"><Inbox size={28} aria-hidden="true" /><span>{text}</span></div>
+export function Empty({ text = '暂无数据', action }: { text?: string; action?: ReactNode }) {
+  return <div className="life-empty" role="status"><Inbox size={24} aria-hidden="true" /><span>{text}</span>{action}</div>
 }
 
 export function Table({ headers, children }: { headers: ReactNode[]; children: ReactNode }) {
@@ -164,7 +155,7 @@ export function FormActions({ onClose, busy, label = '保存', disabled = false 
   return (
     <div className="form-actions">
       <button type="button" className="button" onClick={onClose} disabled={busy}>取消</button>
-      <button className="button primary" disabled={busy || disabled}>{busy ? '处理中…' : label}</button>
+      <button className="button primary" aria-busy={busy} disabled={busy || disabled}>{busy ? '正在处理…' : label}</button>
     </div>
   )
 }
@@ -249,18 +240,20 @@ export function usePage<T>(path: string, initialFilters: Record<string, string> 
   }
 }
 
-export function PageState({ loading, error, reload, total }: {
-  loading: boolean; error: string; reload: () => void; total?: number
+export function PageState({ loading, error, reload, total, emptyText, emptyAction }: {
+  loading: boolean; error: string; reload: () => void; total?: number; emptyText?: string; emptyAction?: ReactNode
 }) {
-  if (loading) return <p className="loading" role="status">正在加载…</p>
+  if (loading) return <p className="life-loading" role="status">正在加载…</p>
   if (error) return <ErrorNotice message={error} retry={reload} />
-  if (!total) return <Empty />
+  if (!total) return <Empty text={emptyText} action={emptyAction} />
   return null
 }
 
 export function Pagination({ page, pageSize, total, setPage, setPageSize }: {
   page: number; pageSize: number; total: number; setPage: (page: number) => void; setPageSize: (size: number) => void
 }) {
+  // 空列表没有可翻页的内容，避免显示误导性的第 1 页。
+  if (!total) return null
   const last = Math.max(1, Math.ceil(total / pageSize))
   return (
     <div className="pagination">

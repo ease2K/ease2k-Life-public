@@ -105,7 +105,7 @@ function ReportPanel({ report, range }: { report: Report; range: Range }) {
   return (
     <section className="panel overview">
       <div className="section-heading"><h2>{report.title}</h2></div>
-      {resource.loading && <p className="loading" role="status">正在加载…</p>}
+      {resource.loading && <p className="life-loading" role="status">正在加载…</p>}
       <ErrorNotice message={resource.error} retry={resource.reload} />
       {data && <>
         {report.totals && <ul className="counts report-totals">

@@ -125,7 +125,7 @@ function PermissionEditor({ employee, onClose, onSave }: {
   }
 
   return <Modal title={`设置「${employee.name}」的权限`} onClose={onClose} busy={operation.busy}>
-    {permissions.loading && <p role="status">正在加载权限…</p>}
+    {permissions.loading && <p className="life-loading" role="status">正在加载权限…</p>}
     <ErrorNotice message={permissions.error} retry={permissions.reload} />
     {selected && <form className="form" onSubmit={submit}>
       <fieldset disabled={operation.busy}>
@@ -170,7 +170,7 @@ export function EmployeeEditor({ id }: { id?: Id }) {
   return (
     <section className="panel editor employee-editor">
       <a className="back-link" href="#/employee">返回员工列表</a>
-      {employee.loading ? <p role="status">正在加载…</p> : employee.error ? (
+      {employee.loading ? <p className="life-loading" role="status">正在加载…</p> : employee.error ? (
         <ErrorNotice message={employee.error} retry={employee.reload} />
       ) : (
         <EmployeeForm employee={employee.data} />

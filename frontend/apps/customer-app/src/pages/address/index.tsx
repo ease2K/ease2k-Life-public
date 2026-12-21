@@ -306,7 +306,7 @@ export default function AddressPage() {
             ></Textarea>
           </View>
           {error.value ? (
-            <View className="order-error ui-p" role="alert">
+            <View className="life-error" role="alert">
               {error.value}
             </View>
           ) : null}
@@ -317,20 +317,20 @@ export default function AddressPage() {
       ) : (
         <View className="address-panel">
           {loading.value ? (
-            <View className="order-note ui-p" role="status">
+            <View className="life-loading" role="status">
               正在读取地址簿…
             </View>
           ) : null}
           {error.value ? (
-            <View className="order-error" role="alert">
-              {error.value}{' '}
-              <Button className="quiet control" onClick={() => load()}>
-                刷新地址簿
+            <View className="life-error" role="alert">
+              <Text className="life-message">{error.value}</Text>
+              <Button className="life-action control" onClick={() => load()}>
+                重新加载
               </Button>
             </View>
           ) : null}
           {!loading.value && !error.value && !addresses.value.length ? (
-            <View className="order-empty ui-p" role="status">还没有收货地址。</View>
+            <View className="life-empty" role="status">还没有收货地址。</View>
           ) : null}
           {addresses.value.map((address) => (
             <View className="order-panel address-card" key={address.id}>

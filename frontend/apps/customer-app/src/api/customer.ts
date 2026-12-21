@@ -1,4 +1,4 @@
-import { orderStatus, type DeliveryCoupon } from '@life/shared-types'
+import type { DeliveryCoupon } from '@life/shared-types'
 import { couponPaths } from '@life/shared-api'
 import { computed, signal } from '@preact/signals-react'
 import { endpoint, shopId } from './platform'
@@ -289,7 +289,7 @@ export const cancelOrder = (id: number) => request<void>(`${orderPath}/cancel/${
 export const repeatOrder = (id: number) => request<void>(`${orderPath}/repetition/${id}`, 'POST')
 export const remindOrder = (id: number) => request<void>(`${orderPath}/reminder/${id}`)
 
-export const orderStatuses: Record<number, string> = { [orderStatus.unpaid]: '待付款', [orderStatus.pending]: '待接单', [orderStatus.accepted]: '已接单', [orderStatus.delivering]: '派送中', [orderStatus.completed]: '已完成', [orderStatus.cancelled]: '已取消' }
+export { customerOrderLabels as orderStatuses } from '@life/shared-types'
 
 export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : '操作失败，请稍后重试。'

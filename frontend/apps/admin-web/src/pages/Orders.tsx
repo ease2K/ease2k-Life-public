@@ -1,15 +1,10 @@
+import { orderEventLabels as eventLabels } from '@life/shared-types'
 import { useCallback, useId, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Search, SlidersHorizontal } from 'lucide-react'
 import { api } from '../api'
 import type { Id, Order } from '../api'
 import { Confirm, dateText, ErrorNotice, Field, FormActions, Modal, money, orderStatuses, PageState, Pagination, Status, Table, useOperation, usePage, useResource } from '../ui'
-
-// 按事件语义展示，拒单与普通取消对应相同的订单终态。
-const eventLabels: Record<string, string> = {
-  ORDER_CREATED: '提交订单', ORDER_PAID: '支付成功', ORDER_CONFIRMED: '商家接单',
-  ORDER_DELIVERING: '开始派送', ORDER_COMPLETED: '订单完成', ORDER_REJECTED: '商家拒单', ORDER_CANCELLED: '订单取消',
-}
 
 // 拒单和取消共用原因提示，文案包含当前操作名称。
 const orderReasonRequired = (label: string) => `请输入${label}原因。`
@@ -37,7 +32,7 @@ const loadCounts = (signal: AbortSignal) => api<{ toBeConfirmed: number; confirm
 const emptyFilters = { number: '', phone: '', beginTime: '', endTime: '' }
 
 function orderStatus(status: number) {
-  return orderStatuses[status as keyof typeof orderStatuses] ?? '未知状态'
+  return orderStatuses[status] ?? '状态待确认'
 }
 
 function orderDate(value: string) {
@@ -79,6 +74,7 @@ export function Orders({ initialStatus, initialOrderId, process, cancel }: {
   const [filterOpen, setFilterOpen] = useState(false)
   const counts = useResource(loadCounts)
   const list = usePage<Order>('/order/conditionSearch', { status: initialStatus })
+  const [notice, setNotice] = useState('')
   const [dateError, setDateError] = useState('')
   const extraFiltersId = useId()
 
@@ -88,6 +84,7 @@ export function Orders({ initialStatus, initialOrderId, process, cancel }: {
       setDateError('结束时间须晚于开始时间。')
       return
     }
+    setNotice('')
     setDateError('')
     const next = { ...draft, number: draft.number.trim(), phone: draft.phone.trim() }
     setFilters(next)
@@ -96,12 +93,15 @@ export function Orders({ initialStatus, initialOrderId, process, cancel }: {
     setFilterOpen(false)
   }
 
-  function reset(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  // 表单重置保留状态标签，空结果中的“清除筛选”同时回到全部订单。
+  function clearFilters(nextStatus: string) {
+    setNotice('')
+    setStatus(nextStatus)
+    setFilterOpen(false)
     setDraft(emptyFilters)
     setFilters(emptyFilters)
     setDateError('')
-    list.filter({ status })
+    list.filter({ status: nextStatus })
   }
 
   function toggleFilters() {
@@ -113,6 +113,7 @@ export function Orders({ initialStatus, initialOrderId, process, cancel }: {
   }
 
   function finishAction() {
+    if (pending) setNotice(`订单 ${pending.row.number} · ${actions[pending.action]}成功`)
     setPending(undefined)
     setDetailsId(undefined)
     list.reload()
@@ -126,17 +127,19 @@ export function Orders({ initialStatus, initialOrderId, process, cancel }: {
   }
   const filterCount = Number(Boolean(filters.phone)) + Number(Boolean(filters.beginTime || filters.endTime))
 
+  const filtered = Boolean(status || filters.number || filterCount)
+
   return (
     <section className="panel order-list">
       <div className="tabs order-tabs" aria-label="订单状态">
         {[['', '全部订单'], ...Object.entries(orderStatuses)].map(([value, label]) => (
-          <button key={value} type="button" aria-pressed={status === value} onClick={() => { setStatus(value); list.filter(orderQuery(filters, value)) }}>
+          <button key={value} type="button" aria-pressed={status === value} onClick={() => { setNotice(''); setStatus(value); list.filter(orderQuery(filters, value)) }}>
             {label}{countMap[value] != null && <small>{countMap[value]}</small>}
           </button>
         ))}
       </div>
       <div className="toolbar">
-        <form className={`filters order-filters${filterOpen ? ' filters-open' : ''}`} onSubmit={search} onReset={reset}>
+        <form className={`filters order-filters${filterOpen ? ' filters-open' : ''}`} onSubmit={search} onReset={(event) => { event.preventDefault(); clearFilters(status) }}>
           <Field label="订单号"><input name="number" value={draft.number} onChange={(event) => setDraft({ ...draft, number: event.target.value })} placeholder="输入订单号" /></Field>
           <button className="button order-filter-toggle" type="button" aria-expanded={filterOpen} aria-controls={extraFiltersId} onClick={toggleFilters}>
             <SlidersHorizontal size={16} />筛选{filterCount > 0 && <small>{filterCount}</small>}
@@ -151,6 +154,10 @@ export function Orders({ initialStatus, initialOrderId, process, cancel }: {
         </form>
       </div>
       <ErrorNotice message={dateError} />
+      {notice && <div className="life-success" role="status">
+        <span className="life-message">{notice}</span>
+        <button type="button" className="life-action" onClick={() => setNotice('')}>关闭提示</button>
+      </div>}
       <Table headers={['订单号', '订单状态', '收货人', '手机号', '下单时间', '实收金额', '操作']}>
         {list.data?.records.map((row) => <tr key={row.id}>
           <td><strong>{row.number}</strong></td><td><OrderStatus status={row.status} /></td>
@@ -168,7 +175,12 @@ export function Orders({ initialStatus, initialOrderId, process, cancel }: {
           {action && allowed(action) && <button className="button primary" type="button" onClick={() => setPending({ action, row })}>{actions[action]}</button>}
         </>
       }} />}
-      <PageState {...list} total={list.data?.total} />
+      <PageState {...list} total={list.data?.total}
+        emptyText={filtered ? '没有符合筛选条件的订单' : '本店还没有订单'}
+        emptyAction={filtered ? (
+          <button type="button" className="life-action" onClick={() => clearFilters('')}>清除筛选</button>
+        ) : null}
+      />
       {list.data && <Pagination {...list} total={list.data.total} />}
       {detailsId != null && <OrderDetails allowed={allowed} id={detailsId} onClose={() => setDetailsId(undefined)} onAction={setPending} />}
       {pending && allowed(pending.action) && <OrderConfirmation {...pending} onClose={() => setPending(undefined)} onDone={finishAction} />}
@@ -192,7 +204,7 @@ function OrderDetails({ id, onClose, onAction, allowed }: { allowed: (action: Ac
   return (
     <Modal title="订单详情" onClose={onClose}>
       <div className="form">
-        {details.loading && <p role="status">正在加载…</p>}
+        {details.loading && <p className="life-loading" role="status">正在加载…</p>}
         <ErrorNotice message={details.error} retry={details.reload} />
         {row && <>
           <dl className="detail-grid">

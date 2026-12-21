@@ -20,7 +20,7 @@ export default function OrdersPage() {
   const filter = useSignal<number>()
   const page = useSignal(0)
   const total = useSignal(0)
-  const loading = useSignal(false)
+  const loading = useSignal(true)
   const error = useSignal('')
   const dateFormat = { format: (time: number) => new Date(time).toLocaleString() }
   const revision = useRef(0)
@@ -87,21 +87,22 @@ export default function OrdersPage() {
             }}
           />
         </View>
-        {loading.value ? (
-          <View className="order-note ui-p" role="status">
-            正在加载订单…
-          </View>
-        ) : null}
-        {error.value ? (
-          <View className="order-error" role="alert">
-            {error.value}{' '}
-            <Button className="quiet control" onClick={() => load(page.value === 0)}>
-              重试
-            </Button>
-          </View>
-        ) : null}
         {!loading.value && !error.value && !orders.value.length ? (
-          <View className="order-empty ui-p" role="status">暂无订单。</View>
+          <View className="life-empty" role="status">
+            {filter.value ? (
+              <>
+                <Text>暂无{orderStatuses[filter.value]}订单</Text>
+                <Button className="life-action control" onClick={() => filterOrders('')}>清除筛选</Button>
+              </>
+            ) : (
+              <>
+                <Text>你还没有在本店下过单</Text>
+                <Button className="life-action control" onClick={() => Taro.reLaunch({ url: '/pages/index/index' })}>
+                  去点餐
+                </Button>
+              </>
+            )}
+          </View>
         ) : null}
         {orders.value.length ? (
           <View className="draft-list">
@@ -125,10 +126,20 @@ export default function OrdersPage() {
             ))}
           </View>
         ) : null}
-        {orders.value.length < total.value && !error.value ? (
-          <Button className="quiet control" disabled={loading.value} onClick={() => load(false)}>
-            加载更多
-          </Button>
+        {/* 追加失败时在原位置重试同一页，已加载的订单和本机草稿保持可用。 */}
+        {loading.value ? (
+          <View className="life-loading" role="status">
+            {page.value ? '正在加载更多订单…' : '正在加载订单…'}
+          </View>
+        ) : error.value ? (
+          <View className="life-error" role="alert">
+            <Text className="life-message">{error.value}</Text>
+            <Button className="life-action control" onClick={() => load(page.value === 0)}>
+              重新加载
+            </Button>
+          </View>
+        ) : orders.value.length < total.value ? (
+          <Button className="quiet control" onClick={() => load(false)}>加载更多</Button>
         ) : null}
       </View>
       {drafts.value.length ? (

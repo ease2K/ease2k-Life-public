@@ -1,3 +1,4 @@
+import { orderEventLabels as eventLabels } from '@life/shared-types'
 import Taro, { useLoad, useDidShow, useDidHide, useUnload } from '@tarojs/taro'
 import { View, Button, Text } from '@tarojs/components'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -21,12 +22,6 @@ import { formatPrice } from '../../components/menu'
 import { reloadCart } from '../../components/order-state'
 import { useCustomerChange } from '../../api/useCustomerChange'
 
-// 按事件语义展示，拒单与普通取消对应相同的订单终态。
-const eventLabels: Record<string, string> = {
-  ORDER_CREATED: '提交订单', ORDER_PAID: '支付成功', ORDER_CONFIRMED: '商家接单',
-  ORDER_DELIVERING: '开始派送', ORDER_COMPLETED: '订单完成', ORDER_REJECTED: '商家拒单', ORDER_CANCELLED: '订单取消',
-}
-
 // 仅页面可见时更新支付倒计时。
 export default function OrderDetail() {
   useSignals()
@@ -35,7 +30,9 @@ export default function OrderDetail() {
   const order = useSignal<CustomerOrder>()
   const timeline = useSignal<OrderEvent[]>([])
   const loading = useSignal(false)
-  const busy = useSignal(false)
+  // 同一时间只允许一项订单操作，仅正在执行的按钮切换文案。
+  const pending = useSignal<'pay' | 'cancel' | 'repeat' | 'remind'>()
+  const busy = useComputed(() => pending.value !== undefined)
   const error = useSignal('')
   const notice = useSignal('')
   const now = useSignal(Date.now())
@@ -119,7 +116,7 @@ export default function OrderDetail() {
   async function pay() {
     const current = order.value
     if (!current || !canPay.value || busy.value) return
-    busy.value = true
+    pending.value = 'pay'
     notice.value = ''
     error.value = ''
     try {
@@ -130,13 +127,13 @@ export default function OrderDetail() {
       if ((await load(false)) && order.value?.payStatus === 1) notice.value = '订单已支付。'
       else error.value = errorMessage(reason)
     } finally {
-      busy.value = false
+      pending.value = undefined
     }
   }
 
-  async function action(operation: () => Promise<void>, message: string) {
+  async function action(kind: 'cancel' | 'repeat' | 'remind', operation: () => Promise<void>, message: string) {
     if (busy.value) return
-    busy.value = true
+    pending.value = kind
     error.value = ''
     notice.value = ''
     try {
@@ -146,7 +143,7 @@ export default function OrderDetail() {
     } catch (reason) {
       error.value = errorMessage(reason)
     } finally {
-      busy.value = false
+      pending.value = undefined
     }
   }
 
@@ -155,7 +152,7 @@ export default function OrderDetail() {
       title: '取消订单',
       content: '确定取消此订单？',
       success: (result) => {
-        if (result.confirm) void action(() => cancelOrder(id.value), '订单已取消。')
+        if (result.confirm) void action('cancel', () => cancelOrder(id.value), '订单已取消。')
       },
     })
   }
@@ -166,7 +163,7 @@ export default function OrderDetail() {
       content: '上次订单的商品将替换当前账号的购物袋。',
       success: (result) => {
         if (result.confirm)
-          void action(async () => {
+          void action('repeat', async () => {
             await repeatOrder(id.value)
             await reloadCart()
             Taro.reLaunch({ url: '/pages/index/index' })
@@ -184,20 +181,20 @@ export default function OrderDetail() {
         <View className="ui-h1">订单详情</View>
       </View>
       {loading.value ? (
-        <View className="order-note ui-p" role="status">
+        <View className="life-loading" role="status">
           正在加载订单…
         </View>
       ) : null}
       {notice.value ? (
-        <View className="order-notice ui-p" role="status">
+        <View className="life-success" role="status">
           {notice.value}
         </View>
       ) : null}
       {error.value ? (
-        <View className="order-error checkout-alert" role="alert">
-          {error.value}{' '}
-          <Button className="quiet control" disabled={loading.value || busy.value} onClick={() => load()}>
-            刷新订单
+        <View className="life-error checkout-alert" role="alert">
+          <Text className="life-message">{error.value}</Text>
+          <Button className="life-action control" disabled={loading.value || busy.value} onClick={() => load()}>
+            重新加载
           </Button>
         </View>
       ) : null}
@@ -285,7 +282,7 @@ export default function OrderDetail() {
             </View>
             {canPay.value ? (
               <Button className="primary control" disabled={busy.value || loading.value} onClick={pay}>
-                模拟支付
+                {pending.value === 'pay' ? '正在支付…' : '模拟支付'}
               </Button>
             ) : null}
             <View className="order-actions">
@@ -294,20 +291,20 @@ export default function OrderDetail() {
                   className="quiet control"
                   disabled={busy.value || loading.value}
                   onClick={() => {
-                    action(() => remindOrder(id.value), '已提醒商家。')
+                    action('remind', () => remindOrder(id.value), '已提醒商家。')
                   }}
                 >
-                  催单
+                  {pending.value === 'remind' ? '正在催单…' : '催单'}
                 </Button>
               ) : null}
               {order.value.status === 1 || order.value.status === 2 ? (
                 <Button className="quiet control" disabled={busy.value || loading.value} onClick={confirmCancel}>
-                  取消订单
+                  {pending.value === 'cancel' ? '正在取消…' : '取消订单'}
                 </Button>
               ) : null}
               {order.value.status === 5 || order.value.status === 6 ? (
                 <Button className="quiet control" disabled={busy.value || loading.value} onClick={confirmRepeat}>
-                  再来一单
+                  {pending.value === 'repeat' ? '正在加入购物袋…' : '再来一单'}
                 </Button>
               ) : null}
             </View>

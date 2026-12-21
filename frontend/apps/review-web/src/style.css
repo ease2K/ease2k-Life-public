@@ -354,17 +354,7 @@ header {
   border-radius: var(--panel-radius);
   margin-top: 20px;
 }
-/* 空结果保持中性，失败状态提供醒目的重试入口。 */
-.empty[role="alert"] {
-  color: #912f3c;
-  background: #fff3f4;
-  padding-block: 16px;
-}
-.empty .link {
-  min-height: 40px;
-  padding-inline: 8px;
-  font-weight: 600;
-}
+.life-empty, .life-error { margin-top: 16px; }
 .order-shops {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

@@ -1,3 +1,4 @@
+import { LoadError } from "./ui";
 import { couponPaths } from "@life/shared-api";
 import type { DeliveryCoupon } from "@life/shared-types";
 import { yuanFromFen } from "@life/shared-utils";
@@ -30,7 +31,7 @@ export function DeliveryCoupons({ shop }: { shop?: number }) {
     onError: (error) => notify(error.message),
     onSettled: () => client.invalidateQueries({ queryKey: ["delivery-coupons"] }),
   });
-  if (offers.isError) return <button className="pill" onClick={() => offers.refetch()}>外卖券加载失败，重试</button>;
+  if (offers.isError) return <LoadError message="外卖券加载失败。" q={offers} />;
   if (!offers.data?.length) return null;
   return (
     <section>
@@ -48,7 +49,9 @@ export function DeliveryCoupons({ shop }: { shop?: number }) {
             <Link className="primary inline-block mt-3" to="/login" state={{ from: "/shops/" + shop }}>登录领取</Link>
           ) : ["NEW", "AVAILABLE", "RETURNED"].includes(c.state) && (
             <button className="primary mt-3" disabled={action.isPending} onClick={() => action.mutate(c)}>
-              {c.state === "NEW" ? "免费领取" : "去点餐"}
+              {action.isPending && action.variables.id === c.id
+                ? action.variables.state === "NEW" ? "正在领取…" : "正在打开…"
+                : c.state === "NEW" ? "免费领取" : "去点餐"}
             </button>
           )}
         </article>

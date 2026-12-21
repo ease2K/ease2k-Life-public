@@ -62,20 +62,43 @@ export function Photo({
     </span>
   );
 }
+// 只重试当前区域的读取请求，不自动重复领券、下单等写操作。
+export function LoadError({ message, q }: {
+  message: string;
+  q: { isFetching?: boolean; refetch: () => unknown };
+}) {
+  return (
+    <div className="life-error" role="alert">
+      <span className="life-message">{message}</span>
+      <button type="button" className="life-action" disabled={q.isFetching} onClick={() => q.refetch()}>
+        {q.isFetching ? "正在加载…" : "重新加载"}
+      </button>
+    </div>
+  );
+}
+
 export function Status({
   q,
   empty,
+  emptyAction,
+  preview = false,
   children,
 }: {
   q: {
     isPending: boolean;
+    isFetching?: boolean;
     isError: boolean;
     isFetchNextPageError?: boolean;
     refetch: () => unknown;
   };
   empty?: string;
+  emptyAction?: ReactNode;
+  preview?: boolean;
   children?: ReactNode;
 }) {
+  // 首页推荐保留封面占位，正文和列表不再出现无关的图片骨架。
+  if (q.isPending && !preview)
+    return <div className="life-loading" role="status">正在加载…</div>;
   if (q.isPending)
     return (
       <div
@@ -90,17 +113,11 @@ export function Status({
     );
   // 追加页失败由列表底部单独重试，保留已读内容和滚动位置。
   if (q.isError && !q.isFetchNextPageError)
-    return (
-      <div className="empty" role="alert">
-        加载失败{" "}
-        <button type="button" className="link" onClick={() => q.refetch()}>
-          重新加载
-        </button>
-      </div>
-    );
+    return <LoadError message="加载失败，请稍后重试。" q={q} />;
   return empty ? (
-    <div className="empty" role="status">
+    <div className="life-empty" role="status">
       {empty}
+      {emptyAction}
     </div>
   ) : (
     children
@@ -141,9 +158,9 @@ export function More({
       onClick={() => fetchNextPage()}
     >
       {isFetching
-        ? "加载中…"
+        ? "正在加载…"
         : isError
-          ? "加载下一页失败，点击重试"
+          ? "下一页加载失败，重新加载"
           : "加载更多"}
     </button>
   ) : null;

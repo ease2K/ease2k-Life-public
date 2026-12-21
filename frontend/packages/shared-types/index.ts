@@ -9,3 +9,22 @@ export interface DeliveryCoupon {
 export const orderStatus = {
   unpaid: 1, pending: 2, accepted: 3, delivering: 4, completed: 5, cancelled: 6,
 } as const
+
+// 顾客关心商家是否接单，店员关心下一步要做什么。
+export const customerOrderLabels: Readonly<Record<number, string>> = {
+  [orderStatus.unpaid]: '待付款',
+  [orderStatus.pending]: '待接单',
+  [orderStatus.accepted]: '已接单',
+  [orderStatus.delivering]: '派送中',
+  [orderStatus.completed]: '已完成',
+  [orderStatus.cancelled]: '已取消',
+}
+export const merchantOrderLabels: Readonly<Record<number, string>> = {
+  ...customerOrderLabels, [orderStatus.accepted]: '待派送',
+}
+
+// 拒单与主动取消共用订单终态，进度中仍要区分发生过的操作。
+export const orderEventLabels: Readonly<Record<string, string>> = {
+  ORDER_CREATED: '提交订单', ORDER_PAID: '支付成功', ORDER_CONFIRMED: '商家接单',
+  ORDER_DELIVERING: '开始派送', ORDER_COMPLETED: '订单完成', ORDER_REJECTED: '商家拒单', ORDER_CANCELLED: '订单取消',
+}

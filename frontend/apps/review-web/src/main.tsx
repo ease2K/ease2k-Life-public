@@ -91,8 +91,8 @@ function Shell() {
       >
         <Suspense
           fallback={
-            <div role="status" className="empty">
-              加载中…
+            <div role="status" className="life-loading">
+              正在加载…
             </div>
           }
         >

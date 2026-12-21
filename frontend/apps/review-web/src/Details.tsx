@@ -33,6 +33,7 @@ import {
   Back,
   Photo,
   Rating,
+  LoadError,
   Status,
   ShopCard,
 } from "./ui";
@@ -446,11 +447,9 @@ function LikeRanking({ id }: { id: number }) {
     <section className="likeRanking" aria-label="点赞榜">
       <h2>最早点赞</h2>
       {q.isPending ? (
-        <p className="muted">正在加载…</p>
+        <p className="life-loading" role="status">正在加载…</p>
       ) : q.isError ? (
-        <button className="link" onClick={() => q.refetch()}>
-          重新加载点赞榜
-        </button>
+        <LoadError message="点赞榜加载失败。" q={q} />
       ) : !q.data.length ? (
         <p className="muted">暂无点赞记录</p>
       ) : (
@@ -493,12 +492,7 @@ export function PostDetail() {
       {!valid ? (
         <p>笔记地址无效</p>
       ) : q.isError ? (
-        <div className="empty">
-          {q.error.message}{" "}
-          <button className="link" onClick={() => q.refetch()}>
-            重新加载
-          </button>
-        </div>
+        <LoadError message={q.error.message} q={q} />
       ) : (
         <Status q={q}>
           {p && (

@@ -1,6 +1,16 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-21",
+    "items": [
+      {
+        "kind": "优化",
+        "tone": "improved",
+        "text": "统一订单进度、加载和重试提示。订单筛选没有结果时可一键清除条件，处理订单时会显示操作进度。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-20",
     "items": [
       {
