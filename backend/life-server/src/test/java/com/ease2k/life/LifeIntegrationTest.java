@@ -1,6 +1,10 @@
 package com.ease2k.life;
 
 import com.ease2k.dto.CategoryPageQueryDTO;
+import com.ease2k.messaging.OrderEventConsumers;
+import com.ease2k.messaging.OrderMessages;
+import com.ease2k.messaging.OutboxService;
+import com.ease2k.messaging.RealtimeStatsService;
 import com.ease2k.life.marketing.DeliveryCouponService;
 import com.ease2k.review.utils.EmailHmacUtils;
 import com.ease2k.review.utils.RedisConstants;
@@ -41,7 +45,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @org.junit.jupiter.api.TestMethodOrder(org.junit.jupiter.api.MethodOrderer.OrderAnnotation.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "server.address=127.0.0.1",
-        "spring.profiles.active=dev",
+        "spring.profiles.active=${life.test.profiles:dev}",
+        "ease2k.messaging.outbox.poll-interval=150",
         "spring.datasource.url=jdbc:mysql://127.0.0.1:${life.test.mysql}/p3_test?serverTimezone=UTC",
         "life.review.jdbc-url=jdbc:mysql://127.0.0.1:${life.test.mysql}/review_sale_test?serverTimezone=UTC",
         "spring.datasource.username=root", "spring.datasource.password=",
@@ -870,7 +875,7 @@ class LifeIntegrationTest {
      * @throws Exception 开店、认证或履约请求失败
      */
     @Test
-    @org.junit.jupiter.api.Order(Integer.MAX_VALUE)
+    @org.junit.jupiter.api.Order(Integer.MAX_VALUE - 1)
     void fulfilment(@org.springframework.beans.factory.annotation.Value("${local.server.port}") int port) throws Exception {
         String email = "delivery@example.com";
         redis.opsForValue().set(RedisConstants.EMAIL_CODE_KEY + emailHmac.digest(email), "123456",
@@ -882,5 +887,100 @@ class LifeIntegrationTest {
             String password = flow.open(platform);
             flow.run(signInEmployee("shop4", password), platform, email);
         }
+    }
+
+    /**
+     * 在两家店的真实下单流程后核对消息落库、经营统计和异常重投。
+     * @param context 当前测试容器，默认模式不应注册消息发布服务
+     */
+    @Test
+    @org.junit.jupiter.api.Order(Integer.MAX_VALUE)
+    void messaging(@Autowired org.springframework.context.ApplicationContext context) {
+        if (!"dev,mq".equals(System.getProperty("life.test.profiles"))) {
+            assertThat(context.getBeansOfType(OutboxService.class)).isEmpty();
+            return;
+        }
+        var stats = context.getBean(RealtimeStatsService.class);
+        var events = context.getBean(OrderEventConsumers.class);
+        var outbox = context.getBean(OutboxService.class);
+        var messages = context.getBean(OrderMessages.class);
+        // 模拟中间件恢复后才投递的超时任务，不能重新等待十五分钟。
+        MerchantScope.within(25L, () -> new TransactionTemplate(takeoutManager).execute(status -> {
+            takeout.update("INSERT INTO orders(number,status,user_id,address_book_id,order_time,amount,pay_status)"
+                    + " VALUES('p12-delay',1,1,1,UTC_TIMESTAMP()+INTERVAL 7 HOUR,8,0)");
+            Long id = takeout.queryForObject("SELECT id FROM orders WHERE number='p12-delay'", Long.class);
+            messages.created(orderMapper.findById(id));
+            takeout.update("INSERT INTO orders(number,status,user_id,address_book_id,order_time,amount,pay_status,delivery_status)"
+                    + " VALUES('p12-delivery',4,1,1,NOW()-INTERVAL 2 DAY,8,1,1)");
+            return id;
+        }));
+        // 重复触发配送补偿，第二次不能再次产生完成事件。
+        orderTask.processOverdueDeliveryOrders();
+        orderTask.processOverdueDeliveryOrders();
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(takeout.queryForObject("SELECT COUNT(*) FROM message_outbox WHERE status<>2", Long.class)).isZero();
+            assertThat(takeout.queryForObject("SELECT COUNT(*) FROM message_consume_record"
+                    + " WHERE consumer_group='life.ease.order.payment.check'", Long.class)).isPositive();
+            assertThat(takeout.queryForObject("SELECT COUNT(*) FROM message_consume_record"
+                    + " WHERE consumer_group='life.ease.order.notice.new'", Long.class)).isEqualTo(3);
+            assertThat(takeout.queryForObject("SELECT COUNT(*) FROM order_event_history h JOIN life_orders o"
+                    + " ON o.id=h.order_id WHERE o.number='p12-delay' AND o.status=6 AND h.event_type='ORDER_CANCELLED'",
+                    Long.class)).isOne();
+            assertThat(takeout.queryForList("SELECT COUNT(*) FROM order_event_history h JOIN life_orders o"
+                    + " ON o.id=h.order_id WHERE o.merchant_id IN (2,4) GROUP BY o.merchant_id ORDER BY o.merchant_id",
+                    Long.class)).containsExactly(5L, 8L);
+            assertThat(takeout.queryForObject("SELECT COUNT(*) FROM order_event_history h JOIN life_orders o"
+                    + " ON o.id=h.order_id WHERE o.number='p12-delivery' AND o.status=5 AND h.event_type='ORDER_COMPLETED'",
+                    Long.class)).isOne();
+            var cancelled = MerchantScope.within(2, stats::today);
+            assertThat(cancelled.createdOrders()).isEqualTo(2);
+            assertThat(cancelled.cancelledOrders()).isEqualTo(2);
+            assertThat(cancelled.turnoverFen()).isZero();
+            var completed = MerchantScope.within(4, stats::today);
+            assertThat(completed.createdOrders()).isEqualTo(2);
+            assertThat(completed.cancelledOrders()).isOne();
+            assertThat(completed.turnoverFen()).isEqualTo(2400);
+            assertThat(completed.topSales()).hasSize(1);
+        });
+        assertThat(takeout.queryForObject("SELECT COUNT(*) FROM message_outbox m JOIN life_orders o"
+                + " ON o.id=m.aggregate_id WHERE NOT (m.payload->>'$.payload.merchantId' <=> CAST(o.merchant_id AS CHAR))"
+                + " OR m.destination NOT IN ('life.order-events','life.ease.order')", Long.class)).isZero();
+        String body = takeout.queryForObject("SELECT payload FROM message_outbox WHERE message_type='ORDER_COMPLETED'"
+                + " AND payload->>'$.payload.merchantId'='4'", String.class);
+        var timeline = context.getBean(com.ease2k.mapper.OrderEventMapper.class);
+        Long completedId = Long.valueOf(context.getBean(JsonMapper.class).readTree(body).get("aggregateId").asString());
+        assertThat(MerchantScope.within(4, () -> timeline.listByOrderId(completedId))).hasSize(5);
+        assertThat(MerchantScope.within(2, () -> timeline.listByOrderId(completedId))).isEmpty();
+        events.history(body);
+        events.statistics(body);
+        assertThat(MerchantScope.within(4, stats::today).turnoverFen()).isEqualTo(2400);
+        assertThat(takeout.queryForObject("SELECT COUNT(*) FROM order_event_history WHERE event_type='ORDER_COMPLETED'"
+                + " AND payload->>'$.merchantId'='4'", Long.class)).isOne();
+
+        // 先校验归属再去重，即使消息编号已处理也不能接受错店载荷。
+        var invalid = context.getBean(JsonMapper.class).readTree(body).asObject();
+        invalid.get("payload").asObject().put("merchantId", "2");
+        assertThatThrownBy(() -> events.history(invalid.toString())).isInstanceOf(IllegalArgumentException.class);
+        invalid.get("payload").asObject().remove("merchantId");
+        assertThatThrownBy(() -> events.statistics(invalid.toString())).isInstanceOf(IllegalArgumentException.class);
+        MerchantScope.within(2, () -> {
+            assertThatThrownBy(() -> outbox.consume("probe", body, event -> {
+                assertThat(takeout.queryForObject("SELECT @life_shop", Long.class)).isEqualTo(4);
+                throw new IllegalStateException("模拟消费失败");
+            })).isInstanceOf(IllegalStateException.class).hasMessage("模拟消费失败");
+            assertThat(MerchantScope.current()).isEqualTo(2);
+            assertThat(outbox.consume("probe", body, event -> assertThat(MerchantScope.current()).isEqualTo(4))).isTrue();
+            assertThat(outbox.consume("probe", body, event -> { throw new AssertionError(); })).isFalse();
+            return MerchantScope.current();
+        });
+        // 错店通知经过真实交换机后应被拒绝并路由到 Life 失败队列。
+        var rabbit = new org.springframework.amqp.rabbit.core.RabbitTemplate(
+                context.getBean(org.springframework.amqp.rabbit.connection.CachingConnectionFactory.class));
+        String wrongShop = takeout.queryForObject("SELECT JSON_SET(payload,'$.payload.merchantId','2')"
+                + " FROM message_outbox WHERE message_type='notice.new' AND payload->>'$.payload.merchantId'='4' LIMIT 1",
+                String.class);
+        rabbit.convertAndSend("life.ease.order", "notice.new", wrongShop);
+        assertThat(rabbit.receiveAndConvert("life.ease.order.failed", 10000)).isEqualTo(wrongShop);
+        assertThat(MerchantScope.current()).isNull();
     }
 }

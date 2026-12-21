@@ -135,10 +135,10 @@ public class WebSocketServer extends TextWebSocketHandler {
                 continue;
             }
             try {
+                // MQ 事务只能查询本店员工。先跳过其他门店，避免把不可见的有效连接误判为失效。
+                if (orderRecipient != null && !orderRecipient.test(employee.id(), notice.orderId())) continue;
                 if (allowedEmployees.computeIfAbsent(employee, e -> canReceiveOrders(e.id(), e.version()))) {
-                    if (orderRecipient == null || orderRecipient.test(employee.id(), notice.orderId())) {
-                        recipients.add(connection);
-                    }
+                    recipients.add(connection);
                 } else {
                     closeConnection(connection, CloseStatus.POLICY_VIOLATION);
                 }

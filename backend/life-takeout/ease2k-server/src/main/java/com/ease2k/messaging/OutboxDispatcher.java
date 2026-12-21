@@ -16,6 +16,9 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * 逐个目标领取、校验和投递发件箱记录。
+ */
 @Slf4j
 class OutboxDispatcher implements SmartLifecycle {
     private static final int SENT = 2, RETRY = 3, FAILED = 4;
@@ -25,16 +28,27 @@ class OutboxDispatcher implements SmartLifecycle {
     private final OutboxMapper mapper;
     private final TransactionTemplate transaction;
     private final JsonMapper json;
+    private final OrderRouting routing;
     private final List<ScheduledExecutorService> workers = new ArrayList<>();
 
+    /**
+     * 领取事务使用读已提交隔离级别。
+     * @param publishers 已启用的发布器
+     * @param settings 消息配置
+     * @param mapper 发件箱映射
+     * @param manager 外卖事务管理器
+     * @param json 消息编解码器
+     * @param routing 当前应用的消息路由
+     */
     OutboxDispatcher(List<MessagePublisher> publishers, MessagingProperties settings, OutboxMapper mapper,
-                     PlatformTransactionManager manager, JsonMapper json) {
+                     PlatformTransactionManager manager, JsonMapper json, OrderRouting routing) {
         this.publishers = publishers;
         this.config = settings.outbox();
         this.mapper = mapper;
         this.transaction = new TransactionTemplate(manager);
         this.transaction.setIsolationLevel(TransactionTemplate.ISOLATION_READ_COMMITTED);
         this.json = json;
+        this.routing = routing;
     }
 
     /** 每个目标一个周期任务，固定延迟避免网络故障时堆积后续轮询。 */
@@ -67,7 +81,10 @@ class OutboxDispatcher implements SmartLifecycle {
         return !workers.isEmpty();
     }
 
-    /** 每次只领取一条，避免批末的消息在等待网络确认时过期。 */
+    /**
+     * 每次只领取一条，避免等待网络确认时租约过期。
+     * @param publisher 当前目标的发布器
+     */
     void dispatch(MessagePublisher publisher) {
         for (int i = 0; i < config.batchSize() && !Thread.currentThread().isInterrupted(); i++) {
             OutboxMessage row = transaction.execute(tx -> {
@@ -89,6 +106,7 @@ class OutboxDispatcher implements SmartLifecycle {
                 if (message == null || !row.getMessageId().equals(message.messageId())) {
                     throw new IllegalArgumentException("消息编号不一致");
                 }
+                routing.checkDestination(row, message);
                 // MySQL JSON 读回时会补空格，重新紧凑编码以保持收发大小限制一致。
                 row.setPayload(json.writeValueAsString(message));
             } catch (RuntimeException malformed) {

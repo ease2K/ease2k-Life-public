@@ -1,5 +1,6 @@
 package com.ease2k.messaging;
 
+import com.ease2k.authorization.MerchantScope;
 import com.ease2k.message.MessageEnvelope;
 import com.ease2k.vo.RealtimeStatsVO;
 import lombok.RequiredArgsConstructor;
@@ -23,9 +24,14 @@ public class RealtimeStatsService {
     private final StringRedisTemplate redis;
     private final JsonMapper json;
 
-    /** 同一天所有键落在同一槽位，去重集合与指标同时过期。 */
+    /**
+     * 按门店和日期分槽，去重集合与指标同时过期。
+     * @param day 上海业务日期
+     * @return 去重、汇总、销量与商品名键
+     */
     private static List<String> keys(java.time.LocalDate day) {
-        String prefix = "takeout:stats:{" + day + "}:";
+        // 同一家门店同一天共用一个槽，独立版仍读取原键。
+        String prefix = "takeout:stats:{" + MerchantScope.key(day) + "}:";
         return List.of(prefix + "events", prefix + "daily", prefix + "items", prefix + "names");
     }
 

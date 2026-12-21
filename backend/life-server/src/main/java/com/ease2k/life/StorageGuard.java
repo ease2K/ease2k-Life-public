@@ -23,7 +23,7 @@ public class StorageGuard implements BeanFactoryPostProcessor, EnvironmentAware 
     }
 
     /**
-     * 多店消息未携带门店上下文，暂不允许开启独立版异步消费者。
+     * 启用消息时必须装配订单归属校验，禁止回退到独立版通道。
      * @param factory 单体容器
      * @throws IllegalStateException 存储未隔离或消息开关不兼容
      */
@@ -39,8 +39,9 @@ public class StorageGuard implements BeanFactoryPostProcessor, EnvironmentAware 
                 || env.containsProperty("spring.data.redis.url") || env.containsProperty("spring.datasource.hikari.jdbc-url")) {
             throw new IllegalStateException("请检查 Life 独立存储配置，禁止覆盖连接地址或使用 Redis 0 号库");
         }
-        if (env.getProperty("ease2k.messaging.enabled", Boolean.class, false)) {
-            throw new IllegalStateException("Life 多商户模式暂不支持独立版消息消费者");
+        if (env.getProperty("ease2k.messaging.enabled", Boolean.class, false)
+                && !factory.containsBeanDefinition("lifeOrderOwnership")) {
+            throw new IllegalStateException("Life 消息缺少门店归属校验");
         }
     }
 }

@@ -1,6 +1,8 @@
 package com.ease2k.messaging;
 
+import com.ease2k.authorization.MerchantScope;
 import com.ease2k.message.MessageEnvelope;
+import com.ease2k.message.OutboxMessage;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -40,12 +42,40 @@ class MessagingTest {
         }
     }
 
-    /** 过大消息与未知版本不允许入库。 */
+    /**
+     * 独立版沿用原通道，多店拒绝缺失上下文和从旧库复制的待发消息。
+     */
+    @Test
+    void merchantRouting() {
+        var single = new OrderRouting(java.util.Optional.empty());
+        var life = new OrderRouting(java.util.Optional.of((shop, order) -> shop == 4 && order == 12));
+        var event = new MessageEnvelope("1", "2", "ORDER_CREATED", "ORDER", "12", 0, 1,
+                Instant.now(), Map.of());
+        assertSame(event, single.outgoing(event));
+        assertEquals("order-events", single.name("order-events"));
+        assertThrows(IllegalStateException.class, () -> life.outgoing(event));
+        var message = MerchantScope.within(4, () -> life.outgoing(event));
+        assertEquals("4", message.payload().get("merchantId"));
+        var row = new OutboxMessage();
+        row.setDestinationType(MessageEnvelope.Destination.KAFKA);
+        row.setDestination("order-events");
+        assertThrows(IllegalArgumentException.class, () -> life.checkDestination(row, message));
+        row.setDestination("life.order-events");
+        assertThrows(IllegalArgumentException.class, () -> life.checkDestination(row, event));
+        life.checkDestination(row, message);
+        assertEquals(4L, life.within(message, MerchantScope::current));
+        assertNull(MerchantScope.current());
+    }
+
+    /**
+     * 过大消息与未知版本不允许入库。
+     */
     @Test
     void rejectsInvalidMessage() {
         var mapper = mock(OutboxMapper.class);
         var settings = new MessagingProperties(true, null, new MessagingProperties.Kafka(true, "local"), null);
-        var service = new OutboxService(mapper, settings, JsonMapper.builder().build());
+        var service = new MessagingConfig().outboxService(mapper, settings, JsonMapper.builder().build(),
+                new OrderRouting(java.util.Optional.empty()), mock(PlatformTransactionManager.class));
         assertThrows(IllegalArgumentException.class, () -> new MessageEnvelope(
                 "1", "2", "TEST", "T", "3", 1, 2, Instant.now(), Map.of()));
         var large = new MessageEnvelope("1", "2", "TEST", "T", "3", 1, 1,

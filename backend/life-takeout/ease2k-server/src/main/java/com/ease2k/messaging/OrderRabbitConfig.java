@@ -12,6 +12,9 @@ import org.springframework.context.annotation.Configuration;
 
 import static com.ease2k.messaging.OrderMessages.*;
 
+/**
+ * 按应用隔离订单队列及死信路由。
+ */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "ease2k.messaging", name = {"enabled", "rabbitmq.enabled"}, havingValue = "true")
 public class OrderRabbitConfig {
@@ -31,15 +34,19 @@ public class OrderRabbitConfig {
         return new RabbitOrders(outbox);
     }
 
-    /** 到期任务只进入检查队列，消费失败走独立的终止队列，避免死信循环。 */
+    /**
+     * 到期任务进入检查队列，消费失败进入终止队列，避免死信循环。
+     * @param routing 当前应用的消息路由
+     * @return 订单交换机、队列和绑定
+     */
     @Bean
-    Declarables orderBindings() {
-        var exchange = new DirectExchange(EXCHANGE);
-        var delay = QueueBuilder.durable(WAITING).ttl(Math.toIntExact(PAYMENT_WINDOW.toMillis()))
-                .deadLetterExchange(EXCHANGE).deadLetterRoutingKey(CHECK).build();
-        var checks = workQueue(TIMEOUT);
-        var notices = workQueue(NOTICES);
-        var failed = new Queue(FAILED);
+    Declarables orderBindings(OrderRouting routing) {
+        var exchange = new DirectExchange(routing.name(EXCHANGE));
+        var delay = QueueBuilder.durable(routing.name(WAITING)).ttl(Math.toIntExact(PAYMENT_WINDOW.toMillis()))
+                .deadLetterExchange(routing.name(EXCHANGE)).deadLetterRoutingKey(CHECK).build();
+        var checks = workQueue(routing.name(TIMEOUT), routing.name(FAILED));
+        var notices = workQueue(routing.name(NOTICES), routing.name(FAILED));
+        var failed = new Queue(routing.name(FAILED));
         return new Declarables(exchange, delay, checks, notices, failed,
                 BindingBuilder.bind(delay).to(exchange).with(DELAY),
                 BindingBuilder.bind(checks).to(exchange).with(CHECK),
@@ -47,22 +54,48 @@ public class OrderRabbitConfig {
                 BindingBuilder.bind(notices).to(exchange).with(REMINDER));
     }
 
-    /** 使用默认交换机按队列名隔离消费失败的消息。 */
-    private Queue workQueue(String name) {
-        return QueueBuilder.durable(name).deadLetterExchange("").deadLetterRoutingKey(FAILED).build();
+    /**
+     * 使用默认交换机按队列名隔离失败消息。
+     * @param name 工作队列名
+     * @param failed 失败队列名
+     * @return 持久化工作队列
+     */
+    private Queue workQueue(String name, String failed) {
+        return QueueBuilder.durable(name).deadLetterExchange("").deadLetterRoutingKey(failed).build();
     }
 
-    /** 超时检查与通知分开消费，慢连接不能占用取消任务的消费者。 */
+    /**
+     * 超时检查单独消费，避免受通知慢连接影响。
+     * @param factory 消息连接工厂
+     * @param outbox 消费事务服务
+     * @param orders 订单映射
+     * @param sockets 商户通知连接
+     * @param events 订单事件服务
+     * @param routing 当前应用的消息路由
+     * @return 独立消费容器
+     */
     @Bean
     SimpleMessageListenerContainer orderTimeoutListener(CachingConnectionFactory factory, OutboxService outbox,
-                                                         OrderMapper orders, WebSocketServer sockets, OrderEventService events) {
-        return listener(factory, TIMEOUT, new OrderConsumer(outbox, orders, sockets, events));
+                                                         OrderMapper orders, WebSocketServer sockets, OrderEventService events,
+                                                         OrderRouting routing) {
+        return listener(factory, routing.name(TIMEOUT), new OrderConsumer(outbox, orders, sockets, events));
     }
 
+    /**
+     * 新订单与催单使用同一通知队列。
+     * @param factory 消息连接工厂
+     * @param outbox 消费事务服务
+     * @param orders 订单映射
+     * @param sockets 商户通知连接
+     * @param events 订单事件服务
+     * @param routing 当前应用的消息路由
+     * @return 独立消费容器
+     */
     @Bean
     SimpleMessageListenerContainer orderNoticeListener(CachingConnectionFactory factory, OutboxService outbox,
-                                                        OrderMapper orders, WebSocketServer sockets, OrderEventService events) {
-        return listener(factory, NOTICES, new OrderConsumer(outbox, orders, sockets, events));
+                                                        OrderMapper orders, WebSocketServer sockets, OrderEventService events,
+                                                         OrderRouting routing) {
+        return listener(factory, routing.name(NOTICES), new OrderConsumer(outbox, orders, sockets, events));
     }
 
     /** 中间件暂时不可用时允许启动并后台重连，数据库仍可接受订单。 */

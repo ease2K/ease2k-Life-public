@@ -1,4 +1,5 @@
 """仅为单体集成测试创建临时 MySQL 和 Redis，不读取本地业务库配置。"""
+import argparse
 from contextlib import ExitStack
 from pathlib import Path
 import socket
@@ -27,6 +28,9 @@ def shutdown(process):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mq", action="store_true", help="用临时 Docker 容器联调 RabbitMQ 与 Kafka")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder, ExitStack() as stack:
         temp = Path(folder)
         mysql_port = port()
@@ -87,15 +91,20 @@ def main():
             raise RuntimeError("临时服务已退出，取消测试")
         report = ROOT / "backend/life-server/target/surefire-reports/TEST-com.ease2k.life.LifeIntegrationTest.xml"
         previous = report.stat().st_mtime_ns if report.exists() else None
+        env = environment()
+        if args.mq:
+            from isolated_mq import brokers
+            env.update(brokers(stack, port))
         subprocess.run([maven(), "-B", "-ntp", "-pl", "backend/life-server", "-am", "test",
                         "-Dtest=LifeIntegrationTest", "-Dsurefire.failIfNoSpecifiedTests=false",
+                        "-Dlife.test.profiles=dev,mq" if args.mq else "-Dlife.test.profiles=dev",
                         f"-Dlife.test.mysql={mysql_port}", f"-Dlife.test.redis={redis_port}"],
-                       cwd=ROOT, env=environment(), check=True)
+                       cwd=ROOT, env=env, check=True)
         # 上游模块允许没有匹配测试，单体自身必须产生本轮报告且全部场景实际执行。
         if not report.exists() or report.stat().st_mtime_ns == previous:
             raise RuntimeError("本轮没有生成单体集成测试报告")
         suite = ElementTree.parse(report).getroot()
-        if int(suite.get("tests", 0)) < 14 or any(int(suite.get(key, 0)) for key in ("skipped", "errors", "failures")):
+        if int(suite.get("tests", 0)) < 15 or any(int(suite.get(key, 0)) for key in ("skipped", "errors", "failures")):
             raise RuntimeError("单体集成测试未全部执行通过")
 
 

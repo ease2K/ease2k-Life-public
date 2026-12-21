@@ -75,7 +75,8 @@ class LauncherTest(unittest.TestCase):
         sleep.side_effect = [None, None, KeyboardInterrupt]
         with tempfile.TemporaryDirectory() as folder, patch.object(life, "STATE", Path(folder)):
             with self.assertRaises(KeyboardInterrupt):
-                life.start({"MAIL_PASSWORD": "example", "EASE2K_USER_SECRET_KEY": "example"})
+                life.start({"MAIL_PASSWORD": "example", "EASE2K_USER_SECRET_KEY": "example",
+                            "MQ_RABBIT_ENABLED": "true", "MQ_RABBIT_PASSWORD": "example"})
         self.assertEqual([a.args[1] for a in ready.call_args_list], [8080, 8081, 5173, 5174, 5175])
         self.assertEqual(len(stop.call_args.args[0]), 4)
         envs = [a.kwargs["env"] for a in popen.call_args_list]
@@ -83,6 +84,8 @@ class LauncherTest(unittest.TestCase):
         self.assertIn(life.SERVER, popen.call_args_list[0].args[0])
         self.assertIn("MAIL_PASSWORD", envs[0])
         self.assertIn("EASE2K_USER_SECRET_KEY", envs[0])
+        self.assertIn("--spring.profiles.active=dev,mq", popen.call_args_list[0].args[0])
+        self.assertIn("MQ_RABBIT_PASSWORD", envs[0])
         for env in envs[1:]:
             self.assertFalse(env.keys() & (life.REVIEW_KEYS | life.TAKEOUT_KEYS))
         self.assertIn("5175", popen.call_args.args[0])
@@ -108,6 +111,8 @@ class LauncherTest(unittest.TestCase):
                 with self.assertRaises(KeyboardInterrupt):
                     life.start({}, mode)
                 self.assertEqual(list(stop.call_args.args[0]), names)
+                if mode == "backend":
+                    self.assertIn("--spring.profiles.active=dev", spawn.call_args.args[0])
 
     def test_workspace_install(self):
         # 模拟三个应用共用一次安装，变更共享包声明或缺失链接都要重新准备依赖。

@@ -41,7 +41,10 @@ API = {
 COMMON = {"MYSQL_USER", "MYSQL_PASSWORD", "REDIS_PASSWORD"}
 REVIEW_KEYS = COMMON | {"EMAIL_HMAC_SECRET", "MAIL_USERNAME", "MAIL_PASSWORD", "MAIL_FROM",
                         "MAIL_HOST", "MAIL_PORT", "MAIL_REPLY_TO"}
-TAKEOUT_KEYS = {"EASE2K_ADMIN_SECRET_KEY", "EASE2K_USER_SECRET_KEY",
+# 只向后端传递消息配置，未明确启用时不加载 mq profile。
+MQ_KEYS = {"MQ_RABBIT_ENABLED", "MQ_RABBIT_HOST", "MQ_RABBIT_PORT", "MQ_RABBIT_USER",
+           "MQ_RABBIT_PASSWORD", "MQ_KAFKA_ENABLED", "MQ_KAFKA_SERVERS"}
+TAKEOUT_KEYS = MQ_KEYS | {"EASE2K_ADMIN_SECRET_KEY", "EASE2K_USER_SECRET_KEY",
                 "EASE2K_DB_PASSWORD", "EASE2K_DATASOURCE_USERNAME", "REDIS_PASSWORD"}
 
 
@@ -276,8 +279,10 @@ def start(values, action="start"):
             pending = {}
             if phase is API:
                 env = environment(REVIEW_KEYS | TAKEOUT_KEYS, values)
+                profiles = "dev,mq" if any(values.get(key, "").lower() == "true"
+                                           for key in ("MQ_RABBIT_ENABLED", "MQ_KAFKA_ENABLED")) else "dev"
                 cmd = ["java", "-jar", SERVER, "--server.address=127.0.0.1", "--server.port=8080",
-                       "--life.legacy-port=8081", "--spring.profiles.active=dev"]
+                       "--life.legacy-port=8081", f"--spring.profiles.active={profiles}"]
                 with (STATE / "life.log").open("w") as log:
                     children["life"] = sp.Popen(cmd, cwd=ROOT, stdout=log, stderr=sp.STDOUT,
                                                 env=env, start_new_session=True)

@@ -23,9 +23,22 @@ import javax.sql.DataSource;
  */
 @Configuration(proxyBeanMethods = false)
 @MapperScan(basePackages = "com.ease2k.mapper", sqlSessionFactoryRef = "takeoutSessions")
+@MapperScan(basePackages = "com.ease2k.messaging", sqlSessionFactoryRef = "takeoutSessions",
+        annotationClass = org.apache.ibatis.annotations.Mapper.class)
 @MapperScan(basePackages = "com.ease2k.review.mapper", sqlSessionFactoryRef = "reviewSessions",
         nameGenerator = FullyQualifiedAnnotationBeanNameGenerator.class)
 public class PersistenceConfig {
+    /**
+     * 消费前从外卖主表核对归属，不能用尚未绑定门店的业务视图判断。
+     * @param db 外卖主库
+     * @return 仅校验订单归属的查询
+     */
+    @Bean
+    public com.ease2k.messaging.OrderRouting.Ownership lifeOrderOwnership(org.springframework.jdbc.core.JdbcTemplate db) {
+        return (shop, order) -> Boolean.TRUE.equals(db.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM life_orders WHERE id=? AND merchant_id=?)", Boolean.class, order, shop));
+    }
+
     /**
      * 通过点评专用属性配置连接池，保持独立启动的 Bean 名称。
      * @return 点评连接池

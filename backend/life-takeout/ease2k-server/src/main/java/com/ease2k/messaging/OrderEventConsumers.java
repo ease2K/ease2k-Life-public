@@ -50,8 +50,12 @@ public class OrderEventConsumers {
         return factory;
     }
 
-    /** 历史写库与消费去重记录在同一事务提交。 */
-    @KafkaListener(topics = OrderEventService.TOPIC, groupId = "order-event-history")
+    /**
+     * 历史写库与消费去重记录在同一事务提交。
+     * @param body Kafka 订单事件正文
+     * @throws IllegalArgumentException 事件格式或门店归属无效
+     */
+    @KafkaListener(topics = "#{@orderRouting.name('order-events')}", groupId = "#{@orderRouting.name('order-event-history')}")
     public void history(String body) {
         outbox.consume("order-event-history", body, event -> {
             validate(event);
@@ -63,13 +67,18 @@ public class OrderEventConsumers {
         });
     }
 
-    /** 统计组使用独立幂等键，允许历史库和 Redis 各自恢复。 */
-    @KafkaListener(topics = OrderEventService.TOPIC, groupId = "order-event-stats")
+    /**
+     * 统计组使用独立幂等键，允许历史库和 Redis 各自恢复。
+     * @param body Kafka 订单事件正文
+     * @throws IllegalArgumentException 事件格式或门店归属无效
+     */
+    @KafkaListener(topics = "#{@orderRouting.name('order-events')}", groupId = "#{@orderRouting.name('order-event-stats')}")
     public void statistics(String body) {
         // 去重与累计同在 Redis 内，重放时不受 MySQL 消费记录限制。
-        var event = json.readValue(body, MessageEnvelope.class);
-        validate(event);
-        stats.apply(event);
+        outbox.replay(body, event -> {
+            validate(event);
+            stats.apply(event);
+        });
     }
 
     /** 非订单消息或未识别的状态变化交由失败处理器隔离。 */

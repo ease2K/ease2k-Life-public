@@ -81,8 +81,21 @@ python3 scripts/init_platform.py
 
 - 在 [早安三镇](http://127.0.0.1:5173/shops/2) 和 [原餐厅](http://127.0.0.1:5173/shops/25) 分别进入点餐，个人中心按店查单。未开通的店隐藏入口，打烊后可查历史订单。H5 在当前标签页保留门店，顾客接口通过 shopId 选择已开通商铺，未指定门店的请求默认 25。账号和地址簿共用，购物袋、订单、菜单、价格及统计按店隔离。
 - 店长在 [统一管理后台](http://127.0.0.1:5175/) 登录后，顶部显示员工所属店铺。菜品及套餐列表可调整库存。-1 不限量，0 售罄，每份套餐按整套扣减，不拆扣组成菜品。修改时若库存已变，请关闭弹窗重新打开。店长可为本店员工分配工作台、订单、商品、报表和营业开关权限。
-- 外卖表使用 merchant_id。每次借出连接都重设门店，旧 Mapper 通过带检查条件的视图读写，管理接口只采用已认证员工的门店。下单在同一事务内锁定库存、扣减并记录预留。取消、拒单和超时只回补实际预留，完成后释放记录。新增顾客按本店首次下单统计。定时任务按商户逐个执行，WebSocket 按员工与订单归属过滤。旧版 RabbitMQ、Kafka 消息未带门店上下文，单体暂不启用 mq 配置。
+- 外卖表使用 merchant_id。每次借出连接都重设门店，旧 Mapper 通过带检查条件的视图读写，管理接口只采用已认证员工的门店。下单在同一事务内锁定库存、扣减并记录预留。取消、拒单和超时只回补实际预留，完成后释放记录。新增顾客按本店首次下单统计。定时任务按商户逐个执行，WebSocket 按员工与订单归属过滤。
 - 也可在根目录运行 `python3 scripts/add_merchant.py 商铺编号 店长账号` 为已有点评店铺开通外卖。需本机 mysql 和 htpasswd。账号全局唯一，门店信息取自点评，初始菜单为空、默认打烊。初始登录资料仅保存至 `.life/merchant-编号.txt`，首次登录后请改密。数据库操作失败会保留文件，核实事务结果后再处理，避免重复开通。
+
+## 多商户订单消息与补偿
+
+默认关闭消息服务，订单通知走本地事件。无论是否启用消息，系统每 30 秒逐店检查超时未支付订单，每天上海时间 03:00 补偿超时配送。单店失败会记录门店编号，后续门店继续执行。
+
+启用前核对外卖库已有 [建库脚本](database/takeout/schema.sql) 中的 `message_outbox`、`message_consume_record`、`order_event_history` 表。启动器不自动改表。先核对旧库待投消息，通道不匹配或缺少门店编号的记录会标为失败（`INVALID_MESSAGE`），不会补发到独立外卖版。
+
+在根目录本机 `.env` 或启动环境中按需配置，重启后端生效。启动脚本在任一开关为 `true` 时加载 `dev,mq`。直接启动 Java 时手动指定这两个 profile，口令只在后端环境配置。
+
+- `MQ_RABBIT_ENABLED=true` 启用订单与催单通知、15 分钟支付检查。设置 `MQ_RABBIT_USER`、`MQ_RABBIT_PASSWORD`，可用 `MQ_RABBIT_HOST` 和 `MQ_RABBIT_PORT` 覆盖默认的 `127.0.0.1:5672`。交换机为 `life.ease.order`，失败队列为 `life.ease.order.failed`。过期补投直接检查订单，只有仍未支付且到期的订单才会取消。
+- `MQ_KAFKA_ENABLED=true` 启用状态历史与按店、按上海日期统计的经营数据。用 `MQ_KAFKA_SERVERS` 覆盖默认的 `127.0.0.1:9092`。主题为 `life.order-events`，两个消费组独立去重，死信进入 `life.order-events.DLT`。仅开启 Kafka 时仍使用本地通知。
+
+订单与发件箱同事务提交。消费时先核对 `payload.merchantId` 与订单归属，再绑定门店。排查失败消息时先核对来源、订单状态与门店，保留原消息和事件编号以便去重。停用门店的历史仍可入库，通知只发给当前有权限的启用门店员工。
 
 ## Life 用户中心与单点登录
 
@@ -147,6 +160,7 @@ python3 scripts/init_platform.py
 
 - `python3 scripts/check_monolith.py` 创建临时 MySQL 双库和 Redis，验证平台和店长权限、商户开通回滚、并发下单与停用、恢复、分页、事务回滚、冷热菜单、跨店订单与报表、并发扣库存、取消与超时回补、身份及异常响应。需本机可执行 mysqld、mysql、htpasswd 和 redis-server。测试退出时自动清理临时实例。
 - 同一脚本会在本机随机端口运行 [新店履约测试](backend/life-server/src/test/java/com/ease2k/life/FulfilmentFlow.java)。平台开店后，店长上架限量菜品，顾客领券并发提交同一购物袋。首单模拟支付后拒单退款，第二单复用退券并完成配送，最后核对库存、券状态和退款审计。验证码预置在临时 Redis，员工认证使用 MockMvc，不发送邮件或实际扣款。
+- `python3 scripts/check_monolith.py --mq` 额外启动一次性 RabbitMQ 和 Kafka，验证跨店通知隔离、失败队列、延迟补投、配送补偿、历史与统计重放。需本机 Docker 已启动并已有 `rabbitmq:4.2.4-management`、`apache/kafka:4.1.1` 镜像。仅绑定随机回环端口，不拉取镜像、不复用业务队列。
 - `./start.command doctor` 检查命令、端口及配置是否存在，不登录数据库。
 - `python3 -m unittest discover -s scripts -v` 单独验证启动逻辑，无需数据库。
 - `./start.command check` 执行 Maven verify、运行依赖比对、启动器测试、外卖更新日志检查，以及三个前端构建。依赖外部服务的集成测试需要另行准备隔离的 MySQL 和 Redis。

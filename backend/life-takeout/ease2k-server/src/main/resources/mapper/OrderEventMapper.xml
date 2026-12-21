@@ -11,6 +11,10 @@
     <select id="listByOrderId" resultType="com.ease2k.vo.OrderEventVO">
         SELECT id, event_type, from_status, to_status, occurred_at
         FROM order_event_history WHERE order_id = #{orderId}
+        <!-- Life 只展示本店产生的历史，拒绝无归属的旧消息。 -->
+        <if test="_databaseId == 'life'">
+            AND payload->>'$.merchantId' = CAST(life_shop() AS CHAR)
+        </if>
         ORDER BY occurred_at, id
     </select>
 </mapper>
