@@ -110,3 +110,7 @@ flowchart LR
 ![按日期和使用角色整理的更新日志](docs/life-updates.png)
 
 </details>
+
+## 许可证
+
+本仓库中 ease2k 有权授权的原创软件及相关技术文档采用 [MITNC-1.0](LICENSE)（MIT + NO CLAUDE License）。第三方代码、依赖、课程模板、他人贡献及素材适用各自原有许可；个人文章、日常、图片、证书及其他保留权利的内容不在本许可范围内。
