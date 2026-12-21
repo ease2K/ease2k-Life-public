@@ -12,10 +12,12 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.UUID;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.mockito.Mockito.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.awaitility.Awaitility.await;
 import static com.ease2k.review.cache.CachePolicy.BLOG;
@@ -84,6 +86,71 @@ class CacheRedisTest {
         assertThat(loads.get()).isOne();
         assertThat(redis.hasKey(policy.lockKey(id))).isFalse();
         assertThat(redis.getExpire(policy.key(id))).isBetween(1790L, 1980L);
+    }
+
+    /**
+     * 同步发起商铺请求，分别统计冷键和热键耗时。真实 Redis 配合固定 50 毫秒模拟回源。
+     * @throws Exception 并发请求失败或超时
+     */
+    @Test
+    void shopBurst() throws Exception {
+        int concurrency = 64;
+        AtomicInteger attempts = new AtomicInteger();
+        AtomicInteger loads = new AtomicInteger();
+        // 仅统计获取锁对象的次数，实际加锁、解锁均由真实 Redisson 执行。
+        RedissonClient counted = mock(RedissonClient.class);
+        when(counted.getLock(anyString())).thenAnswer(call -> {
+            attempts.incrementAndGet();
+            return locks.getLock(call.getArgument(0, String.class));
+        });
+        CacheClient measured = new CacheClient(redis, counted);
+        long startId = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE - 10);
+        try (var pool = Executors.newFixedThreadPool(concurrency)) {
+            for (boolean cold : new boolean[]{true, false}) {
+                attempts.set(0);
+                loads.set(0);
+                var latency = new ArrayList<Long>();
+                // 首批独立键预热线程池、序列化和连接，避免初始化开销主导尾延迟。
+                for (int round = -1; round < 10; round++) {
+                    long key = startId + round;
+                    var barrier = new CyclicBarrier(concurrency);
+                    var futures = new ArrayList<Future<Long>>();
+                    for (int i = 0; i < concurrency; i++) {
+                        futures.add(pool.submit(() -> {
+                            barrier.await(10, TimeUnit.SECONDS);
+                            long start = System.nanoTime();
+                            Shop shop = measured.loadShop(key, ignored -> {
+                                loads.incrementAndGet();
+                                java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(50));
+                                return new Shop().setId(key);
+                            });
+                            long elapsed = System.nanoTime() - start;
+                            assertThat(shop.getId()).isEqualTo(key);
+                            return elapsed;
+                        }));
+                    }
+                    for (var future : futures) {
+                        latency.add(future.get(10, TimeUnit.SECONDS));
+                    }
+                    if (round < 0) {
+                        assertThat(loads.get()).isEqualTo(cold ? 1 : 0);
+                        latency.clear();
+                        attempts.set(0);
+                        loads.set(0);
+                    } else {
+                        assertThat(loads.get()).isEqualTo(cold ? round + 1 : 0);
+                    }
+                }
+                Collections.sort(latency);
+                System.out.printf("P13 cold=%s requests=%d loads=%d lockAttempts=%d p95=%.2fms p99=%.2fms%n",
+                        cold, latency.size(), loads.get(), attempts.get(),
+                        latency.get((int) Math.ceil(latency.size() * .95) - 1) / 1e6,
+                        latency.get((int) Math.ceil(latency.size() * .99) - 1) / 1e6);
+                if (!cold) assertThat(attempts.get()).isZero();
+            }
+        } finally {
+            measured.shutdown();
+        }
     }
 
     /**

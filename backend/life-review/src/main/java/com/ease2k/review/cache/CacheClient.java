@@ -21,6 +21,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadLocalRandom;
@@ -40,6 +42,9 @@ public class CacheClient implements ShopCache {
     private final RedissonClient locks;
     // 等待其他请求完成重建时的最大重试次数。
     private static final int MAX_RETRIES = 20;
+
+    // 同一实例、同一缓存键只允许一个请求竞争分布式锁，等待者不共享业务对象。
+    private final ConcurrentHashMap<String, CountDownLatch> rebuilding = new ConcurrentHashMap<>();
 
     // 更新操作会撤销回填资格，校验和写入必须原子执行。
     private static final RedisScript<Long> FINISH =
@@ -82,18 +87,33 @@ public class CacheClient implements ShopCache {
                 }
             }
 
-            var lock = locks.getLock(policy.lockKey(id));
-            if (lock.tryLock()) {
-                try {
-                    // 等待期间可能已有其他请求回填，包括短期空值。
-                    String json = redis.opsForValue().get(key);
-                    return json == null ? loadAndPublish(policy, id, loader, lock) : decode(json, type);
-                } finally {
-                    lock.unlock();
+            CountDownLatch signal = new CountDownLatch(1);
+            CountDownLatch owner = rebuilding.putIfAbsent(key, signal);
+            if (owner != null) {
+                // 回填可能被并发更新撤销，收到通知后仍须重新读取 Redis。
+                if (attempt < MAX_RETRIES) {
+                    waitForCache(owner);
                 }
+                continue;
             }
-            if (attempt < MAX_RETRIES) {
-                waitForCache();
+            try {
+                var lock = locks.getLock(policy.lockKey(id));
+                if (lock.tryLock()) {
+                    try {
+                        // 等待期间可能已有其他请求回填，包括短期空值。
+                        String json = redis.opsForValue().get(key);
+                        return json == null ? loadAndPublish(policy, id, loader, lock) : decode(json, type);
+                    } finally {
+                        lock.unlock();
+                    }
+                }
+                // 其他实例持锁时保留本地占位，避免同一批请求轮流竞争远端锁。
+                if (attempt < MAX_RETRIES) {
+                    waitForCache(signal);
+                }
+            } finally {
+                rebuilding.remove(key, signal);
+                signal.countDown();
             }
         }
         throw new QueryTimeoutException(SystemMessageConstant.CACHE_WAIT_TIMEOUT);
@@ -187,11 +207,12 @@ public class CacheClient implements ShopCache {
     }
 
     /**
-     * 错开重试时间，线程被取消时保留中断标记并立即退出
+     * 限时等待本地回填或远端重试，线程被取消时保留中断标记并立即退出
+     * @param signal 本轮重建结束信号
      */
-    private void waitForCache() {
+    private void waitForCache(CountDownLatch signal) {
         try {
-            Thread.sleep(ThreadLocalRandom.current().nextInt(20, 41));
+            signal.await(ThreadLocalRandom.current().nextInt(20, 41), TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(SystemMessageConstant.CACHE_WAIT_INTERRUPTED, e);

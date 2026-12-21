@@ -20,6 +20,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 @RestControllerAdvice(basePackages = "com.ease2k.controller.user")
 @RequiredArgsConstructor
 public class MerchantMenu implements ResponseBodyAdvice<Object> {
+    // 由门店拦截器写入，禁止把库存状态附加到共享菜单缓存。
+    static final String SOLD = MerchantMenu.class.getName() + ".sold";
     private final JdbcTemplate db;
     private final MerchantCatalog catalog;
 
@@ -56,7 +58,10 @@ public class MerchantMenu implements ResponseBodyAdvice<Object> {
             return Result.success(catalog.delivery(MerchantScope.current()));
         }
         if (result.getData() instanceof MenuVO menu) {
-            var sold = new java.util.HashSet<>(db.queryForList(
+            Object snapshot = request instanceof org.springframework.http.server.ServletServerHttpRequest servlet
+                    ? servlet.getServletRequest().getAttribute(SOLD) : null;
+            // 非标准 MVC 调用没有请求快照时，仍按绑定门店查询实时库存。
+            var sold = snapshot instanceof java.util.Set<?> items ? items : new java.util.HashSet<>(db.queryForList(
                     "SELECT CONCAT(kind,product_id) FROM life_stock WHERE merchant_id=? AND available=0",
                     String.class, MerchantScope.current()));
             return Result.success(new MenuVO(menu.categories(),

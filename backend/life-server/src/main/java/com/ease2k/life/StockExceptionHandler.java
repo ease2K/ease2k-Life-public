@@ -7,14 +7,14 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import java.sql.SQLException;
 
 /**
- * 库存不足由数据库中止写入，等下单事务完整回滚后再返回提示。
+ * 下单校验和数据库触发器共用缺货提示，等待事务回滚后返回。
  */
 @RestControllerAdvice(assignableTypes = {
         com.ease2k.controller.admin.MerchantController.class, com.ease2k.controller.user.OrderController.class
 })
 public class StockExceptionHandler {
     /**
-     * 反馈编辑失败。
+     * 反馈库存编辑或下单校验失败。
      * @param error 库存异常
      * @return 业务错误
      */

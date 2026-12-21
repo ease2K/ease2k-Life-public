@@ -2,6 +2,7 @@ package com.ease2k.service.impl;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import com.ease2k.service.OrderCoupon;
+import com.ease2k.service.OrderStock;
 import com.ease2k.exception.CouponException;
 import com.ease2k.constant.CouponMessageConstant;
 import com.ease2k.constant.MessageConstant;
@@ -64,6 +65,10 @@ public class OrderServiceImpl implements OrderService {
     // 独立外卖服务没有点评券，收到选券请求时拒绝按原价下单。
     @Autowired(required = false)
     private OrderCoupon coupons;
+
+    // 独立外卖没有门店库存表，沿用原有下单流程。
+    @Autowired(required = false)
+    private OrderStock stock;
 
     private final OrderMapper orderMapper;
     private final OrderDetailMapper orderDetailMapper;
@@ -160,6 +165,8 @@ public class OrderServiceImpl implements OrderService {
             orderDetail.setOrderId(orders.getId());
             orderDetailList.add(orderDetail);
         }
+        // 尽量晚地获取库存锁，缺货时连同订单、用券和消息任务一起回滚。
+        if (shop != null && stock != null) stock.check(shop, orderDetailList);
         orderDetailMapper.insertBatch(orderDetailList);
         orderEventService.record(orders, "ORDER_CREATED", null, orders.getOrderTime());
 

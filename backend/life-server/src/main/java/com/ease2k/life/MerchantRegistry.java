@@ -19,6 +19,14 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import com.ease2k.exception.CacheBusyException;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 管理端由员工身份决定门店，顾客端只允许选择已开通的商铺。
@@ -27,6 +35,61 @@ import java.util.List;
 @RequiredArgsConstructor
 public class MerchantRegistry implements WebMvcConfigurer, HandlerInterceptor, MerchantDirectory {
     private final MerchantCatalog catalog;
+    // 等待上一批结束的请求可合并。执行中的查询不再接纳新请求，避免复用停用前的状态。
+    private final ConcurrentHashMap<Long, CompletableFuture<Optional<Set<String>>>> pending = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, CompletableFuture<Void>> running = new ConcurrentHashMap<>();
+
+    /**
+     * 同一门店最多一次在查、一批在等。不同门店独立，不保留已完成的查询结果。
+     * @param shop 顾客选择的门店
+     * @return 本批查询时门店是否有效及售罄集合
+     */
+    Optional<Set<String>> menuStock(long shop) {
+        var batch = new CompletableFuture<Optional<Set<String>>>();
+        var waiting = pending.putIfAbsent(shop, batch);
+        if (waiting != null) return await(waiting);
+
+        var done = new CompletableFuture<Void>();
+        try {
+            // 当前批次仍登记在 pending，只有本线程能接替上一批。超时不会移除上一批的标记。
+            var previous = running.get(shop);
+            if (previous != null) await(previous);
+            running.put(shop, done);
+            pending.remove(shop, batch);
+            var sold = catalog.menuStock(shop);
+            batch.complete(sold);
+            return sold;
+        } catch (RuntimeException | Error failure) {
+            batch.completeExceptionally(failure);
+            throw failure;
+        } finally {
+            pending.remove(shop, batch);
+            running.remove(shop, done);
+            done.complete(null);
+        }
+    }
+
+    /**
+     * 限制慢查询占用的等待线程，超时或中断时沿用菜单繁忙提示。
+     * @param <T> 批次结果类型
+     * @param future 本批结果或上一批完成信号
+     * @return 批次结果
+     * @throws CacheBusyException 等待超过两秒或线程中断
+     */
+    private <T> T await(CompletableFuture<T> future) {
+        try {
+            return future.get(2, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new CacheBusyException();
+        } catch (TimeoutException timeout) {
+            throw new CacheBusyException();
+        } catch (ExecutionException failure) {
+            if (failure.getCause() instanceof RuntimeException cause) throw cause;
+            if (failure.getCause() instanceof Error error) throw error;
+            throw new CacheBusyException();
+        }
+    }
 
     /**
      * 点评读取状态后恢复原门店。
@@ -90,7 +153,15 @@ public class MerchantRegistry implements WebMvcConfigurer, HandlerInterceptor, M
         } else {
             return true;
         }
-        if (!enabled(shop)) {
+        // 仅菜单请求合并查询，售罄集合只能在本次请求内复用。
+        if (type == com.ease2k.controller.user.MenuController.class && method.getMethod().getName().equals("menu")) {
+            var sold = menuStock(shop);
+            if (sold.isEmpty()) {
+                response.setStatus(403);
+                return false;
+            }
+            request.setAttribute(MerchantMenu.SOLD, sold.get());
+        } else if (!enabled(shop)) {
             response.setStatus(403);
             return false;
         }

@@ -33,7 +33,7 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
      * @return 成功数据或外卖业务失败提示
      * @throws Exception 请求或解析失败
      */
-    private JsonNode call(String method, String path, String token, String body, boolean success) throws Exception {
+    JsonNode call(String method, String path, String token, String body, boolean success) throws Exception {
         boolean admin = path.startsWith("/admin/");
         boolean review = path.startsWith("/shop/") || path.startsWith("/voucher/") || path.equals("/user/login");
         var result = send(method, path, token, body, admin ? "token" : review ? "authorization" : "authentication");
@@ -46,7 +46,7 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
     }
 
     /**
-     * 发送请求并验证传输层结果，供串行操作与并发下单共用。
+     * 发送请求并验证传输层结果，供履约流程和并发压测共用。
      * @param method 请求方法
      * @param path 接口路径
      * @param token 接口凭据
@@ -55,10 +55,13 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
      * @return 业务响应
      * @throws Exception 请求或解析失败
      */
-    private JsonNode send(String method, String path, String token, String body, String header) throws Exception {
+    JsonNode send(String method, String path, String token, String body, String header) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .timeout(Duration.ofSeconds(10)).header("Content-Type", "application/json")
                 .method(method, body.isEmpty() ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+        // 诊断批次只传递样本序号，便于关联服务端各阶段，不记录会话内容。
+        Integer sample = LoadDiagnostics.SAMPLE.get();
+        if (sample != null) request.header("X-Life-Sample", sample.toString());
         if (!token.isEmpty()) {
             request.header(header, token);
         }

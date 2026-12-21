@@ -27,6 +27,22 @@ public class MerchantCatalog {
     }
 
     /**
+     * 同一条查询核验开通状态和售罄商品，左连接保证没有售罄项时仍能识别有效门店。
+     * @param id 商铺编号
+     * @return 已开通门店的售罄集合，停用或不存在时返回空 Optional
+     */
+    public java.util.Optional<java.util.Set<String>> menuStock(long id) {
+        if (id <= 0) return java.util.Optional.empty();
+        var rows = db.queryForList("""
+                SELECT CONCAT(s.kind,s.product_id)
+                FROM life_merchant m LEFT JOIN life_stock s ON s.merchant_id=m.shop_id AND s.available=0
+                WHERE m.shop_id=? AND m.enabled=1
+                """, String.class, id);
+        if (rows.isEmpty()) return java.util.Optional.empty();
+        return java.util.Optional.of(rows.getFirst() == null ? java.util.Set.of() : java.util.Set.copyOf(rows));
+    }
+
+    /**
      * 决定个人中心是否显示查单入口。
      * @return 是否存在已开通的门店
      */

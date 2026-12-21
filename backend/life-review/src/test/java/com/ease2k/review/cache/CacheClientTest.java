@@ -10,6 +10,9 @@ import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -36,6 +39,37 @@ class CacheClientTest {
         when(lock.tryLock()).thenReturn(true);
         assertThat(client.query(CachePolicy.SHOP, 1L, Shop.class, id -> fail("不应查库"))).isNull();
         verify(lock).unlock();
+    }
+
+    /**
+     * 暂停本地回源，模拟另一个实例写入新值，等待者应重读缓存且不再竞争锁。
+     * @throws Exception 并发查询失败或超时
+     */
+    @Test
+    void waiterReadsUpdatedValue() throws Exception {
+        when(locks.getLock("review:lock:cache:shop:1")).thenReturn(lock);
+        when(redis.opsForValue()).thenReturn(values);
+        // 前两次为持锁者初查与复查，等待者首次未命中，重试时新值已可见。
+        when(values.get("cache:shop:1")).thenReturn(null, null, null, "{\"name\":\"新店名\"}");
+        when(lock.tryLock()).thenReturn(true);
+        var started = new CompletableFuture<Void>();
+        var release = new CompletableFuture<Void>();
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var owner = pool.submit(() -> client.loadShop(1L, id -> {
+                started.complete(null);
+                release.join();
+                return new Shop().setName("旧店名");
+            }));
+            try {
+                started.get(5, TimeUnit.SECONDS);
+                Shop current = client.loadShop(1L, id -> fail("等待者不应回源"));
+                assertThat(current.getName()).isEqualTo("新店名");
+                verify(lock, times(1)).tryLock();
+            } finally {
+                release.complete(null);
+            }
+            assertThat(owner.get(5, TimeUnit.SECONDS).getName()).isEqualTo("旧店名");
+        }
     }
 
     /**

@@ -29,8 +29,24 @@ def shutdown(process):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mq", action="store_true", help="用临时 Docker 容器联调 RabbitMQ 与 Kafka")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--load", nargs="?", const="local", choices=("local", "redis"),
+                       help="独立运行 HTTP 压测，默认开启本地菜单缓存，redis 组关闭本地缓存")
+    modes.add_argument("--mq", action="store_true", help="用临时 Docker 容器联调 RabbitMQ 与 Kafka")
+    parser.add_argument("--diagnose", action="store_true", help="配合 --load 采样慢请求、连接池及行锁")
+    parser.add_argument("--pool-size", type=int, choices=(10, 32), help="仅在诊断时对照外卖连接池大小")
+    warmup = parser.add_mutually_exclusive_group()
+    warmup.add_argument("--prime-driver", action="store_true", help="仅在临时库通过 JDBC 触发一次业务 SQLSTATE")
+    warmup.add_argument("--prime-translator", action="store_true", help="仅预先加载 MyBatis 异常翻译器")
+    warmup.add_argument("--prime-shortage", action="store_true", help="诊断时先执行一次真实缺货回滚")
+    parser.add_argument("--cart-size", type=int, choices=(1, 20, 100), help="每人购买的不同菜品数，需诊断模式")
     args = parser.parse_args()
+    if args.cart_size and not args.diagnose:
+        parser.error("--cart-size 需要 --load --diagnose")
+    if (args.pool_size or args.prime_shortage or args.prime_translator or args.prime_driver) and not args.diagnose:
+        parser.error("连接池和预热对照需要 --diagnose")
+    if args.diagnose and not args.load:
+        parser.error("--diagnose 只适用于 --load")
     with tempfile.TemporaryDirectory() as folder, ExitStack() as stack:
         temp = Path(folder)
         mysql_port = port()
@@ -77,6 +93,12 @@ def main():
                 raise RuntimeError("新商户的账号归属或文件权限错误")
             isolated_sql({}, "DELETE FROM life_employee WHERE username='test_shop3'; DELETE FROM life_merchant WHERE shop_id=3")
 
+        if args.cart_size and args.cart_size > 1:
+            # 在临时库为 2 号店准备不同商品，每种限量十份，保留豆浆作为未售罄对照。
+            rows = ",".join(f"({1000+i},@category,'压测菜{i}',1,1)" for i in range(1, args.cart_size))
+            isolated_sql({}, "SET @life_shop=2; SET @category=(SELECT category_id FROM dish WHERE id=3); "
+                         "INSERT INTO dish(id,category_id,name,price,status) VALUES " + rows +
+                         "; UPDATE life_stock SET available=10 WHERE merchant_id=2 AND kind='dish' AND product_id>1000")
         redis_port = port()
         log = temp / "redis.log"
         redis = subprocess.Popen(["redis-server", "--bind", "127.0.0.1", "--port", str(redis_port),
@@ -89,14 +111,32 @@ def main():
             time.sleep(0.1)
         if database.poll() is not None or redis.poll() is not None:
             raise RuntimeError("临时服务已退出，取消测试")
-        report = ROOT / "backend/life-server/target/surefire-reports/TEST-com.ease2k.life.LifeIntegrationTest.xml"
+        # 压测使用全新数据，避免其他场景的订单、库存或缓存干扰计数。
+        test = "LifeLoadTest" if args.load else "LifeIntegrationTest"
+        report = ROOT / f"backend/life-server/target/surefire-reports/TEST-com.ease2k.life.{test}.xml"
         previous = report.stat().st_mtime_ns if report.exists() else None
         env = environment()
         if args.mq:
             from isolated_mq import brokers
             env.update(brokers(stack, port))
+        diagnostic = []
+        if args.diagnose:
+            diagnostic.append("-Dlife.test.diagnose=true")
+            if args.cart_size:
+                diagnostic.append(f"-Dlife.test.cart-size={args.cart_size}")
+            if args.pool_size:
+                diagnostic.append(f"-Dspring.datasource.hikari.maximum-pool-size={args.pool_size}")
+            if args.prime_driver:
+                diagnostic.append("-Dlife.test.prime-driver=true")
+            if args.prime_translator:
+                diagnostic.append("-Dlife.test.prime-translator=true")
+            if args.prime_shortage:
+                diagnostic.append("-Dlife.test.prime-shortage=true")
         subprocess.run([maven(), "-B", "-ntp", "-pl", "backend/life-server", "-am", "test",
-                        "-Dtest=LifeIntegrationTest", "-Dsurefire.failIfNoSpecifiedTests=false",
+                        *([f"-Dlife.test.load={args.load}", f"-Dtakeout.cache.local.enabled={str(args.load == 'local').lower()}"]
+                          if args.load else []),
+                        *diagnostic,
+                        f"-Dtest={test}", "-Dsurefire.failIfNoSpecifiedTests=false",
                         "-Dlife.test.profiles=dev,mq" if args.mq else "-Dlife.test.profiles=dev",
                         f"-Dlife.test.mysql={mysql_port}", f"-Dlife.test.redis={redis_port}"],
                        cwd=ROOT, env=env, check=True)
@@ -104,7 +144,7 @@ def main():
         if not report.exists() or report.stat().st_mtime_ns == previous:
             raise RuntimeError("本轮没有生成单体集成测试报告")
         suite = ElementTree.parse(report).getroot()
-        if int(suite.get("tests", 0)) < 15 or any(int(suite.get(key, 0)) for key in ("skipped", "errors", "failures")):
+        if int(suite.get("tests", 0)) < (1 if args.load else 15) or any(int(suite.get(key, 0)) for key in ("skipped", "errors", "failures")):
             raise RuntimeError("单体集成测试未全部执行通过")
 
 

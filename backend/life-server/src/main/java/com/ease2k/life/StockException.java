@@ -1,7 +1,7 @@
 package com.ease2k.life;
 
 /**
- * 库存编辑失败。
+ * 库存编辑或下单校验失败。
  */
 public class StockException extends RuntimeException {
     /**

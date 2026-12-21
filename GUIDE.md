@@ -158,8 +158,11 @@ python3 scripts/init_platform.py
 
 ### 常用检查
 
+- `python3 scripts/check_cache.py` 启动临时 Redis，验证点评缓存互斥、失效、空值和异步刷新。商铺详情压测使用 64 个并发线程，先对 10 个不同商铺逐店发起冷启动，再对相同商铺逐店读取热缓存。每组 640 次请求，输出回源次数、取锁尝试次数及 P95、P99。回源用约 50 毫秒等待模拟，每组另用一个键预热，耗时排除预热批次，不含 HTTP 和真实数据库查询。需 JDK 21、Maven 和 redis-server。
 - `python3 scripts/check_monolith.py` 创建临时 MySQL 双库和 Redis，验证平台和店长权限、商户开通回滚、并发下单与停用、恢复、分页、事务回滚、冷热菜单、跨店订单与报表、并发扣库存、取消与超时回补、身份及异常响应。需本机可执行 mysqld、mysql、htpasswd 和 redis-server。测试退出时自动清理临时实例。
 - 同一脚本会在本机随机端口运行 [新店履约测试](backend/life-server/src/test/java/com/ease2k/life/FulfilmentFlow.java)。平台开店后，店长上架限量菜品，顾客领券并发提交同一购物袋。首单模拟支付后拒单退款，第二单复用退券并完成配送，最后核对库存、券状态和退款审计。验证码预置在临时 Redis，员工认证使用 MockMvc，不发送邮件或实际扣款。
+- `python3 scripts/check_monolith.py --load` 单独运行 [P13 单体 HTTP 压测](docs/architecture/p13.md)。32 个客户端并发访问双店菜单、秒杀、限量下单和同一购物袋重复提交。使用 `--load redis` 关闭本地菜单缓存进行对照。每次重建临时双库和 Redis，启用真实秒杀消费者，无需 MQ。普通集成测试仍用不带参数的命令单独运行。
+- `python3 scripts/check_monolith.py --load local --diagnose` 关联慢请求各阶段、Hikari 借连接时间和 MySQL 行锁，额外重复两批热菜单和一批限量下单。加 `--cart-size 20` 或 `--cart-size 100` 可验证两批大购物袋并发下单，默认每人 1 种菜品。可加 `--pool-size 32` 对照连接池容量。用 `--prime-driver`、`--prime-translator` 或 `--prime-shortage` 分别预热 JDBC 抛错、MyBatis 异常翻译或完整缺货回滚。仅在临时实例启用，需 MySQL Performance Schema 和 InnoDB 死锁计数可用。
 - `python3 scripts/check_monolith.py --mq` 额外启动一次性 RabbitMQ 和 Kafka，验证跨店通知隔离、失败队列、延迟补投、配送补偿、历史与统计重放。需本机 Docker 已启动并已有 `rabbitmq:4.2.4-management`、`apache/kafka:4.1.1` 镜像。仅绑定随机回环端口，不拉取镜像、不复用业务队列。
 - `./start.command doctor` 检查命令、端口及配置是否存在，不登录数据库。
 - `python3 -m unittest discover -s scripts -v` 单独验证启动逻辑，无需数据库。
