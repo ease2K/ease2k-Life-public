@@ -46,12 +46,13 @@ def main():
             time.sleep(0.1)
         subprocess.run(client + ["-e", "CREATE DATABASE review_sale_test CHARACTER SET utf8mb4; "
                                       "CREATE DATABASE p3_test CHARACTER SET utf8mb4"], check=True)
-        for name, sql in [("review_sale_test", "review/backend/ease2k_review.sql"),
-                          ("p3_test", "takeout/database/schema.sql"), ("p3_test", "takeout/database/seed.sql"),
-                          ("p3_test", "life-server/database/merchants.sql"),
-                          ("p3_test", "life-server/database/demo.sql"),
-                          ("p3_test", "life-server/database/coupons.sql"),
-                          ("p3_test", "life-server/database/account-security.sql")]:
+        # 先建外卖基础表，再安装依赖这些表的 Life 视图与触发器。
+        for name, sql in [("review_sale_test", "database/review/ease2k_review.sql"),
+                          ("p3_test", "database/takeout/schema.sql"), ("p3_test", "database/takeout/seed.sql"),
+                          ("p3_test", "database/life/merchants.sql"),
+                          ("p3_test", "database/life/demo.sql"),
+                          ("p3_test", "database/life/coupons.sql"),
+                          ("p3_test", "database/life/account-security.sql")]:
             with (ROOT / sql).open("rb") as source:
                 subprocess.run(client + [name], stdin=source, check=True)
 
@@ -84,9 +85,9 @@ def main():
             time.sleep(0.1)
         if database.poll() is not None or redis.poll() is not None:
             raise RuntimeError("临时服务已退出，取消测试")
-        report = ROOT / "life-server/target/surefire-reports/TEST-com.ease2k.life.LifeIntegrationTest.xml"
+        report = ROOT / "backend/life-server/target/surefire-reports/TEST-com.ease2k.life.LifeIntegrationTest.xml"
         previous = report.stat().st_mtime_ns if report.exists() else None
-        subprocess.run([maven(), "-B", "-ntp", "-pl", "life-server", "-am", "test",
+        subprocess.run([maven(), "-B", "-ntp", "-pl", "backend/life-server", "-am", "test",
                         "-Dtest=LifeIntegrationTest", "-Dsurefire.failIfNoSpecifiedTests=false",
                         f"-Dlife.test.mysql={mysql_port}", f"-Dlife.test.redis={redis_port}"],
                        cwd=ROOT, env=environment(), check=True)

@@ -23,7 +23,7 @@
 | 顾客 | 按城市找店、浏览笔记、评论点赞、抢优惠券、点餐和查单 | [点评网站](frontend/apps/review-web/) · [点餐 H5](frontend/apps/customer-app/) |
 | 店长 | 管理菜单和库存、分配员工权限、查看经营报表和操作日志 | [商家后台](frontend/apps/admin-web/) |
 | 员工 | 按岗位接单、处理配送、维护商品或办理退款 | [岗位与权限](GUIDE.md#life-统一管理后台) |
-| 平台管理员 | 为商铺开通或暂停外卖、管理店长账号、跨店查询操作记录 | [平台管理](life-server/src/main/java/com/ease2k/controller/admin/) |
+| 平台管理员 | 为商铺开通或暂停外卖、管理店长账号、跨店查询操作记录 | [平台管理](backend/life-server/src/main/java/com/ease2k/controller/admin/) |
 
 ## 快速开始
 
@@ -53,7 +53,7 @@ cp .env.example .env
 
 ## 系统架构
 
-[LifeApplication](life-server/src/main/java/com/ease2k/life/LifeApplication.java) 在一个 Spring Boot 进程中装配点评和外卖模块。点评直接调用外卖服务查询营业状态。两个模块分别管理数据源和本地事务，不提供跨库事务。
+[LifeApplication](backend/life-server/src/main/java/com/ease2k/life/LifeApplication.java) 在一个 Spring Boot 进程中装配点评和外卖模块。点评直接调用外卖服务查询营业状态。两个模块分别管理数据源和本地事务，不提供跨库事务。
 
 ```mermaid
 flowchart LR
@@ -87,21 +87,21 @@ flowchart LR
 
 | 问题 | 实现 |
 | --- | --- |
-| 如何防止员工查到其他店的订单？ | [连接上的门店上下文](life-server/src/main/java/com/ease2k/life/MerchantDataSource.java) · [带写入检查的数据库视图](life-server/database/merchants.sql) |
-| 如何避免停用门店时漏掉刚提交的订单？ | [商户状态管理](life-merchant/src/main/java/com/ease2k/life/PlatformShops.java) · [并发下单与停用测试](life-server/src/test/java/com/ease2k/life/LifeIntegrationTest.java) |
-| 重置密码后如何让旧会话失效？ | [账号管理](life-merchant/src/main/java/com/ease2k/life/MerchantAccounts.java) · [安全状态与审计触发器](life-server/database/account-security.sql) |
-| 热门商铺的缓存过期后，谁负责重建？ | [缓存客户端](review/backend/src/main/java/com/ease2k/review/cache/CacheClient.java) · [缓存脚本](review/backend/src/main/resources/lua/cache/) |
-| 抢券时如何处理重复购买和库存不足？ | [优惠券订单服务](life-marketing/src/main/java/com/ease2k/review/service/impl/VoucherOrderRecords.java) · [库存预留脚本](life-marketing/src/main/resources/lua/seckill/) |
+| 如何防止员工查到其他店的订单？ | [连接上的门店上下文](backend/life-server/src/main/java/com/ease2k/life/MerchantDataSource.java) · [带写入检查的数据库视图](database/life/merchants.sql) |
+| 如何避免停用门店时漏掉刚提交的订单？ | [商户状态管理](backend/life-merchant/src/main/java/com/ease2k/life/PlatformShops.java) · [并发下单与停用测试](backend/life-server/src/test/java/com/ease2k/life/LifeIntegrationTest.java) |
+| 重置密码后如何让旧会话失效？ | [账号管理](backend/life-merchant/src/main/java/com/ease2k/life/MerchantAccounts.java) · [安全状态与审计触发器](database/life/account-security.sql) |
+| 热门商铺的缓存过期后，谁负责重建？ | [缓存客户端](backend/life-review/src/main/java/com/ease2k/review/cache/CacheClient.java) · [缓存脚本](backend/life-review/src/main/resources/lua/cache/) |
+| 抢券时如何处理重复购买和库存不足？ | [优惠券订单服务](backend/life-marketing/src/main/java/com/ease2k/review/service/impl/VoucherOrderRecords.java) · [库存预留脚本](backend/life-marketing/src/main/resources/lua/seckill/) |
 
 ### 接口文档与测试
 
-[点评 API](review/backend/api/ease2k-review.openapi.yaml) · [顾客 API](takeout/api/user.openapi.yaml) · [商家 API](takeout/api/admin.openapi.yaml) · [平台与账号接口](GUIDE.md#life-统一管理后台)
+[点评 API](backend/life-review/api/ease2k-review.openapi.yaml) · [顾客 API](backend/life-takeout/api/user.openapi.yaml) · [商家 API](backend/life-takeout/api/admin.openapi.yaml) · [平台与账号接口](GUIDE.md#life-统一管理后台)
 
 在根目录运行 `python3 scripts/check_monolith.py`，脚本会创建临时 MySQL 和 Redis 实例，验证跨店隔离、并发扣库存、取消回补和权限变更。需要本机提供 `mysqld`、`mysql`、`redis-server` 和 `htpasswd`。[GitHub Actions](.github/workflows/ci.yml) 也会执行构建和这组集成测试。
 
 ## 更新日志
 
-[查看全部更新](CHANGELOG.md) · [在本地主站浏览](http://127.0.0.1:5173/changelog) · [外卖模块历史](takeout/CHANGELOG.md)
+[查看全部更新](CHANGELOG.md) · [在本地主站浏览](http://127.0.0.1:5173/changelog) · [外卖模块历史](backend/life-takeout/CHANGELOG.md)
 
 点击主站导航中的「更新」，按顾客、商家、平台或开发者筛选记录，无需登录。网站构建时直接读取仓库根目录的 `CHANGELOG.md`，修改方法见[维护指南](GUIDE.md#更新日志)。
 

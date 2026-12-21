@@ -23,37 +23,37 @@ cp .env.example .env
 | 更新日志 | http://127.0.0.1:5173/changelog | [CHANGELOG.md](CHANGELOG.md) |
 | 顾客点餐 H5 | http://127.0.0.1:5174 | frontend/apps/customer-app |
 | Life 统一管理后台 | http://127.0.0.1:5175 | frontend/apps/admin-web |
-| 点评兼容入口 | http://127.0.0.1:8081/shop/25/takeout/status | review/backend |
-| Life 主入口 | http://127.0.0.1:8080/user/shop/status | life-server |
+| 点评兼容入口 | http://127.0.0.1:8081/shop/25/takeout/status | backend/life-review |
+| Life 主入口 | http://127.0.0.1:8080/user/shop/status | backend/life-server |
 
 启动时按 `frontend/package-lock.json` 一次安装三端依赖，打包并启动一个 life-server，等待外卖分类与点评分类两个接口均返回成功后启动网页。统一管理后台在联合启动时使用 5175。后端日志在 `.life/life.log`，启动失败时会关闭本轮创建的服务。脚本不操作原项目进程，不初始化数据库，不切换门店营业状态。Life 的业务库与缓存同原项目分开，操作订单仅影响 Life 副本。外卖签名密钥如未配置会首次生成并保存在 .life/，原外卖登录可能需要重新登录。请勿共享 .life/、.env 或本机启动配置。
 
 ## 首次准备本地库
 
-以下命令在项目根目录执行，仅适用于全新本地空库。任一步报错请先停止并检查。示例默认禁用两个店长账号。要启用 25 号店，请在导入 seed.sql 前用 `htpasswd -nBC 10 admin` 交互生成哈希，在同一个 MySQL 会话设置 `@admin_hash` 并执行 `source takeout/database/seed.sql`，替代下方对应的导入命令。
+以下命令在项目根目录执行，仅适用于全新本地空库。任一步报错请先停止并检查。示例默认禁用两个店长账号。要启用 25 号店，请在导入 seed.sql 前用 `htpasswd -nBC 10 admin` 交互生成哈希，在同一个 MySQL 会话设置 `@admin_hash` 并执行 `source database/takeout/seed.sql`，替代下方对应的导入命令。
 
 ```sh
 mysql -u root -p -e 'CREATE DATABASE ease2k_life_review CHARACTER SET utf8mb4; CREATE DATABASE ease2k_life_takeout CHARACTER SET utf8mb4'
-mysql -u root -p ease2k_life_review < review/backend/ease2k_review.sql
-mysql -u root -p ease2k_life_takeout < takeout/database/schema.sql
-mysql -u root -p ease2k_life_takeout < takeout/database/seed.sql
-mysql -u root -p ease2k_life_takeout < life-server/database/merchants.sql
-mysql -u root -p ease2k_life_takeout < life-server/database/demo.sql
-mysql -u root -p ease2k_life_takeout < life-server/database/coupons.sql
-mysql -u root -p ease2k_life_takeout < life-server/database/account-security.sql
+mysql -u root -p ease2k_life_review < database/review/ease2k_review.sql
+mysql -u root -p ease2k_life_takeout < database/takeout/schema.sql
+mysql -u root -p ease2k_life_takeout < database/takeout/seed.sql
+mysql -u root -p ease2k_life_takeout < database/life/merchants.sql
+mysql -u root -p ease2k_life_takeout < database/life/demo.sql
+mysql -u root -p ease2k_life_takeout < database/life/coupons.sql
+mysql -u root -p ease2k_life_takeout < database/life/account-security.sql
 python3 scripts/init_platform.py
 ```
 
 下列说明对应上述步骤，已经导入的脚本请勿重复运行。模块目录的 README 介绍独立运行方式，联合运行以本文的库名和顺序为准。
 
-1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评导入 `review/backend/ease2k_review.sql`，外卖按 `takeout/database/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
-2. 只在 Life 外卖副本执行一次 [merchants.sql](life-server/database/merchants.sql)，需要建视图、函数、存储过程和触发器权限。原业务记录归入 25 号店，库存初始不限量。DDL 会隐式提交，中途失败须从备份恢复新副本后重试。后续备份需包含存储例程、视图和触发器。
-3. 开发环境可在同一个 MySQL 会话中设定 `@shop2_hash` 为店长 BCrypt 哈希，再执行 [demo.sql](life-server/database/demo.sql) 初始化 2 号店。未设置哈希时账号禁用。营业状态在各自后台设置。已经初始化的本机无需重复执行。
-4. 首次安装或从 6.3 升级时，先备份 Life 外卖库，再仅执行一次 [account-security.sql](life-server/database/account-security.sql)。已完成多商户初始化的库无需重跑前面步骤。脚本为已有账号生成安全状态，新增触发器和审计表，不修改原密码。完成后重启 Life 后端，旧令牌需要重新登录。
+1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评导入 `database/review/ease2k_review.sql`，外卖按 `database/takeout/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
+2. 只在 Life 外卖副本执行一次 [merchants.sql](database/life/merchants.sql)，需要建视图、函数、存储过程和触发器权限。原业务记录归入 25 号店，库存初始不限量。DDL 会隐式提交，中途失败须从备份恢复新副本后重试。后续备份需包含存储例程、视图和触发器。
+3. 开发环境可在同一个 MySQL 会话中设定 `@shop2_hash` 为店长 BCrypt 哈希，再执行 [demo.sql](database/life/demo.sql) 初始化 2 号店。未设置哈希时账号禁用。营业状态在各自后台设置。已经初始化的本机无需重复执行。
+4. 首次安装或从 6.3 升级时，先备份 Life 外卖库，再仅执行一次 [account-security.sql](database/life/account-security.sql)。已完成多商户初始化的库无需重跑前面步骤。脚本为已有账号生成安全状态，新增触发器和审计表，不修改原密码。完成后重启 Life 后端，旧令牌需要重新登录。
 
 ## Life 统一管理后台
 
-[life-merchant](life-merchant/) 管理商铺目录、外卖开停、店长账号、登录保护、审计和消息的门店范围。商户中心沿用原有数据库和权限位，无需执行迁移 SQL。在根目录运行 `mvn -pl life-merchant -am test` 可检查角色限制，运行 `python3 scripts/check_monolith.py` 可验证真实双库下的门店隔离和事务。
+[life-merchant](backend/life-merchant/) 管理商铺目录、外卖开停、店长账号、登录保护、审计和消息的门店范围。商户中心沿用原有数据库和权限位，无需执行迁移 SQL。在根目录运行 `mvn -pl backend/life-merchant -am test` 可检查角色限制，运行 `python3 scripts/check_monolith.py` 可验证真实双库下的门店隔离和事务。
 
 [平台管理员、店长和员工共用 5175 登录页](http://127.0.0.1:5175/)。登录后根据服务端返回的角色显示菜单，权限按每次请求重新核验，平台账号不能切换为商户身份。
 
@@ -86,7 +86,7 @@ python3 scripts/init_platform.py
 
 ## Life 用户中心与单点登录
 
-[life-user](life-user/) 管理平台登录、用户资料、顾客映射和点餐会话。点评保留原用户接口与异常响应，life-server 负责浏览器跳转和 Cookie。原有数据库、登录键和外卖顾客主键继续使用，无需执行迁移 SQL。可在根目录用 `mvn -pl life-user -am test` 验证模块，登录接口回归和双库联调分别由点评和单体测试覆盖。
+[life-user](backend/life-user/) 管理平台登录、用户资料、顾客映射和点餐会话。点评保留原用户接口与异常响应，life-server 负责浏览器跳转和 Cookie。原有数据库、登录键和外卖顾客主键继续使用，无需执行迁移 SQL。可在根目录用 `mvn -pl backend/life-user -am test` 验证模块，登录接口回归和双库联调分别由点评和单体测试覆盖。
 
 - 登录后从 [测试餐厅](http://127.0.0.1:5173/shops/25) 点击「在线点餐」，或在 [个人中心](http://127.0.0.1:5173/profile) 点击「我的外卖订单」。打烊时仍能查单。直接打开独立 H5 不会自动读取点评登录令牌。
 - 外卖沿用 user.openid 唯一索引，用 `life:<点评用户 ID>` 建立顾客映射。首次进入自动创建，再次进入同步昵称并复用顾客 ID。两个库应成对保留，勿单独重置点评用户 ID。已有访客记录不自动合并，Life 模式隐藏本机访客购物袋和草稿。
@@ -101,17 +101,19 @@ python3 scripts/init_platform.py
 
 ## 后端统一构建
 
-[life-marketing](life-marketing/) 管理到店券、秒杀和外卖满减券。点评独立运行时只装配到店券和秒杀。联合运行时，外卖券锁定与下单共用外卖事务，支付核销和取消返券继续由原有数据库触发器处理。已有环境无需迁移表、Redis 键或消费组。
+后端源码位于 [backend](backend/)，目录名 life-review 和 life-takeout 分别对应原点评模块和外卖聚合工程。Maven 坐标、包名和应用端口保持不变。切换旧分支后重新加载根 POM。自定义启动配置需更新 JAR 路径，默认图片目录随点评源码迁移，外部目录仍可使用 IMAGE_UPLOAD_DIR。仅调整目录无需重放 SQL。
+
+[life-marketing](backend/life-marketing/) 管理到店券、秒杀和外卖满减券。点评独立运行时只装配到店券和秒杀。联合运行时，外卖券锁定与下单共用外卖事务，支付核销和取消返券继续由原有数据库触发器处理。已有环境无需迁移表、Redis 键或消费组。
 
 商铺详情、分类和地理查询由 life-merchant 提供，点评负责接入缓存。外卖持久化实体及引用它们的参数和响应对象随 ease2k-server 打包。只依赖 ease2k-pojo 的 Java 调用方若使用这些类，需引入 ease2k-server 的 module 包。HTTP 路径和数据格式保持不变。执行 `python3 -m unittest scripts.test_module_boundaries` 可检查 Mapper 引用、XML 归属和重复类。
 
 根 `pom.xml` 继承 Spring Boot 父工程，统一管理 Java、编译器和依赖版本。life-common、life-user、life-merchant、life-marketing、点评、外卖聚合工程和 life-server 直接继承根工程，外卖的三个子模块继续继承外卖聚合工程。新增依赖先检查父工程的版本管理，业务模块按需声明。
 
-在 Life 根目录执行 `mvn -pl review/backend -am verify` 或 `mvn -f takeout/pom.xml verify` 可分别验证两个业务后端。点评使用 `-am` 同时构建 life-common、life-user、life-merchant 和 life-marketing，外卖聚合工程只收集 life-common，两者都无需预装本地快照。单独复制业务子目录会缺少父工程与公共源码。
+在 Life 根目录执行 `mvn -pl backend/life-review -am verify` 或 `mvn -f backend/life-takeout/pom.xml verify` 可分别验证两个业务后端。点评使用 `-am` 同时构建 life-common、life-user、life-merchant 和 life-marketing，外卖聚合工程只收集 life-common，两者都无需预装本地快照。单独复制业务子目录会缺少父工程与公共源码。
 
-单体使用 Java 21 和 Spring Boot 4.2.0。在 IDEA 中加载根目录的 [pom.xml](pom.xml) 即可导入 Review 和 Takeout 的 Maven 模块。根目录执行 `mvn verify` 运行常规后端检查，使用 `mvn -pl review/backend -am test` 或 `mvn -pl takeout/ease2k-server -am test` 单独测试。
+单体使用 Java 21 和 Spring Boot 4.2.0。在 IDEA 中加载根目录的 [pom.xml](pom.xml) 即可导入 Review 和 Takeout 的 Maven 模块。根目录执行 `mvn verify` 运行常规后端检查，使用 `mvn -pl backend/life-review -am test` 或 `mvn -pl backend/life-takeout/ease2k-server -am test` 单独测试。
 
-在根目录执行 `mvn -pl life-server -am package` 生成 `life-server/target/life-server-1.0-SNAPSHOT.jar`。打包时两个业务模块各自产出带 module 标记的普通 JAR，独立启动包仍可用于模块回归。运行单体时不要同时启动这两个独立后端，以免重复消费消息、调度订单任务。
+在根目录执行 `mvn -pl backend/life-server -am package` 生成 `backend/life-server/target/life-server-1.0-SNAPSHOT.jar`。打包时两个业务模块各自产出带 module 标记的普通 JAR，独立启动包仍可用于模块回归。运行单体时不要同时启动这两个独立后端，以免重复消费消息、调度订单任务。
 
 - 默认主端口 8080 提供全部 API 和 WebSocket。脚本还通过 `--life.legacy-port=8081` 开启本机兼容端口，两个端口共用一个 Java 进程。端口不用于隔离权限。点评使用原有登录拦截器，Life 顾客会话与独立访客及商家 JWT 分开校验。
 - 点评连接池使用 `REVIEW_DATASOURCE_URL`、`MYSQL_USER`、`MYSQL_PASSWORD`，外卖沿用 `ease2k.datasource`。两个库分别注册 Mapper 和本地事务管理器，不提供跨库事务。联合启动检查专用库名，拒绝连接原项目库和 Redis 0 号库。
@@ -122,7 +124,7 @@ python3 scripts/init_platform.py
 
 ### 点评领券与外卖抵扣
 
-已有多商户开发库只需执行一次 [coupons.sql](life-server/database/coupons.sql)，再重启后端。脚本新增活动表、领券表和订单状态触发器。2 号店满 6 减 1，25 号店满 20 减 3，活动自初始化起一年内有效。其他门店可在外卖库 life_coupon 配置新活动，金额单位为分，起止时间为北京时间。已发布活动不改门槛和面额。
+已有多商户开发库只需执行一次 [coupons.sql](database/life/coupons.sql)，再重启后端。脚本新增活动表、领券表和订单状态触发器。2 号店满 6 减 1，25 号店满 20 减 3，活动自初始化起一年内有效。其他门店可在外卖库 life_coupon 配置新活动，金额单位为分，起止时间为北京时间。已发布活动不改门槛和面额。
 
 登录点评进入店铺，免费领取后点「去点餐」。在 H5 结算页选择本店券，门槛仅计算商品，每人每活动限领一次，每单限用一张。提交订单锁券，模拟支付后核销。取消、拒单、超时自动返券，过期不延长。个人中心可查状态。原堂食券、秒杀订单及独立访客账户不参与。
 
@@ -138,7 +140,7 @@ python3 scripts/init_platform.py
 - **新增** · 顾客 · 在个人中心按门店查看外卖订单。
 ```
 
-类型可选「新增、优化、修复、重构」，角色可选「顾客、商家、平台、开发者」。主站构建时读取这份文件，日期错误、重复条目和未知分类会中止构建。运行 `cd frontend/apps/review-web && npm run build` 即可验证。外卖顾客端和管理端的专属日志仍按 [Takeout 规范](takeout/AGENTS.md) 维护。
+类型可选「新增、优化、修复、重构」，角色可选「顾客、商家、平台、开发者」。主站构建时读取这份文件，日期错误、重复条目和未知分类会中止构建。运行 `cd frontend/apps/review-web && npm run build` 即可验证。外卖顾客端和管理端的专属日志仍按 [Takeout 规范](backend/life-takeout/AGENTS.md) 维护。
 
 ### 常用检查
 

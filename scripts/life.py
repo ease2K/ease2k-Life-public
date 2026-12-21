@@ -19,8 +19,9 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / ".life"
-REVIEW = ROOT / "review/backend"
-TAKEOUT = ROOT / "takeout"
+# 从 Life 根目录定位后端，避免启动时依赖调用者的工作目录。
+REVIEW = ROOT / "backend/life-review"
+TAKEOUT = ROOT / "backend/life-takeout"
 FRONTEND = ROOT / "frontend"
 WEB = {
     "review-web": (FRONTEND / "apps/review-web", 5173, "dev"),
@@ -31,7 +32,7 @@ MODULES = {
     "takeout": TAKEOUT / "ease2k-server/target/ease2k-server-1.0-SNAPSHOT.jar",
     "review": REVIEW / "target/ease2k-review-1.0-SNAPSHOT.jar",
 }
-SERVER = "life-server/target/life-server-1.0-SNAPSHOT.jar"
+SERVER = "backend/life-server/target/life-server-1.0-SNAPSHOT.jar"
 # 主端口和兼容端口在同一个 Tomcat 中，分别验证菜单、点评数据是否能读到。
 API = {
     "takeout": (8080, "/user/category/list"),

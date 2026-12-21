@@ -16,12 +16,12 @@
 
     <!-- 外卖聚合工程同时收集 life-common，避免同一模块进入构建两次。 -->
     <modules>
-        <module>takeout</module>
-        <module>life-user</module>
-        <module>life-merchant</module>
-        <module>life-marketing</module>
-        <module>review/backend</module>
-        <module>life-server</module>
+        <module>backend/life-takeout</module>
+        <module>backend/life-user</module>
+        <module>backend/life-merchant</module>
+        <module>backend/life-marketing</module>
+        <module>backend/life-review</module>
+        <module>backend/life-server</module>
     </modules>
 
     <!-- 统一管理版本，业务模块按需声明依赖，避免把两套持久化组件引入所有模块。 -->

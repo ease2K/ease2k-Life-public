@@ -5,8 +5,8 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ("life-common", "life-user", "life-merchant", "life-marketing", "review/backend",
-           "takeout/ease2k-common", "takeout/ease2k-pojo", "takeout/ease2k-server", "life-server")
+MODULES = ("life-common", "life-user", "life-merchant", "life-marketing", "life-review",
+           "life-takeout/ease2k-common", "life-takeout/ease2k-pojo", "life-takeout/ease2k-server", "life-server")
 
 
 class ModuleBoundaries(unittest.TestCase):
@@ -15,7 +15,7 @@ class ModuleBoundaries(unittest.TestCase):
         owners = {}
         sources = {}
         for module in MODULES:
-            root = ROOT / module / "src/main/java"
+            root = ROOT / "backend" / module / "src/main/java"
             self.assertTrue(root.is_dir(), module)
             for path in root.rglob("*.java"):
                 source = path.read_text(encoding="utf-8")
@@ -41,7 +41,7 @@ class ModuleBoundaries(unittest.TestCase):
         # 允许纯注解 Mapper，XML 必须与对应接口一同打包。
         namespaces = set()
         for module in MODULES:
-            for path in (ROOT / module / "src/main/resources").rglob("*.xml"):
+            for path in (ROOT / "backend" / module / "src/main/resources").rglob("*.xml"):
                 root = ElementTree.parse(path).getroot()
                 if root.tag == "mapper":
                     namespace = root.attrib["namespace"]

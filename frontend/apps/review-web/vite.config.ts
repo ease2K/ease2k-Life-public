@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 // 开发和预览共用后端的独立上传目录，避免依赖旧版页面资源。
 const images = fileURLToPath(
-  new URL("../../../review/backend/src/main/resources/nginx-1.18.0/html/imgs", import.meta.url),
+  new URL("../../../backend/life-review/src/main/resources/nginx-1.18.0/html/imgs", import.meta.url),
 );
 const proxy = {
   "/api/": {
