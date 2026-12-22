@@ -39,6 +39,10 @@ public class RefreshTokenInterceptor implements HandlerInterceptor {
                 && !method.getBeanType().getPackageName().startsWith("com.ease2k.review.")) {
             return true;
         }
+        // 图片读取不依赖点评会话，也不应延长登录有效期。
+        if (LoginInterceptor.publicImage(request, handler)) {
+            return true;
+        }
         String token = request.getHeader("authorization");
         if (StrUtil.isBlank(token)) {
             return true;
