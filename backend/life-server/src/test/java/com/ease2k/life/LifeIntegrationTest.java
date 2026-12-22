@@ -577,6 +577,32 @@ class LifeIntegrationTest {
     }
 
     /**
+     * 从三店汇总中按编号核对新店，排序随业绩变化。
+     * @param platform 平台凭据
+     * @param days 查询周期
+     * @param enabled 是否开通
+     * @param orders 下单量
+     * @param completed 已完成量
+     * @param turnover 已完成金额
+     * @throws Exception 模拟平台请求失败
+     */
+    private void checkPerformance(String platform, int days, boolean enabled, int orders, int completed,
+                                  String turnover) throws Exception {
+        var response = mvc.perform(get("/admin/platform/shops/performance?days=" + days).header("token", platform))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.length()").value(3)).andReturn().getResponse();
+        var mapper = new JsonMapper();
+        var rows = mapper.treeToValue(mapper.readTree(response.getContentAsByteArray()).get("data"),
+                PlatformShops.Performance[].class);
+        assertThat(rows).filteredOn(row -> row.id() == 3).singleElement().satisfies(row -> {
+            assertThat(row.enabled()).isEqualTo(enabled);
+            assertThat(row.orders()).isEqualTo(orders);
+            assertThat(row.completed()).isEqualTo(completed);
+            assertThat(row.turnover()).isEqualByComparingTo(turnover);
+        });
+    }
+
+    /**
      * 走同一个登录入口，验证平台与门店双向隔离、开通回滚、停用和恢复。
      * @throws Exception 模拟管理请求失败
      */
@@ -589,8 +615,14 @@ class LifeIntegrationTest {
         String legacy = employee("admin");
         String path = "/admin/platform/shops";
         String service = path + "/3/takeout";
+        String performance = path + "/performance";
+        mvc.perform(get(performance)).andExpect(status().isUnauthorized());
+        mvc.perform(get(performance + "?days=31").header("token", platform))
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.msg").value(com.ease2k.life.constant.PlatformShopMessageConstant.INVALID));
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
         for (String account : List.of(legacy, staff)) {
+            mvc.perform(get(performance).header("token", account)).andExpect(status().isForbidden());
             mvc.perform(get(path).header("token", account)).andExpect(status().isForbidden());
             mvc.perform(post(service).header("token", account).contentType("application/json")
                     .content("{\"username\":\"shop3\"}")).andExpect(status().isForbidden());
@@ -634,7 +666,12 @@ class LifeIntegrationTest {
         mvc.perform(put(service).header("token", owner).contentType("application/json")
                 .content("{\"enabled\":false}")).andExpect(status().isForbidden());
         String disable = "{\"enabled\":false}";
+        // 新门店无单也须展示，店长不能查看跨店业绩。
+        mvc.perform(get(performance).header("token", owner)).andExpect(status().isForbidden());
+        checkPerformance(platform, 7, true, 0, 0, "0");
         concurrentDisable();
+        // 待接单只计订单量，完成后即使停用也保留营业额。
+        checkPerformance(platform, 1, true, 1, 0, "0");
         // 直接验证任务和消息使用的实际 Bean，门店状态变化后不能沿用旧的接收范围。
         Long ownerId = takeout.queryForObject("SELECT id FROM life_employee WHERE username='shop3'", Long.class);
         String orderId = takeout.queryForObject("SELECT id FROM life_orders WHERE merchant_id=3", String.class);
@@ -646,6 +683,7 @@ class LifeIntegrationTest {
         takeout.update("UPDATE life_orders SET status=5 WHERE merchant_id=3");
         mvc.perform(put(service).header("token", platform).contentType("application/json").content(disable))
                 .andExpect(jsonPath("$.code").value(1));
+        checkPerformance(platform, 30, false, 1, 1, "8");
         assertThat(scheduled.get()).contains(2L, 3L, 25L);
         assertThat(recipient.test(ownerId, orderId)).isFalse();
         mvc.perform(get("/user/menu?shopId=3")).andExpect(status().isForbidden());

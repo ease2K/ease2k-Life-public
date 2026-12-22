@@ -1,6 +1,16 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-22",
+    "items": [
+      {
+        "kind": "新增",
+        "tone": "added",
+        "text": "商家可按日期查看本店经营概览，平台管理员可对比各门店的营业额和订单完成情况。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-21",
     "items": [
       {

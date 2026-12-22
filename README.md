@@ -24,7 +24,7 @@ Open a restaurant from a review and place an order with the same account. Even w
 | Customer | Find stores by city, read and discuss reviews, claim vouchers and track orders | [Reviews](frontend/apps/review-web/) · [Mobile ordering](frontend/apps/customer-app/) |
 | Manager | Manage menus, stock and staff permissions, inspect reports and audit logs | [Admin console](frontend/apps/admin-web/) |
 | Staff | Accept orders, dispatch deliveries, update products or issue refunds within your role | [Permissions](GUIDE.md#life-统一管理后台) |
-| Platform admin | Enable delivery, manage store managers and review activity across stores | [Admin API](backend/life-server/src/main/java/com/ease2k/controller/admin/) |
+| Platform admin | Enable delivery, manage store managers, compare sales and review activity across stores | [Admin API](backend/life-server/src/main/java/com/ease2k/controller/admin/) |
 
 ## Quick start
 

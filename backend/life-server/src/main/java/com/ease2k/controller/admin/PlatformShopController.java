@@ -25,6 +25,18 @@ public class PlatformShopController {
     private final PlatformShops shops;
 
     /**
+     * 平台按周期查看全部已开通过外卖的门店业绩。
+     * @param days 含今天的自然日数
+     * @return 仅限平台查看的门店汇总
+     */
+    @GetMapping("/performance")
+    public ResponseEntity<Result<List<PlatformShops.Performance>>> performance(
+            @RequestParam(defaultValue = "7") int days) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(Result.success(shops.performance(days)));
+    }
+
+    /**
      * 分页查看点评商铺及其服务状态。
      * @param keyword 名称、地址或编号
      * @param city 城市

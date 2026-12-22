@@ -2,13 +2,14 @@ import { useCallback, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Download, Search } from 'lucide-react'
 import { api, exportReport } from '../api'
+import { Highlights } from './Performance'
 import { Empty, ErrorNotice, Field, Table, money, useOperation, useResource } from '../ui'
 
 type Data = Record<string, string | number | string[] | undefined>
 type Range = { begin: string; end: string }
 type Series = { key: string; label: string }
 type Report = {
-  path: string
+  path: 'turnoverStatistics' | 'ordersStatistics' | 'userStatistics' | 'top10'
   title: string
   key: string
   displayKey?: string
@@ -45,6 +46,12 @@ export default function Reports() {
   const [draft, setDraft] = useState(range)
   const [error, setError] = useState('')
   const download = useOperation()
+  // 汇总与图表共用同一批请求，切换日期时等待两份报表都加载完成。
+  const revenue = useReport('turnoverStatistics', range)
+  const orders = useReport('ordersStatistics', range)
+  const users = useReport('userStatistics', range)
+  const sales = useReport('top10', range)
+  const resources = { turnoverStatistics: revenue, ordersStatistics: orders, userStatistics: users, top10: sales }
 
   function applyRange(next: Range) {
     if (next.begin > next.end) {
@@ -75,8 +82,16 @@ export default function Reports() {
         </div>
         <ErrorNotice message={error || download.error} />
       </section>
+      {revenue.data && orders.data && <section className="panel overview">
+        <div className="section-heading"><h2>本店经营概览</h2></div>
+        <Highlights totals={{
+          turnover: split(revenue.data.turnoverList).reduce((sum, day) => sum + Math.round(Number(day) * 100), 0) / 100,
+          orders: Number(orders.data.totalOrderCount),
+          completed: Number(orders.data.validOrderCount),
+        }} />
+      </section>}
       <div className="report-grid">
-        {reports.map((report) => <ReportPanel key={report.path} report={report} range={range} />)}
+        {reports.map((report) => <ReportPanel key={report.path} report={report} resource={resources[report.path]} />)}
       </div>
     </div>
   )
@@ -87,10 +102,13 @@ function split(value: Data[string]) {
   return value == null || value === '' ? [] : String(value).split(',')
 }
 
-function ReportPanel({ report, range }: { report: Report; range: Range }) {
+function useReport(path: Report['path'], range: Range) {
   const { begin, end } = range
-  const load = useCallback((signal: AbortSignal) => api<Data>(`/report/${report.path}`, { query: { begin, end }, signal }), [report.path, begin, end])
-  const resource = useResource(load)
+  const load = useCallback((signal: AbortSignal) => api<Data>(`/report/${path}`, { query: { begin, end }, signal }), [path, begin, end])
+  return useResource(load)
+}
+
+function ReportPanel({ report, resource }: { report: Report; resource: ReturnType<typeof useReport> }) {
   const data = resource.data
   const displayLabels = report.displayKey ? data?.[report.displayKey] : undefined
   const labels = split(displayLabels ?? data?.[report.key])

@@ -10,6 +10,7 @@ import { Employees, EmployeeEditor, PasswordEditor } from './pages/Employees'
 import Categories from './pages/Categories'
 import { Catalog, ProductEditor } from './pages/Catalog'
 import { Orders } from './pages/Orders'
+import PlatformPerformance from './pages/Performance'
 import Reports from './pages/Reports'
 import Audit from './pages/Audit'
 import PlatformShops from './pages/PlatformShops'
@@ -27,7 +28,10 @@ type NavItem = { path: string; label: string; icon: typeof House; permission: Em
 const navGroups: { label: string; items: NavItem[] }[] = [
   {
     label: '平台管理',
-    items: [{ path: '/shops', label: '商铺管理', icon: House, permission: 'PLATFORM_SHOPS' }],
+    items: [
+      { path: '/shops', label: '商铺管理', icon: House, permission: 'PLATFORM_SHOPS' },
+      { path: '/performance', label: '经营看板', icon: TrendingUp, permission: 'PLATFORM_SHOPS' },
+    ],
   },
   {
     label: '营业',
@@ -345,6 +349,7 @@ function Admin({ session, access, home, path, search, onLogout }: {
         ? '可在页面顶部切换店铺营业状态。'
         : home === '/account' ? '当前账号暂无业务权限，请联系管理员。' : '请从导航选择要使用的功能。'}</p></div>
       case '/audit': return <Audit platform={platform} />
+      case '/performance': return <PlatformPerformance />
       case '/shops': return <PlatformShops />
       case '/dashboard': return <Dashboard name={userName} canManageOrders={canManageOrders}
         canManageCatalog={hasPermission(access, 'CATALOG_VIEW')} canViewReports={hasPermission(access, 'REPORTS')} admin={access.admin} />

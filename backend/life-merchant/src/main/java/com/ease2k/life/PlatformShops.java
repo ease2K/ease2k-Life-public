@@ -14,6 +14,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +63,43 @@ public class PlatformShops {
      * @param business 营业状态
      */
     public record Row(long id, String name, String city, String address, String service, String business) {}
+
+    /**
+     * 平台只读取门店汇总，不返回顾客和订单明细。
+     * @param id 商铺编号
+     * @param name 外卖门店名称
+     * @param enabled 外卖服务是否启用
+     * @param orders 下单总数
+     * @param completed 已完成单数
+     * @param turnover 已完成订单金额，单位为元
+     */
+    public record Performance(long id, String name, boolean enabled, long orders, long completed,
+                              BigDecimal turnover) {}
+
+    /**
+     * 按北京时间的下单日期对比各店，保留停用店的历史业绩和零订单门店。
+     * @param days 含今天的自然日数
+     * @return 按营业额降序排列的经营数据
+     * @throws PlatformShopException 不支持的统计周期
+     */
+    public List<Performance> performance(int days) {
+        if (days != 1 && days != 7 && days != 30) {
+            throw new PlatformShopException(INVALID);
+        }
+        LocalDate end = LocalDate.now(ZoneId.of("Asia/Shanghai")).plusDays(1);
+        // 时间条件留在左连接中。与门店报表一致，只有已完成（5）计入营业额。
+        return db.query("""
+                SELECT m.shop_id, m.name, m.enabled, COUNT(o.id) AS total,
+                       COUNT(CASE WHEN o.status=5 THEN 1 END) AS completed,
+                       COALESCE(SUM(CASE WHEN o.status=5 THEN o.amount END),0) AS turnover
+                FROM life_merchant m LEFT JOIN life_orders o ON o.merchant_id=m.shop_id
+                    AND o.order_time>=? AND o.order_time<?
+                GROUP BY m.shop_id, m.name, m.enabled
+                ORDER BY turnover DESC, completed DESC, m.shop_id
+                """, (rs, index) -> new Performance(rs.getLong("shop_id"), rs.getString("name"),
+                rs.getBoolean("enabled"), rs.getLong("total"), rs.getLong("completed"),
+                rs.getBigDecimal("turnover")), end.minusDays(days).atStartOfDay(), end.atStartOfDay());
+    }
 
     /**
      * 先筛选开通状态再分页，避免在当前页过滤导致总数失真。

@@ -26,7 +26,7 @@
 | 顾客 | 按城市找店、浏览笔记、评论点赞、抢优惠券、点餐和查单 | [点评网站](frontend/apps/review-web/) · [点餐 H5](frontend/apps/customer-app/) |
 | 店长 | 管理菜单和库存、分配员工权限、查看经营报表和操作日志 | [商家后台](frontend/apps/admin-web/) |
 | 员工 | 按岗位接单、处理配送、维护商品或办理退款 | [岗位与权限](GUIDE.md#life-统一管理后台) |
-| 平台管理员 | 为商铺开通或暂停外卖、管理店长账号、跨店查询操作记录 | [平台管理](backend/life-server/src/main/java/com/ease2k/controller/admin/) |
+| 平台管理员 | 为商铺开通或暂停外卖、管理店长账号、对比门店业绩、跨店查询操作记录 | [平台管理](backend/life-server/src/main/java/com/ease2k/controller/admin/) |
 
 ## 快速开始
 

@@ -462,3 +462,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
   .filters:not(.order-filters) input:not([type]) { max-width: none; }
   .toolbar > .button:only-of-type { flex: 1 0 auto; }
 }
+
+/* 汇总数字与表格共用等宽数字，窄屏允许指标换行。 */
+.counts.performance { gap: 12px 32px; padding-bottom: 12px; font-variant-numeric: tabular-nums; }
+.performance li:first-child strong { color: var(--primary); }
+.revenue-share { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.revenue-share meter { width: 96px; }
+.reports .overview > .toolbar { padding: 0; }

@@ -59,7 +59,7 @@ python3 scripts/init_platform.py
 
 | 角色 | 范围 | 默认首页 |
 | --- | --- | --- |
-| PLATFORM 平台管理员 | 跨店查询点评商铺、开通、停用及恢复外卖 | 商铺管理 |
+| PLATFORM 平台管理员 | 跨店查询点评商铺、对比门店业绩、开通、停用及恢复外卖 | 商铺管理 |
 | OWNER 店长 | 本店经营和员工管理 | 工作台 |
 | STAFF 员工 | 本店授予的业务权限 | 第一个获授权的页面 |
 
@@ -75,6 +75,8 @@ python3 scripts/init_platform.py
 - 在「员工管理 → 设置权限」可先套用收银员、后厨或只读模板，再调整 9 项业务权限。订单分为查看与通知、接单派送完成、拒单取消及关联退款。菜单分为查看、编辑商品价格与分类、调整库存。两类写权限自带对应查看权限。另有工作台、数据统计和营业开关。营业额与客单价需要数据统计权限。
 - 「操作日志」按操作人账号或编号、商铺编号、操作类型和起止日期筛选。平台可跨店查询，店长只看本店，员工无权查看。记录开通与启停服务、账号增删与启停、权限变更、改密与重置、强制下线、调价、手动调整库存、取消及退款状态变化。日志与对应写入共同回滚。操作人按编号关联当前账号，平台个人事件归入 0，非后台操作没有员工编号。日志不保存请求正文、密码或令牌。
 - 平台接口为 `GET /admin/platform/shops`（keyword、city、service、page、pageSize），`POST /admin/platform/shops/{id}/takeout`（username），`PUT /admin/platform/shops/{id}/takeout`（enabled）。service 可选 ALL、NEW、ENABLED、DISABLED。列表以点评库为准，开通和停用操作只写入 Life 外卖库。
+- 平台「经营看板」使用 `GET /admin/platform/shops/performance?days=7`，支持北京时间今天、近 7 天（默认）或近 30 天，包含当天。统计所有已开通过外卖的门店，保留停用店与零订单门店，按营业额、完成单数降序和门店编号升序排列。
+- 商家在「数据统计」按所选日期查看本店经营概览。两端均按下单日归属，完成率为已完成单数除以下单总数，营业额按已完成订单金额合计，客单价为营业额除以已完成单数。平台先汇总再计算比率。分母为零时显示「—」。
 - 账号接口以 `/admin/platform/shops/{shop}/owners` 为店长目录，GET 查询，PUT `/{id}/status` 接收 enabled，POST `/{id}/reset-password` 重置店长密码。店长使用 `POST /admin/merchant/staff/{id}/reset-password` 重置本店员工密码。两种重置响应均禁止缓存。将重置路径末段换为 `revoke` 可强制下线。日志接口为 `GET /admin/audit`，参数为 shopId、actor、action、from、to、page 和 pageSize。
 
 ## 多商户与库存
