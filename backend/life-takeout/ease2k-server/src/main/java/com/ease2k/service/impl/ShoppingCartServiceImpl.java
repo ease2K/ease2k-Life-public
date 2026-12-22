@@ -18,6 +18,8 @@ import com.ease2k.service.OrderPricingService;
 import com.ease2k.service.ShoppingCartService;
 import org.springframework.beans.BeanUtils;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,6 +52,8 @@ public class ShoppingCartServiceImpl implements ShoppingCartService {
      * @param shoppingCartDTO 商品 ID 和所选规格
      */
     @Override
+    // 空购物车并发首插可能争用同一索引间隙。只在锁冲突回滚后重开整个事务，避免重复加购。
+    @Retryable(includes = PessimisticLockingFailureException.class, maxRetries = 3, delay = 50, jitter = 25)
     @Transactional
     public List<ShoppingCart> add(ShoppingCartDTO shoppingCartDTO) {
         ShoppingCart shoppingCart = buildShoppingCart(shoppingCartDTO);

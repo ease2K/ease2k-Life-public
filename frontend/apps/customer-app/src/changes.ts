@@ -1,6 +1,16 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-22",
+    "items": [
+      {
+        "kind": "修复",
+        "tone": "fixed",
+        "text": "多人同时首次加购时，遇到数据库锁冲突会自动重试，减少加购失败。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-21",
     "items": [
       {
