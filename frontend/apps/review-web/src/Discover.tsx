@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   History,
@@ -19,6 +20,9 @@ import {
   ChevronRight,
 } from "lucide-react";
 import {
+  request,
+  type Shop,
+  usePages,
   useFeed,
   locate,
   type Nearby,
@@ -83,7 +87,9 @@ function Categories({ active = 0 }) {
   );
 }
 // 首页与分类列表各自持有本次定位，离开页面后不自动重启定位。
-function useNearby() {
+function useNearby(home = false) {
+  const signed = useSession((state) => state.signed);
+  const personal = useSession((state) => state.personal) && signed && home;
   const [position, setPosition] = useState<Omit<Nearby, "radius">>();
   const [radius, setRadius] = useState(5000);
   const [locating, setLocating] = useState(false);
@@ -97,20 +103,29 @@ function useNearby() {
       setPosition({ x: longitude, y: latitude });
     } catch (error) {
       setPosition(undefined);
-      notify((error as Error).message + "，已使用综合排序");
+      notify((error as Error).message + "，已恢复原排序");
     } finally {
       setLocating(false);
     }
   }
   const controls = (
     <div className="row flex-wrap sortOptions">
+      {home && signed && (
+        <button className="pill" aria-pressed={!nearby && personal} disabled={locating}
+          onClick={() => { setPosition(undefined); useSession.setState({ personal: true }); }}>
+          为你推荐
+        </button>
+      )}
       <button
         className="pill"
-        aria-pressed={!nearby}
+        aria-pressed={!nearby && !personal}
         disabled={locating}
-        onClick={() => setPosition(undefined)}
+        onClick={() => {
+          setPosition(undefined);
+          if (home) useSession.setState({ personal: false });
+        }}
       >
-        综合排序
+        {home ? "综合口碑" : "综合排序"}
       </button>
       <button
         className="row pill"
@@ -137,7 +152,7 @@ function useNearby() {
       )}
     </div>
   );
-  return { nearby, controls, reset: () => setPosition(undefined) };
+  return { nearby, controls, personal, reset: () => setPosition(undefined) };
 }
 export function Home() {
   // 未选城市时展示全站推荐。
@@ -145,8 +160,15 @@ export function Home() {
   const signed = useSession((state) => state.signed);
   const [params, setParams] = useSearchParams();
   const following = signed && params.get("tab") === "following";
-  const { nearby, controls } = useNearby();
-  const shops = useShops(0, "", true, nearby);
+  const { nearby, controls, personal } = useNearby(true);
+  const local = useShops(0, "", !!nearby, nearby);
+  // 回到首页重新计算偏好，离开后立即释放个性化结果。附近列表独立分页。
+  const picks = useQuery({
+    queryKey: ["/shop/of/recommendations", city, signed, personal],
+    queryFn: ({ signal }) => request<Shop[]>("/shop/of/recommendations", { city, personal }, "GET", undefined, signal),
+    enabled: !nearby, gcTime: 0, staleTime: 0,
+  });
+  const items = nearby ? local.items : picks.data ?? [];
   const hot = usePosts(false, !following);
   const feed = useFeed(following);
   const posts = following ? feed : hot;
@@ -170,9 +192,9 @@ export function Home() {
         </div>
         <Status
           preview={!nearby}
-          q={shops}
+          q={nearby ? local : picks}
           empty={
-            !shops.items.length
+            !items.length
               ? nearby
                 ? "范围内暂无商户，试试扩大距离或切换城市"
                 : "暂无商户"
@@ -180,12 +202,12 @@ export function Home() {
           }
         >
           <div className={nearby ? "cards" : "cards picks"}>
-            {(nearby ? shops.items : shops.items.slice(0, 5)).map((s) => (
+            {items.map((s) => (
               <ShopCard shop={s} key={s.id} />
             ))}
           </div>
         </Status>
-        {nearby && <More q={shops} auto={false} />}
+        {nearby && <More q={local} auto={false} />}
       </section>
       <section>
         <div className="between flex-wrap">
@@ -257,13 +279,29 @@ function readRecent(): string[] {
 }
 export function Shops({ search = false }: { search?: boolean }) {
   const [params, set] = useSearchParams();
-  const type = search ? 0 : Number(params.get("type")) || 0;
+  const type = Number(params.get("type")) || 0;
+  const city = useCity((state) => state.city);
+  const budget = Number(params.get("budget")) || 0;
+  const sort = params.get("sort") || "RELEVANCE";
   const name = search ? params.get("q")?.trim() || "" : "";
   const [input, edit] = useState(name);
   const [recent, save] = useState<string[]>(() => (search ? readRecent() : []));
   const [composing, setComposing] = useState(false);
   const { nearby, controls, reset } = useNearby();
-  const shops = useShops(type, name, true, search ? undefined : nearby);
+  const directory = useShops(type, "", !search, nearby);
+  const tooLong = name.length > 64 || name.split(/\s+/u).length > 6;
+  const matches = usePages<Shop>(
+    "/shop/of/search", { q: name, city, typeId: type, budget, sort }, 10, search && !tooLong,
+  );
+  const shops = search ? matches : directory;
+  const filtered = !!type || !!budget || sort !== "RELEVANCE";
+  // 按条件更新地址，输入关键词时保留预算、分类和排序。
+  function change(key: string, value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    set(next, { replace: true });
+  }
   const types = useTypes();
   function remember(value: string) {
     const list = value
@@ -279,18 +317,18 @@ export function Shops({ search = false }: { search?: boolean }) {
   function submit(value: string) {
     const term = value.trim();
     edit(term);
-    if (term) remember(term);
-    if (term !== name) set(term ? { q: term } : {}, { replace: true });
+    if (term && term.length <= 64 && term.split(/\s+/u).length <= 6) remember(term);
+    if (term !== name) change("q", term);
   }
   // 实时检索替换当前历史项，只有主动提交才记入搜索历史。
   useEffect(() => {
     if (!search || composing || input.trim() === name) return;
     const timer = setTimeout(
-      () => set(input.trim() ? { q: input.trim() } : {}, { replace: true }),
+      () => change("q", input.trim()),
       320,
     );
     return () => clearTimeout(timer);
-  }, [input, search, composing, name, set]);
+  }, [input, search, composing, name, set, params]);
   return (
     <>
       {search ? (
@@ -306,8 +344,9 @@ export function Shops({ search = false }: { search?: boolean }) {
             <input
               autoFocus
               type="search"
-              aria-label="商户名称"
-              placeholder="输入商户名称"
+              aria-label="搜索店名、商圈、地址或分类"
+              maxLength={64}
+              placeholder="店名、商圈或分类，如 江汉路 KTV"
               value={input}
               onCompositionStart={() => setComposing(true)}
               onCompositionEnd={() => setComposing(false)}
@@ -315,6 +354,26 @@ export function Shops({ search = false }: { search?: boolean }) {
             />
             <button className="primary">搜索</button>
           </form>
+          <div className="history row flex-wrap sortOptions mb-5">
+            <select className="pill" aria-label="商户分类" value={type}
+              onChange={(event) => change("type", event.target.value)}>
+              <option value={0}>全部分类</option>
+              {types.data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+            <select className="pill" aria-label="人均预算" value={budget}
+              onChange={(event) => change("budget", event.target.value)}>
+              <option value={0}>人均不限</option>
+              {[30, 50, 100, 150, 200].map((price) => <option key={price} value={price}>人均 ≤ ¥{price}</option>)}
+            </select>
+            <select className="pill" aria-label="搜索排序" value={sort}
+              onChange={(event) => change("sort", event.target.value)}>
+              <option value="RELEVANCE">综合排序</option>
+              <option value="RATING">评分最高</option>
+              <option value="SALES">销量最高</option>
+              <option value="PRICE">人均最低</option>
+            </select>
+            {filtered && <button className="link" onClick={() => set(name ? { q: name } : {}, { replace: true })}>重置筛选</button>}
+          </div>
           {!name && !!recent.length && (
             <div className="history">
               <div className="between mb-3">
@@ -352,23 +411,25 @@ export function Shops({ search = false }: { search?: boolean }) {
           </h2>
           {!search && controls}
         </div>
-        <Status
+        {tooLong ? (
+          <p className="life-empty" role="alert">请将搜索内容缩短到 64 字以内，最多输入 6 个关键词。</p>
+        ) : <Status
           q={shops}
           emptyAction={
-            name || nearby || type ? (
+            name || nearby || filtered ? (
               <button
                 type="button"
                 className="life-action"
                 onClick={() => {
                   // 只清除本次搜索或筛选，保留城市和最近搜索。
-                  if (search) submit("");
+                  if (search) { edit(""); set({}, { replace: true }); }
                   else {
                     reset();
                     set({});
                   }
                 }}
               >
-                {name ? "清除搜索" : "清除筛选"}
+                {name && filtered ? "清除搜索与筛选" : name ? "清除搜索" : "清除筛选"}
               </button>
             ) : null
           }
@@ -382,11 +443,11 @@ export function Shops({ search = false }: { search?: boolean }) {
         >
           <div className="cards">
             {shops.items.map((s) => (
-              <ShopCard shop={s} key={s.id} />
+              <ShopCard shop={s} key={s.id} sales={search && sort === "SALES"} />
             ))}
           </div>
-        </Status>
-        <More q={shops} />
+        </Status>}
+        {!tooLong && <More q={shops} />}
       </section>
     </>
   );

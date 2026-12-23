@@ -859,6 +859,70 @@ paths:
                       data:
                         type: array
                         items: { $ref: '#/components/schemas/Shop' }
+  /shop/of/search:
+    get:
+      tags: [商铺]
+      summary: 多关键词商铺检索
+      description: 空白分隔最多 6 个词，分别匹配名称、商圈、地址、城市或分类。全部命中才返回，每页 10 家。
+      parameters:
+        - $ref: '#/components/parameters/City'
+        - $ref: '#/components/parameters/CurrentPage'
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 64 }
+        - name: typeId
+          in: query
+          schema: { type: integer, format: int64, minimum: 0, default: 0 }
+        - name: budget
+          in: query
+          description: 人均上限，单位元，0 表示不限
+          schema: { type: integer, minimum: 0, maximum: 100000, default: 0 }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [RELEVANCE, RATING, SALES, PRICE], default: RELEVANCE }
+      responses:
+        '200':
+          description: data 为当前页商铺数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Shop' }
+  /shop/of/recommendations:
+    get:
+      tags: [商铺]
+      summary: 首页推荐及推荐理由
+      description: 登录用户可按本人收藏和近期浏览推荐。访客、无记录或关闭个性化时按综合口碑排序。
+      security: [{}, { LoginToken: [] }]
+      parameters:
+        - $ref: '#/components/parameters/City'
+        - name: personal
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        '200':
+          description: data 为最多五家商铺，不缓存个性化结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        maxItems: 5
+                        items:
+                          allOf:
+                            - $ref: '#/components/schemas/Shop'
+                            - type: object
+                              properties:
+                                reason: { type: string, description: 本次推荐理由 }
   /shop/of/name:
     get:
       tags: [商铺]

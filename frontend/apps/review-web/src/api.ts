@@ -17,6 +17,9 @@ export type Shop = {
   services?: { type: string; enabled: boolean }[];
   // 仅附近查询返回直线距离，单位米。
   distance?: number;
+  sold?: number;
+  // 仅首页推荐携带理由，普通检索与详情不展示。
+  reason?: string;
 };
 export type Post = {
   id: number;
@@ -56,6 +59,7 @@ export const useCity = create(() => ({
 }));
 export const useSession = create(() => ({
   signed: !!sessionStorage.getItem("token"),
+  personal: true,
   notice: "",
 }));
 let timer: number;
@@ -69,7 +73,7 @@ export function session(token = "") {
   if (token) sessionStorage.setItem("token", token);
   else sessionStorage.removeItem("token");
   client.clear();
-  useSession.setState({ signed: !!token });
+  useSession.setState({ signed: !!token, personal: true });
 }
 export async function request<T>(
   url: string,

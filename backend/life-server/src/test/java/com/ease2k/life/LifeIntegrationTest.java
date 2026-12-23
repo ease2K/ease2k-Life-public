@@ -1287,4 +1287,71 @@ class LifeIntegrationTest {
         assertThat(takeout.queryForObject("SELECT COUNT(*) FROM life_audit WHERE merchant_id=5 AND actor_id IS NOT NULL "
                 + "AND action='ONBOARD_APPROVE'", Long.class)).isOne();
     }
+
+    /**
+     * 用真实种子商铺验证跨字段检索、按城市及预算过滤、排序与分页边界。
+     * @throws Exception 模拟检索请求失败
+     */
+    @Test
+    @org.junit.jupiter.api.Order(Integer.MAX_VALUE - 5)
+    void discoverySearch() throws Exception {
+        String search = "/shop/of/search";
+        mvc.perform(get(search).param("q", "  江汉路　ktv  ").param("city", "武汉市").param("typeId", "2"))
+                .andExpect(jsonPath("$.success").value(true)).andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(11));
+        mvc.perform(get(search).param("q", "前进五路 美食").param("budget", "13"))
+                .andExpect(jsonPath("$.data[0].id").value(2));
+        mvc.perform(get(search).param("q", "前进五路").param("budget", "12")).andExpect(jsonPath("$.data").isEmpty());
+        mvc.perform(get(search).param("q", "%_")).andExpect(jsonPath("$.data").isEmpty());
+        mvc.perform(get(search).param("q", "热干面").param("city", "天津")).andExpect(jsonPath("$.data").isEmpty());
+        // 三种排序在同一组商铺中应选出不同首项，店名命中优先于商圈命中。
+        String food = search + "?typeId=1&city=武汉&sort=";
+        mvc.perform(get(food + "PRICE")).andExpect(jsonPath("$.data[0].id").value(2));
+        mvc.perform(get(food + "SALES")).andExpect(jsonPath("$.data[0].id").value(5));
+        mvc.perform(get(food + "RATING")).andExpect(jsonPath("$.data[0].id").value(4));
+        mvc.perform(get(search).param("q", "汉口").param("typeId", "1")).andExpect(jsonPath("$.data[0].id").value(3));
+        for (String invalid : List.of("current=0", "budget=-1", "typeId=-1", "sort=BAD")) {
+            mvc.perform(get(search + "?" + invalid)).andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.errorMsg").value(com.ease2k.review.constant.ShopDiscoveryMessageConstant.FILTER));
+        }
+        mvc.perform(get(search).param("q", "一 二 三 四 五 六 七"))
+                .andExpect(jsonPath("$.errorMsg").value(com.ease2k.review.constant.ShopDiscoveryMessageConstant.KEYWORDS));
+        var ids = new java.util.HashSet<Long>();
+        for (int page : List.of(1, 2)) {
+            var response = mvc.perform(get(search).param("current", Integer.toString(page)))
+                    .andExpect(jsonPath("$.data.length()").value(10)).andReturn().getResponse();
+            new JsonMapper().readTree(response.getContentAsByteArray()).get("data")
+                    .forEach(row -> assertThat(ids.add(row.get("id").asLong())).isTrue());
+        }
+    }
+
+    /**
+     * 两个点评账号依次操作收藏和历史，验证推荐权重、冷启动、主动关闭及清除后的恢复。
+     * @throws Exception 模拟会话请求失败
+     */
+    @Test
+    @org.junit.jupiter.api.Order(Integer.MAX_VALUE - 4)
+    void personalizedShops() throws Exception {
+        String path = "/shop/of/recommendations?city=武汉";
+        String first = login("picks-a@example.com");
+        String second = login("picks-b@example.com");
+        String favorite = "/shop-library/favorites/11";
+        String visits = "/shop-library/history";
+        var guest = mvc.perform(get(path)).andExpect(header().string("Cache-Control", "private, no-store"))
+                .andExpect(jsonPath("$.data.length()").value(5)).andExpect(jsonPath("$.data[0].reason").value("综合口碑"))
+                .andReturn().getResponse().getContentAsByteArray();
+        mvc.perform(put(favorite).header("authorization", first)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(post(visits + "/2").header("authorization", first)).andExpect(jsonPath("$.success").value(true));
+        // 收藏 KTV 优先于看过的餐馆，避免直接重复展示原店。
+        mvc.perform(get(path).header("authorization", first)).andExpect(jsonPath("$.data[0].id").value(10))
+                .andExpect(jsonPath("$.data[0].reason").value("与你收藏的店同类"))
+                .andExpect(jsonPath("$.data[*].city", org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("武汉"))));
+        mvc.perform(get(path + "&personal=false").header("authorization", first)).andExpect(content().bytes(guest));
+        mvc.perform(get(path + "&user=1").header("authorization", second)).andExpect(content().bytes(guest));
+        mvc.perform(delete(favorite).header("authorization", first)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get(path).header("authorization", first)).andExpect(jsonPath("$.data[0].typeId").value(1))
+                .andExpect(jsonPath("$.data[0].reason").value("与你浏览的店同类"));
+        mvc.perform(delete(visits).header("authorization", first)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get(path).header("authorization", first)).andExpect(content().bytes(guest));
+    }
 }

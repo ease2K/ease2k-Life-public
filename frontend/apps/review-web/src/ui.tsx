@@ -173,7 +173,7 @@ export function Rating({ shop }: { shop: Shop }) {
     </span>
   ) : null;
 }
-export function ShopCard({ shop: s }: { shop: Shop }) {
+export function ShopCard({ shop: s, sales = false }: { shop: Shop; sales?: boolean }) {
   const types = useTypes();
   return (
     <Link to={"/shops/" + s.id} className="tile">
@@ -190,6 +190,8 @@ export function ShopCard({ shop: s }: { shop: Shop }) {
           .filter(Boolean)
           .join(" · ")}
       </p>
+      {s.reason && s.reason !== "综合口碑" && <p className="mt-1 text-sm muted">{s.reason}</p>}
+      {sales && s.sold != null && <p className="mt-1 text-sm muted">销量 {s.sold}</p>}
       {s.distance != null && (
         <p className="mt-1 link">
           直线距离{" "}

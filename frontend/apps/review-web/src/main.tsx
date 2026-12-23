@@ -136,7 +136,8 @@ const router = createBrowserRouter([
       { index: true, element: <Home /> },
       { path: "changelog", element: <Changelog /> },
       { path: "shops", element: <Shops /> },
-      { path: "search", element: <Shops search /> },
+      // 搜索表单与分类列表独立挂载，避免离开附近页后继续保留坐标或旧输入。
+      { path: "search", element: <Shops key="search" search /> },
       { path: "shops/:id", element: <ShopDetail /> },
       { path: "posts/:id", element: <PostDetail /> },
       { path: "login", element: <Login /> },

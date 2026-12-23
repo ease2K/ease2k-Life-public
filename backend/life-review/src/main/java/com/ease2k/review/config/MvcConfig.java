@@ -28,6 +28,8 @@ public class MvcConfig implements WebMvcConfigurer {
         registry.addInterceptor(new LoginInterceptor())
                 .excludePathPatterns("/uv", "/uv/shop/{id}", "/user/code", "/user/login", "/user/password", "/user/info/{id}",
                         "/shop/{id}", "/shop/{id}/order-reviews", "/shop/{id}/takeout/status", "/shop/of/type", "/shop/of/name", "/shop-type/list",
+                        // 只放行两个只读入口，个性化信号仍从恢复后的会话取得。
+                        "/shop/of/search", "/shop/of/recommendations",
                         "/blog-comments/of/{blogId}", "/blog/hot", "/blog/{id}", "/blog/likes/{id}", "/voucher/list/{shopId}", "/voucher/delivery/shop/{id}", "/error")
                 .order(1);
     }
