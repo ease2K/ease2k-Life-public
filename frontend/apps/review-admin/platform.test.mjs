@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { cities, profileValue } from './src/catalog-data.ts'
+import { api, decisionRequest, listPath, readSession, routes, serviceRequest, sessionKey } from './src/platform.ts'
+
+test('未确认平台身份和必须改密时，禁止直接进入商铺和审核页面', () => {
+  for (const role of [undefined, 'STAFF', 'OWNER']) assert.deepEqual(routes({ role }), [])
+  assert.deepEqual(routes({ role: 'PLATFORM', mustChange: true }), ['password'])
+  assert.deepEqual(routes({ role: 'PLATFORM', mustChange: false }), ['shops', 'categories', 'regions', 'applications', 'password'])
+})
+
+test('商铺关键词不改变分页和服务筛选，待审队列单独查询', () => {
+  const path = listPath('shops', 2, { keyword: ' 小店&街 ', city: ' ', service: 'NEW' })
+  assert.equal(path, '/platform/shops?page=2&pageSize=10&keyword=%E5%B0%8F%E5%BA%97%26%E8%A1%97&service=NEW')
+  assert.equal(listPath('applications', 1, { state: 'PENDING' }), '/platform/applications?page=1&pageSize=10&state=PENDING')
+})
+
+test('首次开通创建账号，停用和恢复只切换服务，不重建店长', () => {
+  const path = '/platform/shops/17/takeout'
+  assert.deepEqual(serviceRequest({ id: 17, service: 'NEW' }, ' owner '), { path, method: 'POST', body: { username: 'owner' } })
+  for (const service of ['ENABLED', 'DISABLED']) {
+    assert.deepEqual(serviceRequest({ id: 17, service }, 'ignored'), { path, method: 'PUT', body: { enabled: service === 'DISABLED' } })
+  }
+  assert.throws(() => serviceRequest({ id: 17, service: 'UNKNOWN' }, ''))
+})
+
+test('驳回不提交先前填写的账号，空白审核意见不可提交', () => {
+  assert.deepEqual(decisionRequest(3, false, ' 补充证明 ', 'old').body, { decision: 'REJECT', note: '补充证明' })
+  assert.deepEqual(decisionRequest(3, true, '核实', 'staff'), {
+    path: '/platform/applications/3/decision', method: 'POST', body: { decision: 'APPROVE', note: '核实', username: 'staff' },
+  })
+  assert.throws(() => decisionRequest(3, false, '  ', ''))
+})
+
+test('登录不携带历史凭证，旧请求无权清除新会话，当前会话失效通知界面退出', async t => {
+  const session = { id: 1, token: 'current' }
+  globalThis.sessionStorage = { getItem: key => key === sessionKey ? JSON.stringify(session) : null }
+  globalThis.window = new EventTarget()
+  t.after(() => { delete globalThis.sessionStorage; delete globalThis.window })
+  let expired = 0
+  window.addEventListener('review-admin-expired', () => expired++)
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    requests.push([path, options.headers.get('token')])
+    if (path.endsWith('/login')) return Response.json({ code: 1, data: session })
+    return Response.json({ msg: '已失效' }, { status: requests.length === 3 ? 403 : 401 })
+  })
+  assert.deepEqual(readSession(), session)
+  await api({ path: '/employee/login', method: 'POST' })
+  await assert.rejects(api({ path: '/employee/me' }, 'old'), /已失效/)
+  assert.equal(expired, 0)
+  await assert.rejects(api({ path: '/employee/me' }), /已失效/)
+  await assert.rejects(api({ path: '/employee/me' }), /已失效/)
+  assert.equal(expired, 2)
+  assert.deepEqual(requests.map(r => r[1]), [null, 'old', 'current', 'current'])
+})
+
+// 资料表单可能带入只读统计字段，提交时只提取可编辑值。
+test('资料处理保留零均价、区分未填价格并规范多张图片', () => {
+  const form = new FormData()
+  form.set('score', '5')
+  form.set('images', '/a.png\n /b.png, /c.png')
+  form.set('x', '114.28741')
+  assert.equal(profileValue(form).avgPrice, null)
+  form.set('avgPrice', '0')
+  const result = profileValue(form)
+  assert.equal(result.avgPrice, 0)
+  assert.equal(result.x, 114.28741)
+  assert.equal(result.images, '/a.png,/b.png,/c.png')
+  assert.equal('score' in result, false)
+})
+
+test('同名商圈按城市隔离，整市操作包含未标注商圈的店铺', () => {
+  const result = cities([
+    { city: '武汉', area: '中心', count: 3 }, { city: '天津', area: '中心', count: 2 },
+    { city: '武汉', area: '', count: 4 },
+  ])
+  assert.deepEqual(result.map(group => [group.city, group.count, group.areas.length]), [['武汉', 7, 2], ['天津', 2, 1]])
+})

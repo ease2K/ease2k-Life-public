@@ -1,6 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ChevronDown, LocateFixed, MapPin, X } from "lucide-react";
-import { useCity, locate as getCoordinates } from "../../api";
+import { request, useCity, locate as getCoordinates } from "../../api";
 import centers from "../../constants/cities.json";
 
 const popular = [
@@ -17,7 +18,6 @@ const popular = [
   "长沙",
   "苏州",
 ];
-const names = Object.keys(centers).sort((a, b) => a.localeCompare(b, "zh-CN"));
 
 // 在本机估算附近中心点，边界地区由用户确认，远离覆盖范围时不推荐。
 function nearby({ latitude, longitude }: GeolocationCoordinates) {
@@ -42,7 +42,17 @@ export function CityPicker() {
   const [message, report] = useState("");
   const [suggestions, suggest] = useState<string[]>([]);
   const term = input.trim().replace(/市$/, "");
-  const matches = names.filter((name) => name.includes(term));
+  // 手动选择可覆盖新城市，定位仍只使用本地已知的中心点。
+  const [opened, setOpened] = useState(false);
+  const cities = useQuery({
+    queryKey: ["shop-cities"],
+    queryFn: () => request<string[]>("/shop/of/cities"),
+    enabled: opened,
+    staleTime: 0,
+  });
+  const matches = [...new Set([...Object.keys(centers), ...(cities.data ?? [])])]
+    .filter((name) => name.includes(term))
+    .sort((a, b) => a.localeCompare(b, "zh-CN"));
 
   function select(name: string) {
     localStorage.setItem("review.city", name);
@@ -94,6 +104,7 @@ export function CityPicker() {
         className="row city"
         aria-haspopup="dialog"
         onClick={() => {
+          setOpened(true);
           dialog.current?.showModal();
           dialog.current?.querySelector(".cityList")?.scrollTo(0, 0);
         }}
@@ -107,6 +118,7 @@ export function CityPicker() {
         aria-label="选择城市"
         className="cityDialog"
         onClose={() => {
+          setOpened(false);
           attempt.current++;
           setBusy(false);
           report("");

@@ -859,6 +859,23 @@ paths:
                       data:
                         type: array
                         items: { $ref: '#/components/schemas/Shop' }
+  /shop/of/cities:
+    get:
+      tags: [商铺]
+      summary: 查询有点评商铺的城市
+      responses:
+        '200':
+          description: data 为去重后的非空城市名称
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { type: string, maxLength: 64 }
   /shop/of/search:
     get:
       tags: [商铺]

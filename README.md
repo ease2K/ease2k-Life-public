@@ -36,11 +36,11 @@ cd ease2k-Life-public
 cp .env.example .env
 ```
 
-**To check the code**, run `./start.command check`. It installs frontend dependencies, runs the standard tests and builds all three web apps without requiring application databases.
+**To check the code**, run `./start.command check`. It installs frontend dependencies, runs the standard tests and builds all four web apps without requiring application databases.
 
 **To run locally**, start MySQL 8+ and Redis and configure `.env`. Follow the [setup guide](GUIDE.md#首次准备本地库) to initialize two empty databases and a platform account using the MySQL client and `htpasswd`. Never rerun initialization on existing data. Launch with `./start.command`.
 
-[Reviews](http://127.0.0.1:5173/) · [Customer app](http://127.0.0.1:5174/) · [Admin console](http://127.0.0.1:5175/)
+[Reviews](http://127.0.0.1:5173/) · [Customer app](http://127.0.0.1:5174/) · [Admin console](http://127.0.0.1:5175/) · [Review admin](http://127.0.0.1:5176/)
 
 ## Place an order
 

@@ -1,4 +1,4 @@
-"""本地统一入口。一个 Life 后端和三个独立前端。"""
+"""本地统一入口。一个 Life 后端和四个独立前端。"""
 import argparse
 import base64
 import hashlib
@@ -27,6 +27,7 @@ WEB = {
     "review-web": (FRONTEND / "apps/review-web", 5173, "dev"),
     "customer": (FRONTEND / "apps/takeout-app", 5174, "dev:h5"),
     "admin": (FRONTEND / "apps/merchant-web", 5175, "dev"),
+    "review-admin": (FRONTEND / "apps/review-admin", 5176, "dev"),
 }
 MODULES = {
     "takeout": TAKEOUT / "takeout-service/target/takeout-service-1.0-SNAPSHOT.jar",

@@ -15,6 +15,7 @@ class BrandTest(unittest.TestCase):
         prefix, payload = image.attrib["href"].split(",", 1)
         self.assertEqual(prefix, "data:image/png;base64")
         png = base64.b64decode(payload, validate=True)
+        self.assertTrue((root / "frontend/apps/review-admin/public/favicon.svg").read_bytes() == svg)
         for version in ("frontend",):
             with self.subTest(version=version):
                 admin = root / version / "apps/merchant-web/public/favicon.svg"

@@ -1483,4 +1483,94 @@ class LifeIntegrationTest {
                 """, number, status, uid));
         return takeout.queryForObject("SELECT id FROM life_orders WHERE number=?", Long.class, number);
     }
+
+    /**
+     * 临时商铺先预热详情与附近索引，再验证平台写入权限、快照冲突及城市迁移。
+     * @throws Exception 隔离数据库或管理接口异常
+     */
+    @Test
+    @org.junit.jupiter.api.Order(Integer.MAX_VALUE - 7)
+    void reviewCatalog() throws Exception {
+        String platform = employee("life_platform");
+        String owner = employee("admin");
+        String root = "/admin/platform/catalog";
+        String types = root + "/categories";
+        String regions = root + "/regions";
+        String json = "application/json";
+        var mapper = new JsonMapper();
+        mvc.perform(get(types)).andExpect(status().isUnauthorized());
+        mvc.perform(post(types).header("token", owner).contentType(json).content("{}")).andExpect(status().isForbidden());
+        String create = """
+                {"name":"目录测试","sort":0}
+                """;
+        var created = mvc.perform(post(types).header("token", platform).contentType(json).content(create))
+                .andExpect(jsonPath("$.code").value(1)).andReturn().getResponse();
+        long type = mapper.readTree(created.getContentAsByteArray()).get("data").asLong();
+        mvc.perform(post(types).header("token", platform).contentType(json).content(create))
+                .andExpect(jsonPath("$.code").value(0));
+        var previous = java.util.Map.of("name", "目录测试", "sort", 0, "id", type, "count", 0);
+        mvc.perform(put(types + "/" + type).header("token", platform).contentType(json)
+                        .content(mapper.writeValueAsBytes(java.util.Map.of("original", previous, "name", "茶馆测试", "sort", 0))))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/shop-type/list")).andExpect(jsonPath("$.data[0].name").value("茶馆测试"));
+        String current = mapper.writeValueAsString(java.util.Map.of("name", "茶馆测试", "sort", 0, "id", type, "count", 0));
+        Shop shop = new Shop().setTypeId(1L).setName("原店").setAddress("旧址").setImages("/wuhan.svg")
+                .setCity("甲城").setArea("西区").setX(110d).setY(30d).setScore(45).setSold(12).setComments(9);
+        assertThat(shopService.save(shop)).isTrue();
+        // 目标城市也有同名商圈，单圈迁移必须按来源城市过滤，整市操作再一起迁走。
+        Shop other = new Shop().setTypeId(1L).setName("同名商圈店").setAddress("另一街道").setImages("/wuhan.svg")
+                .setCity("丙城").setArea("西区").setX(111d).setY(31d).setScore(40).setSold(0).setComments(0);
+        assertThat(shopService.save(other)).isTrue();
+        long id = shop.getId();
+        String path = root + "/shops/" + id;
+        String nearby = "/shop/of/type?x=110&y=30&radius=50&typeId=";
+        try {
+            mvc.perform(get("/shop/" + id)).andExpect(jsonPath("$.data.name").value("原店"));
+            mvc.perform(get(nearby + "1&city=甲城")).andExpect(jsonPath("$.data[0].id").value(id));
+            var response = mvc.perform(get(path).header("token", platform)).andExpect(jsonPath("$.code").value(1))
+                    .andReturn().getResponse();
+            var original = mapper.readTree(response.getContentAsByteArray()).get("data");
+            String edit = """
+                    {"original":%s,"value":{"name":"新店","typeId":%d,"city":"乙城市","area":"西区",
+                    "address":"新址","images":"/wuhan.svg","openHours":"全天","x":110,"y":30,"avgPrice":29,"score":1}}
+                    """.formatted(original, type);
+            mvc.perform(put(path).header("token", owner).contentType(json).content(edit)).andExpect(status().isForbidden());
+            mvc.perform(put(path).header("token", platform).contentType(json).content(edit.replace("/wuhan.svg", "//other")))
+                    .andExpect(jsonPath("$.code").value(0));
+            mvc.perform(put(path).header("token", platform).contentType(json).content(edit.replace(":110,", ":181,")))
+                    .andExpect(jsonPath("$.code").value(0));
+            mvc.perform(put(path).header("token", platform).contentType(json).content(edit)).andExpect(jsonPath("$.code").value(1));
+            mvc.perform(put(path).header("token", platform).contentType(json).content(edit)).andExpect(jsonPath("$.code").value(0));
+            mvc.perform(get("/shop/" + id)).andExpect(jsonPath("$.data.name").value("新店"))
+                    .andExpect(jsonPath("$.data.score").value(45)).andExpect(jsonPath("$.data.sold").value(12));
+            mvc.perform(get(nearby + "1&city=甲城")).andExpect(jsonPath("$.data.length()").value(0));
+            mvc.perform(get(nearby + type + "&city=乙城")).andExpect(jsonPath("$.data[0].id").value(id));
+            mvc.perform(get(types).header("token", platform)).andExpect(jsonPath("$.data[0].count").value(1));
+            mvc.perform(delete(types + "/" + type).header("token", platform).contentType(json).content(current))
+                    .andExpect(jsonPath("$.code").value(0));
+            mvc.perform(get(regions).header("token", platform)).andExpect(jsonPath("$.data[?(@.city == '乙城')].area")
+                    .value(org.hamcrest.Matchers.contains("西区")));
+            String move = """
+                    {"source":{"city":"乙城","area":"西区","count":1},"wholeCity":false,"city":"丙城","area":"北区"}
+                    """;
+            mvc.perform(put(regions).header("token", platform).contentType(json).content(move.replace(":1}", ":2}")))
+                    .andExpect(jsonPath("$.code").value(0));
+            mvc.perform(put(regions).header("token", platform).contentType(json).content(move))
+                    .andExpect(jsonPath("$.code").value(1));
+            mvc.perform(put(regions).header("token", platform).contentType(json).content("""
+                    {"source":{"city":"丙城","area":"","count":2},"wholeCity":true,"city":"丁城"}
+                    """)).andExpect(jsonPath("$.code").value(1));
+            mvc.perform(get("/shop/of/cities")).andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.hasItem("丁城")));
+            mvc.perform(get("/shop/" + id)).andExpect(jsonPath("$.data.city").value("丁城"))
+                    .andExpect(jsonPath("$.data.area").value("北区"));
+            mvc.perform(get("/shop/" + other.getId())).andExpect(jsonPath("$.data.city").value("丁城"))
+                    .andExpect(jsonPath("$.data.area").value("西区")).andExpect(jsonPath("$.data.address").value("另一街道"));
+            mvc.perform(get(nearby + type + "&city=丁城")).andExpect(jsonPath("$.data[0].id").value(id));
+        } finally {
+            shopService.removeById(id);
+            shopService.removeById(other.getId());
+        }
+        mvc.perform(delete(types + "/" + type).header("token", platform).contentType(json).content(current))
+                .andExpect(jsonPath("$.code").value(1));
+    }
 }

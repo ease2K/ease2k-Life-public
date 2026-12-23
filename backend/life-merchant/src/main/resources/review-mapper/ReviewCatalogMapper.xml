@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.life.merchant.mapper.ReviewCatalogMapper">
+    <select id="categories" resultType="com.ease2k.life.merchant.ReviewCatalogService$Category">
+        SELECT t.id, t.name, t.sort, COUNT(s.id) AS count
+        FROM tb_shop_type t LEFT JOIN tb_shop s ON s.type_id = t.id
+        GROUP BY t.id, t.name, t.sort ORDER BY t.sort, t.id
+    </select>
+
+    <!-- 旧数据可能未填写区域，空值和空字符串归入同一组。 -->
+    <select id="regions" resultType="com.ease2k.life.merchant.ReviewCatalogService$Region">
+        SELECT COALESCE(city, '') AS city, COALESCE(area, '') AS area, COUNT(*) AS count
+        FROM tb_shop GROUP BY COALESCE(city, ''), COALESCE(area, '') ORDER BY 1, 2
+    </select>
+
+    <update id="moveRegion">
+        UPDATE tb_shop SET city=#{targetCity}
+        <if test="!wholeCity">, area=#{targetArea}</if>
+        WHERE id IN
+        <foreach collection="rows" item="shop" open="(" separator="," close=")">#{shop.id}</foreach>
+    </update>
+
+    <select id="lockRegion" resultType="com.ease2k.life.merchant.entity.Shop">
+        SELECT id, city, area, type_id, x, y FROM tb_shop
+        WHERE (city = #{city} OR (city IS NULL AND #{city} = ''))
+        <if test="!wholeCity">
+            AND (area = #{area} OR (area IS NULL AND #{area} = ''))
+        </if>
+        ORDER BY id FOR UPDATE
+    </select>
+</mapper>

@@ -20,6 +20,14 @@ public class ShopDiscoveryService {
     private final ShopDiscoveryMapper mapper;
 
     /**
+     * 只向城市选择器提供已入驻的城市名称。
+     * @return 城市名称
+     */
+    public List<String> cities() {
+        return mapper.cities();
+    }
+
+    /**
      * 限制关键词数量和长度，避免无界拼接查询条件。
      * @param keyword 输入短语
      * @param city 城市

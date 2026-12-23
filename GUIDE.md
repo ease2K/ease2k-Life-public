@@ -4,15 +4,16 @@
 
 ## 工程与构建
 
-根目录使用 Maven 构建后端，单体入口为 `com.ease2k.life.server.LifeApplication`。在 `frontend` 目录运行 `npm ci` 后可以分别启动和构建三个应用。统一检查仍使用根目录的 `./start.command check`。
+根目录使用 Maven 构建后端，单体入口为 `com.ease2k.life.server.LifeApplication`。在 `frontend` 目录运行 `npm ci` 后可以分别启动和构建四个应用。统一检查仍使用根目录的 `./start.command check`。
 
 | 应用 | 开发命令 | 构建命令 |
 |---|---|---|
 | review-web | npm run dev:review | npm run build:review |
 | takeout-app | npm run dev:takeout | npm run build:takeout |
 | merchant-web | npm run dev:merchant | npm run build:merchant |
+| review-admin | npm run dev:review-admin | npm run build:review-admin |
 
-原 `build:customer` 和 `build:admin` 保留为别名。平台管理员仍从商家后台登录。单独在 `backend/life-takeout` 下构建时用 `mvn -Pstandalone verify` 同时聚合公共模块。
+原 `build:customer` 和 `build:admin` 保留为别名。平台管理员可独立登录点评管理端，原商家后台入口保留。单独在 `backend/life-takeout` 下构建时用 `mvn -Pstandalone verify` 同时聚合公共模块。
 
 ## 本地启动
 
@@ -27,7 +28,7 @@ cp .env.example .env
 1. 准备 JDK 21、Maven 3.9、Node.js 22.12+、npm、Python 3.9+。脚本也能发现本机 Maven Wrapper 缓存中的 Maven 3.9。
 2. 启动本地 MySQL 3306、Redis 6379。使用独立的 ease2k_life_review、ease2k_life_takeout 和 Redis 9 号库。新环境先按下文初始化。不要对已有库重放初始化 SQL。先停止占用下表端口的原开发服务。
 3. 在本机 `.env` 填写 MYSQL_USER、MYSQL_PASSWORD 和 REDIS_PASSWORD。外卖默认复用数据库账号，可单独设置 EASE2K_DATASOURCE_USERNAME 和 EASE2K_DB_PASSWORD。邮箱验证码登录需要自己的邮件服务，填写 MAIL_HOST、MAIL_PORT、MAIL_USERNAME、MAIL_PASSWORD 和 MAIL_FROM。进程环境变量优先于 .env。
-4. 在 macOS 双击 **start.command**，或在根目录运行 `./start.command`。终端显示三个网页都已就绪后打开 [测试餐厅](http://127.0.0.1:5173/shops/25)。在该终端按 Ctrl+C 停止本次启动的服务。
+4. 在 macOS 双击 **start.command**，或在根目录运行 `./start.command`。终端显示四个网页都已就绪后打开 [测试餐厅](http://127.0.0.1:5173/shops/25)。在该终端按 Ctrl+C 停止本次启动的服务。
 
 | 应用 | 本地地址 | 源码 |
 | --- | --- | --- |
@@ -35,10 +36,11 @@ cp .env.example .env
 | 更新日志 | http://127.0.0.1:5173/changelog | [CHANGELOG.md](CHANGELOG.md) |
 | 顾客点餐 H5 | http://127.0.0.1:5174 | frontend/apps/takeout-app |
 | Life 统一管理后台 | http://127.0.0.1:5175 | frontend/apps/merchant-web |
+| 点评管理端 | http://127.0.0.1:5176 | frontend/apps/review-admin |
 | 点评兼容入口 | http://127.0.0.1:8081/shop/25/takeout/status | backend/life-review |
 | Life 主入口 | http://127.0.0.1:8080/user/shop/status | backend/life-server |
 
-启动时按 `frontend/package-lock.json` 一次安装三端依赖，打包并启动一个 life-server，等待外卖分类与点评分类两个接口均返回成功后启动网页。统一管理后台在联合启动时使用 5175。后端日志在 `.life/life.log`，启动失败时会关闭本轮创建的服务。脚本不操作原项目进程，不初始化数据库，不切换门店营业状态。Life 的业务库与缓存同原项目分开，操作订单仅影响 Life 副本。外卖签名密钥如未配置会首次生成并保存在 .life/，原外卖登录可能需要重新登录。请勿共享 .life/、.env 或本机启动配置。
+启动时按 `frontend/package-lock.json` 一次安装四端依赖，打包并启动一个 life-server，等待外卖分类与点评分类两个接口均返回成功后启动网页。统一管理后台在联合启动时使用 5175。后端日志在 `.life/life.log`，启动失败时会关闭本轮创建的服务。脚本不操作原项目进程，不初始化数据库，不切换门店营业状态。Life 的业务库与缓存同原项目分开，操作订单仅影响 Life 副本。外卖签名密钥如未配置会首次生成并保存在 .life/，原外卖登录可能需要重新登录。请勿共享 .life/、.env 或本机启动配置。
 
 ## 首次准备本地库
 
@@ -88,6 +90,27 @@ python3 scripts/init_platform.py
 - 下单冻结区县，商家接单后进入待派。每 5 秒扫描最多 100 个到期任务。优先匹配同区骑手，其次是不限区县的骑手；同组优先负载率低、上次派单早、员工编号小的骑手。无编码只匹配不限区县者。派单即占用运力，接单等待上限 2 分钟。拒单或超时释放运力，自动重派跳过本单已拒单或超时的骑手，缺少候选时 30 秒后重试。
 - 店长在取餐前可手动指派或转派其他符合条件的在线骑手，沟通后也可重新指定曾拒单的骑手。已接单的骑手无法继续时，由店长转派或商家接管。订单管理中的「商家自送」会解除当前指派。商家取消、完成和原超时完成均同步释放运力。最近 30 条派单记录供店长核对。
 - `life_rider` 保存资格和负载，`life_delivery_task` 以订单为主键，`life_dispatch_log` 按订单和任务版本记录动作。派单依据门店、区县、运力和派单时间，未使用地图定位、路线规划或实时轨迹。
+
+## 点评管理端
+
+在 Life 后端运行时，进入 `frontend` 运行 `npm run dev:review-admin`，访问 [点评管理端](http://127.0.0.1:5176/)。也可通过根目录联合启动。开发和本地预览将同源 `/api/` 转到 8080 的 `/admin/`。构建产物位于 `frontend/apps/review-admin/dist`，独立托管需配置相同的代理规则。
+
+- 使用已有平台账号。登录、刷新和重新聚焦时通过 `/employee/me` 核验角色。首次登录若要求改密，保存后重新登录。店长、员工仍使用 5175。
+- 商铺管理支持按名称、编号、地址、城市和服务状态筛选，开通、停用或恢复外卖。入驻审核默认只看待审核，审核意见对申请人可见。开通时核实经营权，初始密码仅展示一次。
+- 5176 与 5175 的浏览器会话独立。店长账号维护、经营报表和审计记录仍在原后台。
+
+### 点评商铺目录
+
+平台在 5176 的「商铺管理」中选择「编辑资料」。商铺名称、分类、城市、商圈、地址、经纬度、人均消费、营业时间及图片只写入点评库。图片每行一条，使用站内绝对路径或 HTTPS 地址。保存时对比编辑前的资料，若其他人已更新，请重新打开表单。评分、销量和评价数量由原业务维护。
+
+| 平台接口 | 用途 |
+| --- | --- |
+| `GET /admin/platform/catalog/shops/{id}`、`PUT /admin/platform/catalog/shops/{id}` | 读取资料，提交 `original` 和 `value` 两份快照 |
+| `GET /admin/platform/catalog/categories`、`POST /admin/platform/catalog/categories` | 列出分类与商铺数，提交 `name` 和非负整数 `sort` 新建分类 |
+| `PUT /admin/platform/catalog/categories/{id}`、`DELETE /admin/platform/catalog/categories/{id}` | 编辑时一并提交 `original`，删除时直接提交原分类对象，仅允许移除未使用分类 |
+| `GET /admin/platform/catalog/regions`、`PUT /admin/platform/catalog/regions` | 按城市和商圈统计，调整时提交原分组 `source`、整市标志 `wholeCity`、目标 `city` 和 `area` |
+
+城市和区域沿用 `tb_shop.city` 和 `area`，区域指商圈。为第一家商铺填写新地名即可新增分组，最后一家迁走后空分组自动消失。整市调整时 `source.area` 为空字符串，`source.count` 为全市商铺数，保留各店商圈。单个商圈可更名或迁移到其他城市。提交时重新核对影响数量，地址与坐标需要单独核实。点评用户端打开选城面板时通过 `GET /shop/of/cities` 补充有商铺的城市，本地定位候选保持原规则。
 
 ## Life 统一管理后台
 
@@ -169,7 +192,7 @@ python3 scripts/init_platform.py
 
 ## H5 构建
 
-手动构建时在 Life 根目录运行 `npm --prefix frontend ci`，再运行 `npm --prefix frontend test` 和 `npm --prefix frontend run build`。单端构建可分别使用 `build:review`、`build:customer`、`build:admin`。锁文件采用嵌套安装，保留三端独立的 React 和 Vite 版本。
+手动构建时在 Life 根目录运行 `npm --prefix frontend ci`，再运行 `npm --prefix frontend test` 和 `npm --prefix frontend run build`。单端构建可分别使用 `build:review`、`build:review-admin`、`build:customer`、`build:admin`。锁文件采用嵌套安装，保留四端独立的 React 和 Vite 版本。
 
 统一入口使用当前 Taro Doctor 随包提供的本地校验规则，无需联网拉取配置规则。仍会校验项目配置。单独构建 H5 可在 frontend/apps/takeout-app 下运行 `node ../../../scripts/taro-local.cjs build --type h5`，加 `--watch` 启动开发服务。原项目 npm 脚本保留原有的联网校验行为。
 
@@ -272,4 +295,4 @@ python3 scripts/init_platform.py
 - `python3 scripts/check_monolith.py --mq` 额外启动一次性 RabbitMQ 和 Kafka，验证跨店通知隔离、失败队列、延迟补投、配送补偿、历史与统计重放。需本机 Docker 已启动并已有 `rabbitmq:4.2.4-management`、`apache/kafka:4.1.1` 镜像。仅绑定随机回环端口，不拉取镜像、不复用业务队列。
 - `./start.command doctor` 检查命令、端口及配置是否存在，不登录数据库。
 - `python3 -m unittest discover -s scripts -v` 单独验证启动逻辑，无需数据库。
-- `./start.command check` 执行 Maven verify、运行依赖比对、启动器测试、外卖更新日志检查，以及三个前端构建。依赖外部服务的集成测试需要另行准备隔离的 MySQL 和 Redis。
+- `./start.command check` 执行 Maven verify、运行依赖比对、启动器测试、外卖更新日志检查，以及四个前端构建。依赖外部服务的集成测试需要另行准备隔离的 MySQL 和 Redis。

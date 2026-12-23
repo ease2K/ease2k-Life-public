@@ -16,6 +16,15 @@ public class ShopDiscoveryController {
     private final ShopDiscoveryService discovery;
 
     /**
+     * 手动选城可以使用平台新录入的城市。
+     * @return 有商铺的城市列表
+     */
+    @GetMapping("/cities")
+    public Result cities() {
+        return Result.ok(discovery.cities());
+    }
+
+    /**
      * 多关键词筛选商铺。
      * @param q 关键词短语
      * @param city 城市

@@ -1,4 +1,4 @@
-"""不访问真实数据库、订单或端口，模拟单体后端与三个前端的启动与故障。"""
+"""不访问真实数据库、订单或端口，模拟单体后端与四个前端的启动与故障。"""
 import os
 from pathlib import Path
 import tempfile
@@ -70,15 +70,15 @@ class LauncherTest(unittest.TestCase):
     @patch.object(life.sp, "Popen")
     @patch.object(life, "stop")
     def test_launch(self, stop, popen, ready, sleep):
-        # 单个后端先启动，五个端口不冲突，前端不继承后端密钥。
+        # 单个后端先启动，六个端口不冲突，前端不继承后端密钥。
         popen.return_value.poll.return_value = None
         sleep.side_effect = [None, None, KeyboardInterrupt]
         with tempfile.TemporaryDirectory() as folder, patch.object(life, "STATE", Path(folder)):
             with self.assertRaises(KeyboardInterrupt):
                 life.start({"MAIL_PASSWORD": "example", "EASE2K_USER_SECRET_KEY": "example",
                             "MQ_RABBIT_ENABLED": "true", "MQ_RABBIT_PASSWORD": "example"})
-        self.assertEqual([a.args[1] for a in ready.call_args_list], [8080, 8081, 5173, 5174, 5175])
-        self.assertEqual(len(stop.call_args.args[0]), 4)
+        self.assertEqual([a.args[1] for a in ready.call_args_list], [8080, 8081, 5173, 5174, 5175, 5176])
+        self.assertEqual(len(stop.call_args.args[0]), 5)
         envs = [a.kwargs["env"] for a in popen.call_args_list]
         self.assertEqual([a.args[0][0] for a in popen.call_args_list].count("java"), 1)
         self.assertIn(life.SERVER, popen.call_args_list[0].args[0])
@@ -88,7 +88,9 @@ class LauncherTest(unittest.TestCase):
         self.assertIn("MQ_RABBIT_PASSWORD", envs[0])
         for env in envs[1:]:
             self.assertFalse(env.keys() & (life.REVIEW_KEYS | life.TAKEOUT_KEYS))
-        self.assertIn("5175", popen.call_args.args[0])
+        self.assertIn("5175", popen.call_args_list[3].args[0])
+        self.assertIn("5176", popen.call_args_list[4].args[0])
+        self.assertEqual(popen.call_args_list[4].kwargs["cwd"], life.FRONTEND / "apps/review-admin")
         self.assertEqual(popen.call_args_list[2].args[0], life.taro("h5", watch=True))
 
     @patch.object(life, "maven", return_value="mvn")
@@ -97,7 +99,7 @@ class LauncherTest(unittest.TestCase):
         with patch.object(life, "listening", side_effect=lambda p: p in (8080, 8081)):
             life.preflight("frontend")
             maven.assert_not_called()
-        with patch.object(life, "listening", side_effect=lambda p: p in (3306, 6379, 5173, 5174, 5175)):
+        with patch.object(life, "listening", side_effect=lambda p: p in (3306, 6379, 5173, 5174, 5175, 5176)):
             life.preflight("backend")
 
     def test_independent_launch(self):
@@ -115,7 +117,7 @@ class LauncherTest(unittest.TestCase):
                     self.assertIn("--spring.profiles.active=dev", spawn.call_args.args[0])
 
     def test_workspace_install(self):
-        # 模拟三个应用共用一次安装，变更共享包声明或缺失链接都要重新准备依赖。
+        # 模拟四个应用共用一次安装，变更共享包声明或缺失链接都要重新准备依赖。
         with tempfile.TemporaryDirectory() as folder, patch.object(life, "run") as run:
             root = Path(folder)
             web = {}

@@ -1,0 +1,168 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { createRoot } from 'react-dom/client'
+import { ClipboardCheck, MapPinned, Tags, KeyRound, LogOut, Store } from 'lucide-react'
+import { api, message, readSession, routes, sessionKey, type Access, type Session } from './platform'
+import Directory from './Directory'
+import { Categories, Regions } from './Catalog'
+import '@life/shared-theme'
+import './style.css'
+
+const menu = [
+  { id: 'shops', title: '商铺管理', icon: Store },
+  { id: 'categories', title: '分类管理', icon: Tags },
+  { id: 'regions', title: '城市与区域', icon: MapPinned },
+  { id: 'applications', title: '入驻审核', icon: ClipboardCheck },
+  { id: 'password', title: '修改密码', icon: KeyRound },
+]
+
+function Brand() {
+  return <div className="brand"><img src="/favicon.svg" alt="" />ease2k Review</div>
+}
+
+function App() {
+  const [session, setSession] = useState(readSession)
+  const [access, setAccess] = useState<Access>()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [hash, setHash] = useState(location.hash)
+
+  function logout(reason: string) {
+    sessionStorage.removeItem(sessionKey)
+    setSession(null)
+    setAccess(undefined)
+    setError(reason)
+    location.hash = ''
+  }
+
+  useEffect(() => {
+    const change = () => setHash(location.hash)
+    const expired = () => logout('登录已过期或权限已变更，请重新登录')
+    window.addEventListener('hashchange', change)
+    window.addEventListener('review-admin-expired', expired)
+    return () => {
+      window.removeEventListener('hashchange', change)
+      window.removeEventListener('review-admin-expired', expired)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!session) return
+    let request: AbortController | undefined
+    async function verify() {
+      request?.abort()
+      const current = new AbortController()
+      request = current
+      try {
+        const result = await api<Access>({ path: '/employee/me', signal: current.signal })
+        if (current.signal.aborted) return
+        if (result?.role !== 'PLATFORM') return logout('仅限平台管理员登录，门店账号请使用商家后台')
+        setAccess(result)
+        setError('')
+      } catch (failure) {
+        if (!current.signal.aborted && readSession()) {
+          setAccess(undefined)
+          setError(message(failure))
+        }
+      }
+    }
+    void verify()
+    window.addEventListener('focus', verify)
+    const timer = setInterval(() => { if (!document.hidden) void verify() }, 30000)
+    return () => {
+      request?.abort()
+      window.removeEventListener('focus', verify)
+      clearInterval(timer)
+    }
+  }, [session])
+
+  async function login(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    setBusy(true)
+    setError('')
+    try {
+      const username = String(data.get('username')).trim()
+      if (!username) throw new Error('请输入平台账号')
+      const result = await api<Session>({ path: '/employee/login', method: 'POST', body: { username, password: data.get('password') } })
+      if (!result?.token || !result.id) throw new Error('登录信息不完整，请重新登录')
+      const next = { id: result.id, token: result.token, userName: username }
+      sessionStorage.setItem(sessionKey, JSON.stringify(next))
+      setSession(next)
+    } catch (failure) {
+      setError(message(failure))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!session || !access) return <main className="entry">
+    <section><Brand /><h1>点评管理端</h1>
+      {error && <p className="life-error" role="alert">{error}</p>}
+      {session ? error ? <div className="actions">
+        <button onClick={() => setSession(readSession())}>重试</button>
+        <button onClick={() => logout('')}>返回登录</button>
+      </div> : <p role="status">正在核验平台权限…</p> :
+        <form onSubmit={login}>
+          <label>平台账号<input name="username" autoComplete="username" required /></label>
+          <label>密码<input type="password" name="password" autoComplete="current-password" required /></label>
+          <button className="primary" disabled={busy}>{busy ? '正在登录…' : '登录'}</button>
+        </form>}
+    </section>
+  </main>
+
+  const allowed = menu.filter(item => routes(access).includes(item.id))
+  const current = allowed.find(item => hash === '#/' + item.id) ?? allowed[0]
+  return <div className="shell">
+    <aside>
+      <Brand />
+      <nav aria-label="点评管理">{allowed.map(({ id, title, icon: Icon }) =>
+        <a key={id} href={'#/' + id} aria-current={current.id === id ? 'page' : undefined}>
+          <Icon size={18} />{title}
+        </a>)}</nav>
+      <div className="account"><strong>{session.userName}</strong>平台管理员
+        <button onClick={() => logout('')}><LogOut size={16} />退出登录</button>
+      </div>
+    </aside>
+    <main>
+      <header><small>点评管理端</small><h1>{current.title}</h1></header>
+      {current.id === 'password'
+        ? <Password session={session} required={!!access.mustChange} done={() => logout('密码已更新，请重新登录')} />
+        : current.id === 'categories' ? <Categories />
+        : current.id === 'regions' ? <Regions />
+        : <Directory key={current.id} resource={current.id === 'shops' ? 'shops' : 'applications'} />}
+    </main>
+  </div>
+}
+
+function Password({ session, required, done }: { session: Session; required: boolean; done: () => void }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function change(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const newPassword = data.get('newPassword')
+    if (newPassword !== data.get('confirm')) return setError('两次输入的新密码不一致')
+    setBusy(true)
+    try {
+      await api({ path: '/employee/editPassword', method: 'PUT', body: {
+        empId: session.id, oldPassword: data.get('oldPassword'), newPassword,
+      } })
+      done()
+    } catch (failure) {
+      setError(message(failure))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <form className="password" onSubmit={change}>
+    {required && <strong>请先完成改密，再进入管理端。</strong>}
+    <label>当前密码<input type="password" name="oldPassword" autoComplete="current-password" required /></label>
+    <label>新密码<input type="password" name="newPassword" autoComplete="new-password" minLength={6} required />
+      <small>至少 6 位，包含大小写字母、数字和特殊字符。</small></label>
+    <label>确认新密码<input type="password" name="confirm" autoComplete="new-password" required /></label>
+    {error && <p className="life-error" role="alert">{error}</p>}
+    <button className="primary" disabled={busy}>保存并重新登录</button>
+  </form>
+}
+
+createRoot(document.getElementById('root')!).render(<App />)

@@ -11,6 +11,13 @@ import java.util.List;
  */
 public interface ShopDiscoveryMapper {
     /**
+     * 补充静态定位中心表未覆盖的城市，不公开商铺统计。
+     * @return 已有商铺的城市名称
+     */
+    @org.apache.ibatis.annotations.Select("SELECT DISTINCT city FROM tb_shop WHERE city IS NOT NULL AND city <> '' ORDER BY city")
+    List<String> cities();
+
+    /**
      * 每个词都须命中至少一个字段，综合排序优先完整店名、店名前缀和店名包含。
      * @param terms 以空白拆分的关键词
      * @param phrase 去除首尾空白的原短语
