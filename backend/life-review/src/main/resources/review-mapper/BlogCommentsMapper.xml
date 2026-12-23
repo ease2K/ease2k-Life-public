@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.review.mapper.BlogCommentsMapper">
+
+    <!-- 锁定正常评论，回复还须属于本篇可见的根评论。 -->
+    <select id="lockComment" resultType="com.ease2k.review.entity.BlogComments">
+        SELECT c.* FROM tb_blog_comments c
+        WHERE c.blog_id=#{blogId} AND c.id=#{id} AND c.status=0
+        AND (c.parent_id=0 OR EXISTS (SELECT 1 FROM tb_blog_comments p
+            WHERE p.id=c.parent_id AND p.parent_id=0 AND p.blog_id=c.blog_id AND p.status IN (0,3)))
+        FOR UPDATE
+    </select>
+
+    <!-- 根评论被隐藏时，其回复也不计入总数。 -->
+    <select id="visibleCount" resultType="_int">
+        SELECT COUNT(*) FROM tb_blog_comments c
+        LEFT JOIN tb_blog_comments p ON p.id=c.parent_id AND p.blog_id=c.blog_id
+        WHERE c.blog_id=#{blogId} AND c.status=0 AND (c.parent_id=0 OR (p.parent_id=0 AND p.status IN (0,3)))
+    </select>
+
+    <!-- 已删除的根评论仅在有可见回复时占位，隐藏原作者和内容。 -->
+    <select id="comments" resultType="com.ease2k.review.dto.CommentView">
+        SELECT c.id,c.parent_id,c.answer_id,c.create_time,c.status=3 AS deleted,
+               IF(c.status=0,c.content,NULL) AS content, IF(c.status=0,c.user_id,NULL) AS user_id,
+               u.nick_name AS name, au.nick_name AS answer_name,
+               IF(c.status=0,COALESCE(c.liked,0),0) AS liked, COALESCE(r.n,0) AS replies
+        FROM tb_blog_comments c
+        LEFT JOIN tb_user u ON u.id=c.user_id AND c.status=0
+        LEFT JOIN tb_blog_comments a ON a.id=c.answer_id AND a.blog_id=c.blog_id AND a.status=0
+        LEFT JOIN tb_user au ON au.id=a.user_id
+        LEFT JOIN tb_blog_comments p ON p.id=c.parent_id AND p.blog_id=c.blog_id AND p.parent_id=0
+        LEFT JOIN (SELECT parent_id,COUNT(*) n FROM tb_blog_comments
+                   WHERE blog_id=#{blogId} AND status=0 AND parent_id>0 GROUP BY parent_id) r
+                   ON r.parent_id=c.id
+        WHERE c.blog_id=#{blogId} AND c.parent_id=#{parent}
+          AND ((#{parent}=0 AND (c.status=0 OR (c.status=3 AND r.n>0)))
+               OR (#{parent}>0 AND p.status IN (0,3) AND c.status=0))
+        ORDER BY <if test="hot">liked DESC,</if> c.create_time DESC,c.id DESC
+        LIMIT #{offset},#{limit}
+    </select>
+</mapper>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.review.mapper.VoucherOrderMapper">
+
+    <!-- 以请求受理时间判断活动区间，库存检查与扣减在同一语句内完成。 -->
+    <update id="deduct">
+        UPDATE tb_seckill_voucher s JOIN tb_voucher v ON v.id = s.voucher_id
+        SET s.stock = s.stock - 1
+        WHERE s.voucher_id = #{id} AND v.status = 1 AND v.type = 1 AND s.stock > 0
+          AND s.begin_time &lt;= #{time} AND s.end_time > #{time}
+    </update>
+
+    <!-- 订单号转为字符串，避免前端丢失精度。 -->
+    <select id="mine" resultType="map">
+        SELECT CAST(o.id AS CHAR) AS id, o.voucher_id AS voucherId, v.title, o.status,
+               DATE_FORMAT(o.create_time, '%Y-%m-%d %H:%i:%s') AS createTime
+        FROM tb_voucher_order o LEFT JOIN tb_voucher v ON v.id = o.voucher_id
+        WHERE o.user_id = #{user} ORDER BY o.id DESC LIMIT 10 OFFSET #{offset}
+    </select>
+</mapper>

@@ -10,6 +10,13 @@ MODULES = ("life-common", "life-user", "life-merchant", "life-marketing", "life-
 
 
 class ModuleBoundaries(unittest.TestCase):
+    def test_mapper_dynamic_sql_in_xml(self):
+        # 保留简单注解，防止动态脚本重新写入 Mapper 接口。
+        for module in MODULES:
+            root = ROOT / "backend" / module / "src/main/java"
+            for path in root.rglob("*Mapper.java"):
+                self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?i)<script\b", path)
+
     def test_mapper_ownership(self):
         # 多个模块沿用相同包名，按源码所在模块判定归属。
         owners = {}

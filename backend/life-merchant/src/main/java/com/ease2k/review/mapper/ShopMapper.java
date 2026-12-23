@@ -30,18 +30,5 @@ public interface ShopMapper extends BaseMapper<Shop> {
      * @param size 页大小
      * @return 当前页商铺
      */
-    @Select("""
-            <script>
-            SELECT s.*, 12745595.121712 * ASIN(SQRT(LEAST(1,
-              POW(SIN(RADIANS(s.y - #{y}) / 2), 2) +
-              COS(RADIANS(#{y})) * COS(RADIANS(s.y)) * POW(SIN(RADIANS(s.x - #{x}) / 2), 2)
-            ))) AS distance
-            FROM tb_shop s WHERE s.x BETWEEN -180 AND 180 AND s.y BETWEEN -85.05112878 AND 85.05112878
-            <if test="typeId != 0">AND s.type_id = #{typeId}</if>
-            <if test="city != null">AND s.city = #{city}</if>
-            HAVING distance &lt;= #{radius}
-            ORDER BY distance, id LIMIT #{offset}, #{size}
-            </script>
-            """)
     List<Shop> nearby(int typeId, String city, double x, double y, int radius, int offset, int size);
 }

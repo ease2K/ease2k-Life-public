@@ -19,8 +19,11 @@ public interface DishMapper {
     /** 批量查询整份菜单的在售菜品。 */
     List<Dish> listMenu();
 
-    /** 分类删除时只检查是否有关联菜品。 */
-    @Select("SELECT EXISTS(SELECT 1 FROM dish WHERE category_id = #{categoryId})")
+    /**
+     * 分类删除前检查关联菜品。
+     * @param categoryId 分类编号
+     * @return 是否存在关联菜品
+     */
     boolean existsByCategoryId(Long categoryId);
 
     /** 按主键顺序锁定整批菜品，供删除前校验。 */

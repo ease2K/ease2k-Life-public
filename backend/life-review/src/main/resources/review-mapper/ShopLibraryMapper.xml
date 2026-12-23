@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.review.mapper.ShopLibraryMapper">
+
+    <select id="favorite" resultType="_boolean">
+        SELECT EXISTS(SELECT 1 FROM tb_shop_favorite WHERE user_id=#{user} AND shop_id=#{shop})
+    </select>
+
+    <!-- 重复收藏保留原时间，避免重试改变排序。 -->
+    <insert id="save">
+        INSERT INTO tb_shop_favorite(user_id,shop_id,recorded_at)
+        VALUES(#{user},#{shop},UTC_TIMESTAMP(6))
+        ON DUPLICATE KEY UPDATE shop_id=#{shop}
+    </insert>
+
+    <!-- 重复浏览刷新时间。 -->
+    <insert id="visit">
+        INSERT INTO tb_shop_history(user_id,shop_id,recorded_at)
+        VALUES(#{user},#{shop},UTC_TIMESTAMP(6))
+        ON DUPLICATE KEY UPDATE recorded_at=UTC_TIMESTAMP(6)
+    </insert>
+
+    <!-- 同一账号持锁写入，每次只需淘汰第 101 条记录。 -->
+    <delete id="trim">
+        DELETE FROM tb_shop_history WHERE user_id=#{user} AND shop_id IN
+          (SELECT shop_id FROM (SELECT shop_id FROM tb_shop_history WHERE user_id=#{user}
+            ORDER BY recorded_at DESC,shop_id DESC LIMIT 100,1) expired)
+    </delete>
+
+    <!-- 表名只从收藏和历史两张表中选择。 -->
+    <select id="list" resultType="com.ease2k.review.entity.Shop">
+        SELECT s.* FROM
+        <choose>
+            <when test="history">tb_shop_history</when>
+            <otherwise>tb_shop_favorite</otherwise>
+        </choose>
+        r JOIN tb_shop s ON s.id=r.shop_id WHERE r.user_id=#{user}
+        ORDER BY r.recorded_at DESC,r.shop_id DESC LIMIT #{offset},10
+    </select>
+
+    <!-- 省略商铺时仅清空当前账号的历史。 -->
+    <delete id="forget">
+        DELETE FROM tb_shop_history WHERE user_id=#{user}
+        <if test="shop != null">AND shop_id=#{shop}</if>
+    </delete>
+</mapper>

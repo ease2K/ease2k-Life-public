@@ -71,13 +71,13 @@ public interface EmployeeMapper {
      * @param id 员工编号
      * @return 当前权限和会话版本
      */
-    @Select(databaseId = "life", value = "select e.id, e.username, e.status, e.permission_mask, "
-            + "concat('life:',s.revision) as session_version,s.must_change from employee e "
-            + "join life_account_security s on s.employee_id=e.id where e.id=#{id}")
-    @Select("select id, username, status, permission_mask from employee where id = #{id}")
     Employee getAccessById(@Param("id") Long id);
 
-    /** 更新权限位掩码，并自动填充修改人和修改时间。 */
+    /**
+     * 更新权限位掩码，并自动填充修改人和修改时间。
+     * @param employee 员工编号和权限位掩码
+     * @return 更新行数
+     */
     @Update("update employee set permission_mask = #{permissionMask}, update_time = #{updateTime}, "
             + "update_user = #{updateUser} where id = #{id}")
     @AutoFill(value = com.ease2k.enumeration.OperationType.UPDATE)

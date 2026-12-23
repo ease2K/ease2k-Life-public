@@ -1,7 +1,8 @@
 package com.ease2k.review.mapper;
 
 import com.ease2k.review.entity.Shop;
-import org.apache.ibatis.annotations.*;
+import org.apache.ibatis.annotations.Delete;
+import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
 
@@ -31,7 +32,6 @@ public interface ShopLibraryMapper {
      * @param shop 商铺 ID
      * @return 是否收藏
      */
-    @Select("SELECT EXISTS(SELECT 1 FROM tb_shop_favorite WHERE user_id=#{user} AND shop_id=#{shop})")
     boolean favorite(long user, long shop);
 
     /**
@@ -39,7 +39,6 @@ public interface ShopLibraryMapper {
      * @param user 登录账号
      * @param shop 商铺 ID
      */
-    @Insert("INSERT INTO tb_shop_favorite(user_id,shop_id,recorded_at) VALUES(#{user},#{shop},UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE shop_id=#{shop}")
     void save(long user, long shop);
 
     /**
@@ -47,18 +46,12 @@ public interface ShopLibraryMapper {
      * @param user 登录账号
      * @param shop 商铺 ID
      */
-    @Insert("INSERT INTO tb_shop_history(user_id,shop_id,recorded_at) VALUES(#{user},#{shop},UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE recorded_at=UTC_TIMESTAMP(6)")
     void visit(long user, long shop);
 
     /**
      * 持有账号锁时一次最多新增一家，按列表排序只需淘汰第 101 家。
      * @param user 登录账号
      */
-    @Delete("""
-            DELETE FROM tb_shop_history WHERE user_id=#{user} AND shop_id IN
-              (SELECT shop_id FROM (SELECT shop_id FROM tb_shop_history WHERE user_id=#{user}
-                ORDER BY recorded_at DESC,shop_id DESC LIMIT 100,1) expired)
-            """)
     void trim(long user);
 
     /**
@@ -68,14 +61,6 @@ public interface ShopLibraryMapper {
      * @param offset 已跳过的条数
      * @return 最近的商铺
      */
-    @Select("""
-            <script>
-            SELECT s.* FROM
-            <choose><when test="history">tb_shop_history</when><otherwise>tb_shop_favorite</otherwise></choose>
-            r JOIN tb_shop s ON s.id=r.shop_id WHERE r.user_id=#{user}
-            ORDER BY r.recorded_at DESC,r.shop_id DESC LIMIT #{offset},10
-            </script>
-            """)
     List<Shop> list(long user, boolean history, long offset);
 
     /**
@@ -91,6 +76,5 @@ public interface ShopLibraryMapper {
      * @param user 登录账号
      * @param shop 商铺 ID，空表示该账号全部历史
      */
-    @Delete("<script>DELETE FROM tb_shop_history WHERE user_id=#{user} <if test='shop != null'>AND shop_id=#{shop}</if></script>")
     void forget(long user, Long shop);
 }

@@ -19,12 +19,6 @@ public interface FollowMapper extends BaseMapper<Follow> {
      * @param other 对方 ID
      * @return 共同关注的用户公开资料
      */
-    @Select("""
-            SELECT DISTINCT u.id, u.nick_name AS nickName, u.icon
-            FROM tb_follow a JOIN tb_follow b ON a.follow_user_id = b.follow_user_id
-            JOIN tb_user u ON u.id = a.follow_user_id
-            WHERE a.user_id = #{user} AND b.user_id = #{other} ORDER BY u.id
-            """)
     List<UserDTO> common(@Param("user") Long user, @Param("other") Long other);
 
     /**

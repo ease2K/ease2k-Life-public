@@ -18,8 +18,11 @@ import java.util.List;
 @Mapper
 public interface SetmealMapper {
 
-    /** 分类删除时只检查是否有关联套餐。 */
-    @Select("SELECT EXISTS(SELECT 1 FROM setmeal WHERE category_id = #{categoryId})")
+    /**
+     * 分类删除前检查关联套餐。
+     * @param categoryId 分类编号
+     * @return 是否存在关联套餐
+     */
     boolean existsByCategoryId(Long categoryId);
 
     /** 按主键顺序锁定整批套餐，供删除前校验。 */
@@ -37,7 +40,11 @@ public interface SetmealMapper {
 
     SetmealVO getById(Long id);
 
-    @Select("select sd.name, sd.copies, d.image, d.description from setmeal_dish sd left join dish d on sd.dish_id = d.id where sd.setmeal_id = #{setmealId}")
+    /**
+     * 查询套餐内的菜品及份数。
+     * @param setmealId 套餐编号
+     * @return 套餐菜品明细
+     */
     List<DishItemVO> getDishItemBySetmealId(Long setmealId);
 
     @AutoFill(value = OperationType.UPDATE)

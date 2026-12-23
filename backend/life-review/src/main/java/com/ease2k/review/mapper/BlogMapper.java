@@ -26,12 +26,5 @@ public interface BlogMapper extends BaseMapper<Blog> {
      * @param ids 当前批次的笔记 ID
      * @return 仍可展示的笔记
      */
-    @Select("""
-            <script>
-            SELECT b.* FROM tb_blog b WHERE b.id IN
-            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
-            AND EXISTS (SELECT 1 FROM tb_follow f WHERE f.user_id = #{user} AND f.follow_user_id = b.user_id)
-            </script>
-            """)
     List<Blog> visibleFeed(@Param("user") Long user, @Param("ids") List<Long> ids);
 }
