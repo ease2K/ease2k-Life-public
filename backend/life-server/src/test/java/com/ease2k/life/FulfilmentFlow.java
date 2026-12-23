@@ -32,7 +32,7 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
      * @param token 对应身份凭据，公开请求传空串
      * @param body 请求体，无参数时传空串
      * @param success 预期业务结果
-     * @return 成功数据或外卖业务失败提示
+     * @return 成功数据或对应业务端的失败提示
      * @throws Exception 请求或解析失败
      */
     JsonNode call(String method, String path, String token, String body, boolean success) throws Exception {
@@ -44,7 +44,7 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
         } else {
             assertThat(result.required("code").asInt()).as("%s %s", path, result.get("msg")).isEqualTo(success ? 1 : 0);
         }
-        return success ? result.path("data") : result.required("msg");
+        return success ? result.path("data") : result.required(review ? "errorMsg" : "msg");
     }
 
     /**
@@ -276,18 +276,17 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
      * @param platform 平台令牌
      * @param email 已在临时 Redis 准备验证码的新用户
      * @param other 另一门店管理账号
+     * @param rival 参与限量领取的第二位顾客
      * @throws Exception 业务请求失败
      */
-    void run(String owner, String platform, String email, String other) throws Exception {
+    void run(String owner, String platform, String email, String other, String rival) throws Exception {
         long dish = publish(owner);
-        db.update("INSERT INTO life_coupon(merchant_id,minimum,discount,starts,expires) "
-                + "VALUES(4,2000,300,'2020-01-01','2099-01-01')");
-        long coupon = db.queryForObject("SELECT id FROM life_coupon WHERE merchant_id=4", Long.class);
         String token = call("POST", "/user/login", "", """
                 {"email":"%s","code":"123456"}
                 """.formatted(email), true).asString();
         assertThat(call("GET", "/shop/4", token, "", true).required("id").asLong()).isEqualTo(4);
-        call("POST", "/voucher/delivery/claim/" + coupon, token, "", true);
+        var campaigns = new CampaignFlow(this, owner);
+        long coupon = campaigns.publish(token, other, rival);
         String url = call("POST", "/shop/4/takeout", token, "", true).asString();
         assertThat(url).contains("?life=").endsWith("&shopId=4");
         String user = "life:" + url.substring(url.indexOf("?life=") + 6, url.indexOf("&shopId="));
@@ -305,6 +304,10 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
             long id = order.required("id").asLong();
             // 20 元商品减 3 元，配送与打包共 7 元，忽略客户端传入的金额。
             assertThat(order.required("orderAmount").asDouble()).isEqualTo(24);
+            // 待支付时已锁券，优惠成本仍为零。
+            var locked = campaigns.latest();
+            assertThat(locked.required("lockedCount").asInt()).isOne();
+            assertThat(locked.required("cost").asInt()).isZero();
             // 未支付阶段尚未取得评价资格。
             call("POST", "/user/order/" + id + "/review?shopId=4", user, """
                     {"rating":5,"content":"尚未支付"}
@@ -331,6 +334,11 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
                 }
                 call("PUT", "/user/order/cancel/" + id + "?shopId=4", user, "", false);
             }
+            // 停发后优惠照常核销，拒单退回不再计入支出。
+            var metrics = campaigns.latest();
+            assertThat(metrics.required("cost").asInt()).isEqualTo(reject ? 0 : 300);
+            assertThat(metrics.required("returnedCount").asInt()).isEqualTo(reject ? 1 : 0);
+            assertThat(metrics.required("redeemed").asInt()).isEqualTo(reject ? 0 : 1);
             checkReview(owner, other, user, id, reject);
             var detail = call("GET", "/user/order/orderDetail/" + id + "?shopId=4", user, "", true);
             assertThat(detail.at("/fees/delivery").asInt()).isEqualTo(reject ? 600 : 500);
@@ -354,6 +362,9 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
         assertThat(db.queryForObject("SELECT COUNT(*) FROM life_orders WHERE merchant_id=4", Integer.class)).isEqualTo(2);
         assertThat(db.queryForObject("SELECT COUNT(*) FROM life_audit WHERE merchant_id=4 AND action='REFUND' "
                 + "AND actor_id IS NOT NULL", Integer.class)).isOne();
+        campaigns.compete(token, rival);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM life_audit WHERE merchant_id=4 AND action='CAMPAIGN_STOP' "
+                + "AND actor_id IS NOT NULL AND target_id=?", Long.class, coupon)).isOne();
         call("PUT", SERVICE, platform, "{\"enabled\":false}", true);
         assertThat(call("GET", "/shop/4/order-reviews", "", "", true).required("total").asInt()).isZero();
     }

@@ -75,10 +75,69 @@ function Categories({ active = 0 }) {
         );
       })}
       {types.isError && (
-        <button disabled={types.isFetching} onClick={() => types.refetch()}>重新加载分类</button>
+        <button disabled={types.isFetching} onClick={() => types.refetch()}>
+          重新加载分类
+        </button>
       )}
     </nav>
   );
+}
+// 首页与分类列表各自持有本次定位，离开页面后不自动重启定位。
+function useNearby() {
+  const [position, setPosition] = useState<Omit<Nearby, "radius">>();
+  const [radius, setRadius] = useState(5000);
+  const [locating, setLocating] = useState(false);
+  const nearby = position ? { ...position, radius } : undefined;
+
+  // 仅保留本次列表使用的坐标，重新定位失败时回到普通分页。
+  async function sortByDistance() {
+    setLocating(true);
+    try {
+      const { longitude, latitude } = await locate();
+      setPosition({ x: longitude, y: latitude });
+    } catch (error) {
+      setPosition(undefined);
+      notify((error as Error).message + "，已使用综合排序");
+    } finally {
+      setLocating(false);
+    }
+  }
+  const controls = (
+    <div className="row flex-wrap sortOptions">
+      <button
+        className="pill"
+        aria-pressed={!nearby}
+        disabled={locating}
+        onClick={() => setPosition(undefined)}
+      >
+        综合排序
+      </button>
+      <button
+        className="row pill"
+        aria-pressed={!!nearby}
+        disabled={locating}
+        onClick={sortByDistance}
+      >
+        <LocateFixed size={17} />
+        {locating ? "定位中…" : nearby ? "重新定位" : "附近商家"}
+      </button>
+      {nearby && (
+        <select
+          className="pill"
+          aria-label="附近搜索半径"
+          value={radius}
+          onChange={(event) => setRadius(Number(event.target.value))}
+        >
+          {[1, 3, 5, 10].map((km) => (
+            <option key={km} value={km * 1000}>
+              {km} km 以内
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+  return { nearby, controls, reset: () => setPosition(undefined) };
 }
 export function Home() {
   // 未选城市时展示全站推荐。
@@ -86,7 +145,8 @@ export function Home() {
   const signed = useSession((state) => state.signed);
   const [params, setParams] = useSearchParams();
   const following = signed && params.get("tab") === "following";
-  const shops = useShops();
+  const { nearby, controls } = useNearby();
+  const shops = useShops(0, "", true, nearby);
   const hot = usePosts(false, !following);
   const feed = useFeed(following);
   const posts = following ? feed : hot;
@@ -94,20 +154,38 @@ export function Home() {
     <>
       <Categories />
       <section>
-        <div className="between">
-          <h2>{city ? city + "好店" : "推荐好店"}</h2>
+        <div className="between shopHeading">
+          <h2>
+            {nearby
+              ? (city || "") + "附近商家"
+              : city
+                ? city + "好店"
+                : "推荐好店"}
+          </h2>
+          {controls}
           <Link className="row link" to="/shops">
             全部商户
             <ChevronRight size={16} />
           </Link>
         </div>
-        <Status preview q={shops} empty={!shops.items.length ? "暂无商户" : ""}>
-          <div className="cards picks">
-            {shops.items.slice(0, 5).map((s) => (
+        <Status
+          preview={!nearby}
+          q={shops}
+          empty={
+            !shops.items.length
+              ? nearby
+                ? "范围内暂无商户，试试扩大距离或切换城市"
+                : "暂无商户"
+              : ""
+          }
+        >
+          <div className={nearby ? "cards" : "cards picks"}>
+            {(nearby ? shops.items : shops.items.slice(0, 5)).map((s) => (
               <ShopCard shop={s} key={s.id} />
             ))}
           </div>
         </Status>
+        {nearby && <More q={shops} auto={false} />}
       </section>
       <section>
         <div className="between flex-wrap">
@@ -184,25 +262,8 @@ export function Shops({ search = false }: { search?: boolean }) {
   const [input, edit] = useState(name);
   const [recent, save] = useState<string[]>(() => (search ? readRecent() : []));
   const [composing, setComposing] = useState(false);
-  const [position, setPosition] = useState<Omit<Nearby, "radius">>();
-  const [radius, setRadius] = useState(5000);
-  const [locating, setLocating] = useState(false);
-  const nearby = !search && position ? { ...position, radius } : undefined;
-  const shops = useShops(type, name, true, nearby);
-
-  // 仅保留本次列表使用的坐标，重新定位失败时回到普通分页。
-  async function sortByDistance() {
-    setLocating(true);
-    try {
-      const { longitude, latitude } = await locate();
-      setPosition({ x: longitude, y: latitude });
-    } catch (error) {
-      setPosition(undefined);
-      notify((error as Error).message + "，已使用综合排序");
-    } finally {
-      setLocating(false);
-    }
-  }
+  const { nearby, controls, reset } = useNearby();
+  const shops = useShops(type, name, true, search ? undefined : nearby);
   const types = useTypes();
   function remember(value: string) {
     const list = value
@@ -289,54 +350,24 @@ export function Shops({ search = false }: { search?: boolean }) {
               ? "“" + name + "” 的搜索结果"
               : types.data?.find((t) => t.id === type)?.name || "全部商户"}
           </h2>
-          {!search && (
-            <div className="row flex-wrap sortOptions">
-              <button
-                className="pill"
-                aria-pressed={!nearby}
-                disabled={locating}
-                onClick={() => setPosition(undefined)}
-              >
-                综合排序
-              </button>
-              <button
-                className="row pill"
-                aria-pressed={!!nearby}
-                disabled={locating}
-                onClick={sortByDistance}
-              >
-                <LocateFixed size={17} />
-                {locating ? "定位中…" : "距离优先"}
-              </button>
-              {nearby && (
-                <select
-                  className="pill"
-                  aria-label="附近搜索半径"
-                  value={radius}
-                  onChange={(event) => setRadius(Number(event.target.value))}
-                >
-                  {[1, 3, 5, 10].map((km) => (
-                    <option key={km} value={km * 1000}>
-                      {km} km 以内
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-          )}
+          {!search && controls}
         </div>
         <Status
           q={shops}
           emptyAction={
             name || nearby || type ? (
-              <button type="button" className="life-action" onClick={() => {
-                // 只清除本次搜索或筛选，保留城市和最近搜索。
-                if (search) submit("");
-                else {
-                  setPosition(undefined);
-                  set({});
-                }
-              }}>
+              <button
+                type="button"
+                className="life-action"
+                onClick={() => {
+                  // 只清除本次搜索或筛选，保留城市和最近搜索。
+                  if (search) submit("");
+                  else {
+                    reset();
+                    set({});
+                  }
+                }}
+              >
                 {name ? "清除搜索" : "清除筛选"}
               </button>
             ) : null

@@ -68,12 +68,14 @@ def main():
                                       "CREATE DATABASE p3_test CHARACTER SET utf8mb4"], check=True)
         # 先建外卖基础表，再安装依赖这些表的 Life 视图与触发器。
         for name, sql in [("review_sale_test", "database/review/ease2k_review.sql"),
+                          ("review_sale_test", "database/review/shop-library.sql"),
                           ("p3_test", "database/takeout/schema.sql"), ("p3_test", "database/takeout/seed.sql"),
                           ("p3_test", "database/life/merchants.sql"),
                           ("p3_test", "database/life/demo.sql"),
                           ("p3_test", "database/life/coupons.sql"),
                           ("p3_test", "database/life/account-security.sql"),
-                          ("p3_test", "database/life/order-reviews.sql")]:
+                          ("p3_test", "database/life/order-reviews.sql"),
+                          ("p3_test", "database/life/campaigns.sql")]:
             with (ROOT / sql).open("rb") as source:
                 subprocess.run(client + [name], stdin=source, check=True)
 

@@ -39,7 +39,7 @@
 
 ## 附近商铺
 
-在商户列表选择「距离优先」并授权定位，可按 1、3、5、10 km 筛选。浏览器仅在内存中保留坐标。武汉有 12 家示例商铺和 1 家外卖测试餐厅，天津有 12 家示例商铺，地址、坐标、价格、评分和图片仅供演示。可用 `GET /shop/of/type?typeId=0&city=武汉&x=114.292510&y=30.582340&radius=5000&current=1` 验证，返回的 `distance` 为直线距离（米）。商铺和定位坐标需使用同一坐标系。
+在首页或商户列表选择「附近商家」并授权定位，可按 1、3、5、10 km 筛选。浏览器仅在内存中保留坐标。武汉有 12 家示例商铺和 1 家外卖测试餐厅，天津有 12 家示例商铺，地址、坐标、价格、评分和图片仅供演示。可用 `GET /shop/of/type?typeId=0&city=武汉&x=114.292510&y=30.582340&radius=5000&current=1` 验证，返回的 `distance` 为直线距离（米）。商铺和定位坐标需使用同一坐标系。
 
 使用支持 GEOSEARCH 的 Redis。首次附近查询按每批 500 条导入坐标，完整构建后切换版本。版本有效期 12 小时，商铺服务新增、更新或按 ID 删除后同步索引。直接导入 SQL 后，可在启动后端时传入 `--review.geo.rebuild=true` 立即重建。Redis 不可用时由 MySQL 按球面距离查询。
 
@@ -84,7 +84,7 @@ mvn -f ../../pom.xml -pl backend/life-review -am -Dsurefire.failIfNoSpecifiedTes
 
 以下命令均在 `backend/life-review/` 执行。当前目录存放 Spring Boot 后端和 API 契约，`../../database/review/` 存放 SQL，`../../frontend/apps/review-web/` 存放 React 前端及其设计规范。使用 JDK 21 和 Maven 3.9。IDEA 打开 Life 根目录的 `../../pom.xml` 以加载 life-common、life-user、life-merchant 和 life-marketing，将项目 SDK 和 Maven 运行 JDK 都设为 21。
 
-1. 准备 MySQL 空库 `ease2k_review`，使用 utf8mb4 字符集。确认目标库为空后再导入 `../../database/review/ease2k_review.sql`，脚本会删除并重建同名表。
+1. 准备 MySQL 空库 `ease2k_review`，使用 utf8mb4 字符集。确认目标库为空后再导入 `../../database/review/ease2k_review.sql`，脚本会删除并重建同名表。再执行 `../../database/review/shop-library.sql` 创建收藏和浏览历史表。已有点评库备份后仅执行后者。
 2. 在终端或 IDEA 运行配置中设置 `MYSQL_USER`（默认 root）、`MYSQL_PASSWORD`、`REDIS_PASSWORD` 和上述 `EMAIL_HMAC_SECRET`。MySQL 默认连接 127.0.0.1 的 3306 端口，Redis 默认连接 127.0.0.1 的 6379 端口。
 3. 在 `backend/life-review/` 执行 `mvn -f ../../pom.xml -pl backend/life-review -am package` 并在当前目录运行 `java -jar target/ease2k-review-1.0-SNAPSHOT.jar`（保留默认图片目录），或启动 `com.ease2k.review.Ease2kReviewApplication`，后端监听 8081。
 4. 使用 Node.js 22.12+ 和 npm 安装 [React 前端](../../frontend/apps/review-web/) 依赖。

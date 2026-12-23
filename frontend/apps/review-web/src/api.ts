@@ -158,7 +158,7 @@ export function useShop(id: number) {
   });
 }
 // 分类每页 5 条，名称查询和笔记每页 10 条。重复页不再继续请求。
-function usePages<T extends { id: number }>(
+export function usePages<T extends { id: number }>(
   url: string,
   params: object,
   size: number,
@@ -167,6 +167,8 @@ function usePages<T extends { id: number }>(
 ) {
   const q = useInfiniteQuery({
     queryKey: [url, params],
+    // 含定位坐标的查询在页面不再使用时立即回收。
+    gcTime: "x" in params ? 0 : undefined,
     initialPageParam: 1,
     enabled,
     queryFn: ({ pageParam, signal }) =>

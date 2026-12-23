@@ -1,3 +1,4 @@
+import { ShopActions } from "./ShopLibrary";
 import { OrderReviews } from "./OrderReviews";
 import { DeliveryCoupons } from "./DeliveryCoupons";
 import { Comments } from "./Comments";
@@ -378,8 +379,9 @@ export function ShopDetail() {
         <Status q={q} empty={!s ? "未找到这家店" : ""}>
           {s && (
             <>
-              <div className="between mb-5">
-                <h1>{s.name}</h1>
+              <div className="between mb-5 flex-wrap gap-2">
+                <h1 className="grow">{s.name}</h1>
+                <ShopActions key={s.id} id={s.id} />
                 <button
                   className="row shrink-0"
                   onClick={async () => {

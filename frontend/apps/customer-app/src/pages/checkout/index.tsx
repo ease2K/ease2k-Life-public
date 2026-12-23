@@ -61,7 +61,7 @@ export default function CheckoutPage() {
   const couponId = useSignal('')
   const couponError = useSignal(false)
   const couponLoading = useSignal(false)
-  // 门槛只比较商品金额。已选券失效时要求重新确认，避免静默改为原价。
+  // 门槛只比较商品金额。同面额券按活动名称区分，失效时需重新确认。
   const eligible = useComputed(() => coupons.value.filter((c) => c.minimum <= cartSubtotal.value))
   const chosen = useComputed(() => eligible.value.find((c) => String(c.id) === couponId.value))
   // 仅显示与本次地址、购物袋和选券匹配的结果，切换时立即禁用旧报价。
@@ -396,7 +396,7 @@ export default function CheckoutPage() {
                 )}
                 <Choice value={couponId.value} disabled={loading.value || couponLoading.value || submitting.value}
                   options={[['', '不使用外卖券'], ...eligible.value.map((c) =>
-                    [String(c.id), '满 ¥' + formatPrice(c.minimum) + ' 减 ¥' + formatPrice(c.discount)])]}
+                    [String(c.id), (c.title ? c.title + ' · ' : '') + '满 ¥' + formatPrice(c.minimum) + ' 减 ¥' + formatPrice(c.discount)])]}
                   fallback="所选券不可用，请重新选择" onChange={(value) => { couponId.value = value }} />
                 {couponId.value && !chosen.value && <Button disabled={submitting.value}
                   onClick={() => { couponId.value = '' }}>取消用券</Button>}

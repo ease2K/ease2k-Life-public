@@ -35,6 +35,7 @@ cp .env.example .env
 ```sh
 mysql -u root -p -e 'CREATE DATABASE ease2k_life_review CHARACTER SET utf8mb4; CREATE DATABASE ease2k_life_takeout CHARACTER SET utf8mb4'
 mysql -u root -p ease2k_life_review < database/review/ease2k_review.sql
+mysql -u root -p ease2k_life_review < database/review/shop-library.sql
 mysql -u root -p ease2k_life_takeout < database/takeout/schema.sql
 mysql -u root -p ease2k_life_takeout < database/takeout/seed.sql
 mysql -u root -p ease2k_life_takeout < database/life/merchants.sql
@@ -42,17 +43,22 @@ mysql -u root -p ease2k_life_takeout < database/life/demo.sql
 mysql -u root -p ease2k_life_takeout < database/life/coupons.sql
 mysql -u root -p ease2k_life_takeout < database/life/account-security.sql
 mysql -u root -p ease2k_life_takeout < database/life/order-reviews.sql
+mysql -u root -p ease2k_life_takeout < database/life/campaigns.sql
 python3 scripts/init_platform.py
 ```
 
 下列说明对应上述步骤，已经导入的脚本请勿重复运行。模块目录的 README 介绍独立运行方式，联合运行以本文的库名和顺序为准。
 
-1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评导入 `database/review/ease2k_review.sql`，外卖按 `database/takeout/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
+1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评依次导入 `database/review/ease2k_review.sql`、`database/review/shop-library.sql`，外卖按 `database/takeout/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
 2. 只在 Life 外卖副本执行一次 [merchants.sql](database/life/merchants.sql)，需要建视图、函数、存储过程和触发器权限。原业务记录归入 25 号店，库存初始不限量。DDL 会隐式提交，中途失败须从备份恢复新副本后重试。后续备份需包含存储例程、视图和触发器。
 3. 开发环境可在同一个 MySQL 会话中设定 `@shop2_hash` 为店长 BCrypt 哈希，再执行 [demo.sql](database/life/demo.sql) 初始化 2 号店。未设置哈希时账号禁用。营业状态在各自后台设置。已经初始化的本机无需重复执行。
 4. 首次安装或从 6.3 升级时，先备份 Life 外卖库，再仅执行一次 [account-security.sql](database/life/account-security.sql)。已完成多商户初始化的库无需重跑前面步骤。脚本为已有账号生成安全状态，新增触发器和审计表，不修改原密码。完成后重启 Life 后端，旧令牌需要重新登录。
 
 5. 启用订单评价前，在已完成多商户迁移的 Life 外卖库执行一次 [order-reviews.sql](database/life/order-reviews.sql)。已有 P21 库只需备份后执行这份增量脚本。它新增 life_order_review 表，不修改历史订单或探店笔记。
+
+6. 已完成 P22 的外卖库先停写并备份，执行一次 [campaigns.sql](database/life/campaigns.sql)，待新版后端启动后再恢复写入。该脚本扩展 life_coupon 并按已有领券记录回填数量，旧活动保持已发布、不限张数和预算。旧版领券逻辑不会更新计数，不能与新版并行写入。
+
+7. 从 P23 升级时先备份点评库，在 `ease2k_life_review` 只执行 [shop-library.sql](database/review/shop-library.sql) 新增个人收藏和浏览历史。不要重导基础脚本，外卖库无变化。
 
 ## Life 统一管理后台
 
@@ -140,6 +146,12 @@ python3 scripts/init_platform.py
 
 ## 维护和验证
 
+### 收藏、浏览历史与附近商家
+
+- 登录后打开商铺详情会写入浏览历史，点「收藏商铺」可保存到「我的」。两份列表每页 10 家，清空历史保留收藏。历史按商铺去重，只保留最近 100 家。
+- 在首页或商户列表主动点「附近商家」后请求定位。按当前城市和分类筛选，可选 1、3、5、10 公里，显示直线距离。点击「综合排序」退出，拒绝定位仍可浏览。
+- `python3 scripts/check_monolith.py` 在临时库验证跨账号隔离、历史淘汰和附近查询。
+
 ### 订单评价与商家回复
 
 - 顾客在点餐 H5 的已完成订单详情填写 1 至 5 星和 1 至 300 字的评语。本人已支付且已完成的订单可评价一次，访客账户同样按订单归属校验。发布后可回到订单详情查看回复。
@@ -155,9 +167,18 @@ python3 scripts/init_platform.py
 - 顾客通过 `POST /user/order/quote` 提交 addressBookId、可选 couponId、deliveryStatus 和预约时的 estimatedDeliveryTime。返回 fees（各项金额均为分）和 quoteKey。试算不锁券、不留库存，提交时带回 quoteKey。旧客户端可省略标识，仍按当前规则核价，但无法检测两次请求之间的规则变化。
 - 无需迁移。每次调价在门店排他锁内向 life_audit 追加 STORE_RULES_V1，target_id 是本店变更前最大订单编号。订单事务持同店共享锁，历史订单使用严格小于其编号的最后一版规则。首版前沿用原费用。**这些经营记录须与订单一起备份、恢复和长期保留**，不能单独清理、重排订单编号或回退到忽略经营配置的旧版写入。若需要独立归档审计，须先迁移为独立版本表。
 
+### 商家营销活动
+
+店长在「营业 → 营销活动」新建外卖满减券。填写活动名、商品门槛、优惠金额、发放上限、优惠预算和北京时间起止时间，保存为草稿。发布前可修改，发布后规则固定。开始时间已到的活动立即发放，未来活动到点自动生效，截止时刻不可再领。暂停可恢复，停止不可恢复。两种操作都保留已领券的原有效期。普通员工与平台账号不能代店长发券。
+
+- 可发总量取张数上限和预算能覆盖的整张券数中的较小值。例如限发 10 张、每张减 3 元、预算 20 元，最多可领 6 张。已领取的券占用名额，订单取消后退回原账户，不重新投放。
+- 「效果」按当前券状态统计。领取进度为已领张数除以可发总量，核销率为已核销张数除以已领张数。优惠成本只累计当前已核销券的实际优惠。待支付锁券、拒单退券均不计入成本。已发券面额合计用于计算剩余发放预算。
+- 管理接口以分接收金额，时间为 `YYYY-MM-DDTHH:mm`。创建草稿使用 `POST /admin/campaigns`，编辑和状态切换需带上查询时的 expected。后台「操作日志」可按活动编号核对操作人及操作类型。活动状态与领券计数同属外卖库，独立运行 `python3 scripts/check_monolith.py` 可在临时库验证。
+- 本阶段仅管理外卖满减券，到店券与秒杀沿用原有流程。
+
 ### 点评领券与外卖抵扣
 
-已有多商户开发库只需执行一次 [coupons.sql](database/life/coupons.sql)，再重启后端。脚本新增活动表、领券表和订单状态触发器。2 号店满 6 减 1，25 号店满 20 减 3，活动自初始化起一年内有效。其他门店可在外卖库 life_coupon 配置新活动，金额单位为分，起止时间为北京时间。已发布活动不改门槛和面额。
+尚未安装外卖券的多商户开发库先执行一次 [coupons.sql](database/life/coupons.sql)，再按首次准备步骤完成后续迁移。脚本新增活动表、领券表和订单状态触发器。2 号店满 6 减 1，25 号店满 20 减 3，活动自初始化起一年内有效。其他门店由店长在营销活动页创建新活动。
 
 登录点评进入店铺，免费领取后点「去点餐」。在 H5 结算页选择本店券，门槛仅计算商品，每人每活动限领一次，每单限用一张。提交订单锁券，模拟支付后核销。取消、拒单、超时自动返券，过期不延长。个人中心可查状态。原堂食券、秒杀订单及独立访客账户不参与。
 

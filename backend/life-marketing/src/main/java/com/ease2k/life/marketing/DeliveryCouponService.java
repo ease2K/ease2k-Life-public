@@ -42,6 +42,12 @@ public class DeliveryCouponService {
             AND c.expires>UTC_TIMESTAMP()+INTERVAL 8 HOUR
             """;
 
+    // 两个上限独立约束。已领券仍可使用，发放状态只限制新领取。
+    private static final String REMAINING = """
+            (c.quantity IS NULL OR c.claimed<c.quantity)
+            AND (c.budget IS NULL OR c.claimed<c.budget DIV c.discount)
+            """;
+
     /**
      * 店铺展示有效活动，个人中心保留历史状态。
      * @param shop 门店编号，空表示个人中心
@@ -50,7 +56,7 @@ public class DeliveryCouponService {
      */
     public List<Map<String, Object>> offers(Long shop, Long user) {
         String query = """
-                SELECT c.id,c.merchant_id AS shopId,m.name,
+                SELECT c.id,c.merchant_id AS shopId,m.name,c.title,
                        COALESCE(a.minimum,c.minimum) AS minimum,COALESCE(a.discount,c.discount) AS discount,
                        DATE_FORMAT(c.expires,'%Y-%m-%d %H:%i') AS expires,
                        CASE WHEN a.state IS NULL THEN 'NEW'
@@ -63,25 +69,43 @@ public class DeliveryCouponService {
                 """;
         return shop == null
                 ? db.queryForList(query + "a.review_user IS NOT NULL ORDER BY a.updated_at DESC", user)
-                : db.queryForList(query + "c.merchant_id=? AND " + ACTIVE + " ORDER BY c.id", user, shop);
+                : db.queryForList(query + "c.merchant_id=? AND " + ACTIVE
+                        + " AND (a.review_user IS NOT NULL OR (c.issue_state='PUBLISHED' AND "
+                        + REMAINING + ")) ORDER BY c.id DESC", user, shop);
     }
 
     /**
-     * 使用唯一键保证重复点击只产生一张券。
+     * 同一活动串行核对剩余名额，计数和领券明细在外卖库同一事务提交。
      * @param id 活动编号
-     * @param user 点评用户
-     * @throws VoucherException 活动不可领取
+     * @param user 已登录点评用户
+     * @throws VoucherException 活动不可领取或已发完
      */
+    @Transactional(transactionManager = "transactionManager")
     public void claim(long id, long user) {
-        try {
-            int rows = db.update("""
-                    INSERT INTO life_coupon_claim(coupon_id,review_user,minimum,discount)
-                    SELECT c.id,?,c.minimum,c.discount FROM life_coupon c
-                    JOIN life_merchant m ON m.shop_id=c.merchant_id WHERE c.id=? AND
-                    """ + ACTIVE, user, id);
-            if (rows == 0) throw new VoucherException(VoucherMessageConstant.DELIVERY_UNAVAILABLE);
-        } catch (org.springframework.dao.DuplicateKeyException alreadyClaimed) {
-            // 同一账户重试领取视为成功，不覆盖已核销或锁定状态。
+        var rows = db.queryForList("""
+                SELECT c.minimum,c.discount,c.issue_state,(
+                """ + REMAINING + """
+                ) AS remaining FROM life_coupon c JOIN life_merchant m ON m.shop_id=c.merchant_id
+                WHERE c.id=? AND
+                """ + ACTIVE + " FOR UPDATE OF c FOR SHARE OF m", id);
+        if (rows.isEmpty()) throw new VoucherException(VoucherMessageConstant.DELIVERY_UNAVAILABLE);
+        // 先拿到活动锁再读取领券记录。最后一张券的成功重试也不能被判为售罄。
+        if (!db.queryForList("SELECT 1 FROM life_coupon_claim WHERE coupon_id=? AND review_user=?", id, user).isEmpty()) {
+            return;
+        }
+        var row = rows.getFirst();
+        if (!"PUBLISHED".equals(row.get("issue_state"))) {
+            throw new VoucherException(VoucherMessageConstant.DELIVERY_UNAVAILABLE);
+        }
+        if (((Number) row.get("remaining")).intValue() == 0) {
+            throw new VoucherException(VoucherMessageConstant.SOLD_OUT);
+        }
+        db.update("INSERT INTO life_coupon_claim(coupon_id,review_user,minimum,discount) VALUES(?,?,?,?)",
+                id, user, row.get("minimum"), row.get("discount"));
+        // MySQL 在语句开始时取当前时间，等待活动锁可能跨过截止点，此时回滚刚插入的明细。
+        if (db.update("UPDATE life_coupon SET claimed=claimed+1 WHERE id=? AND expires>UTC_TIMESTAMP()+INTERVAL 8 HOUR",
+                id) != 1) {
+            throw new VoucherException(VoucherMessageConstant.DELIVERY_UNAVAILABLE);
         }
     }
 
@@ -93,7 +117,7 @@ public class DeliveryCouponService {
      */
     public List<Map<String, Object>> available(long customer, Long shop) {
         return db.queryForList("""
-                SELECT c.id,a.minimum,a.discount FROM life_coupon_claim a
+                SELECT c.id,c.title,a.minimum,a.discount FROM life_coupon_claim a
                 JOIN life_coupon c ON c.id=a.coupon_id JOIN life_merchant m ON m.shop_id=c.merchant_id
                 JOIN user u ON u.openid=CONCAT(?,a.review_user)
                 WHERE u.id=? AND c.merchant_id=? AND a.state IN ('AVAILABLE','RETURNED') AND

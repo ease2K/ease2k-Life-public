@@ -716,6 +716,112 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Result' }
+  /shop-library/favorites:
+    get:
+      tags: [商铺]
+      summary: 按收藏时间倒序，每页 10 家
+      security: [{ LoginToken: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CurrentPage'
+      responses:
+        '200':
+          description: 业务结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
+  /shop-library/favorites/{shop}:
+    parameters:
+      - name: shop
+        in: path
+        required: true
+        schema: { type: integer, format: int64 }
+    get:
+      tags: [商铺]
+      summary: 查询是否已收藏，data 为布尔值
+      security: [{ LoginToken: [] }]
+      responses:
+        '200':
+          description: 业务结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
+    put:
+      tags: [商铺]
+      summary: 收藏商铺，重复收藏保留首次时间
+      security: [{ LoginToken: [] }]
+      responses:
+        '200':
+          description: 业务结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
+    delete:
+      tags: [商铺]
+      summary: 取消收藏
+      security: [{ LoginToken: [] }]
+      responses:
+        '200':
+          description: 业务结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
+  /shop-library/history:
+    get:
+      tags: [商铺]
+      summary: 最近浏览的 100 家商铺，每页 10 家
+      security: [{ LoginToken: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CurrentPage'
+      responses:
+        '200':
+          description: 业务结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
+    delete:
+      tags: [商铺]
+      summary: 清空个人浏览历史
+      security: [{ LoginToken: [] }]
+      responses:
+        '200':
+          description: 业务结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
+  /shop-library/history/{shop}:
+    parameters:
+      - name: shop
+        in: path
+        required: true
+        schema: { type: integer, format: int64 }
+    post:
+      tags: [商铺]
+      summary: 记录详情浏览，按商铺去重
+      security: [{ LoginToken: [] }]
+      responses:
+        '200':
+          description: 业务结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
+    delete:
+      tags: [商铺]
+      summary: 移除单条浏览记录
+      security: [{ LoginToken: [] }]
+      responses:
+        '200':
+          description: 业务结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
   /shop/of/type:
     get:
       tags: [商铺]

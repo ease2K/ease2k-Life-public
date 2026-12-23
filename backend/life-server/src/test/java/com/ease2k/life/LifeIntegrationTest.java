@@ -824,6 +824,10 @@ class LifeIntegrationTest {
                         {"permissions":["ORDER_VIEW","CATALOG_VIEW"]}
                         """)).andExpect(jsonPath("$.code").value(1));
         mvc.perform(get(orders).header("token", staff)).andExpect(jsonPath("$.code").value(1));
+        // 订单只读岗位无权查看预算或新建活动。
+        mvc.perform(get("/admin/campaigns").header("token", staff)).andExpect(status().isForbidden());
+        mvc.perform(post("/admin/campaigns").header("token", staff).contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
         // 订单只读权限不会授予商家公开回复能力。
         mvc.perform(get("/admin/order-reviews").header("token", staff)).andExpect(jsonPath("$.code").value(1));
         mvc.perform(post("/admin/order-reviews/1/reply").header("token", staff)
@@ -931,7 +935,7 @@ class LifeIntegrationTest {
             var flow = new FulfilmentFlow(http, port, takeout);
             String platform = employee("life_platform");
             String password = flow.open(platform);
-            flow.run(signInEmployee("shop4", password), platform, email, employee("admin"));
+            flow.run(signInEmployee("shop4", password), platform, email, employee("admin"), login("campaign@example.com"));
         }
     }
 
@@ -1028,5 +1032,73 @@ class LifeIntegrationTest {
         rabbit.convertAndSend("life.ease.order", "notice.new", wrongShop);
         assertThat(rabbit.receiveAndConvert("life.ease.order.failed", 10000)).isEqualTo(wrongShop);
         assertThat(MerchantScope.current()).isNull();
+    }
+
+    /**
+     * 使用两名真实登录用户验证隔离、重复写入、历史淘汰以及匿名附近查询。
+     * @param source 临时点评库
+     * @throws Exception 模拟 HTTP 请求失败
+     */
+    @Test
+    @org.junit.jupiter.api.Order(Integer.MAX_VALUE - 2)
+    void shopLibrary(@Autowired @Qualifier("dataSource") javax.sql.DataSource source) throws Exception {
+        String favorites = "/shop-library/favorites";
+        String history = "/shop-library/history";
+        mvc.perform(get(favorites)).andExpect(status().isUnauthorized());
+        mvc.perform(post(history + "/2")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/shop/of/type?typeId=0&x=114.28741&y=30.58062&radius=10"))
+                .andExpect(jsonPath("$.data[0].id").value(2))
+                .andExpect(jsonPath("$.data[0].distance").isNumber());
+        mvc.perform(get("/shop/of/type?typeId=0&x=114&y=30&radius=10001"))
+                .andExpect(jsonPath("$.success").value(false));
+
+        String a = login("library-a@example.com");
+        String b = login("library-b@example.com");
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(put(favorites + "/2").header("authorization", a)).andExpect(jsonPath("$.success").value(true));
+        }
+        mvc.perform(put(favorites + "/999999").header("authorization", a))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.errorMsg").value(com.ease2k.review.constant.ShopLibraryMessageConstant.SHOP_MISSING));
+        mvc.perform(delete(favorites + "/2").header("authorization", b)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get(favorites + "/2").header("authorization", b)).andExpect(jsonPath("$.data").value(false));
+        mvc.perform(get(favorites).header("authorization", a)).andExpect(jsonPath("$.data.length()").value(1));
+        mvc.perform(get(history + "?current=0").header("authorization", a)).andExpect(jsonPath("$.success").value(false));
+        for (int shop : List.of(2, 1, 2)) {
+            mvc.perform(post(history + "/" + shop).header("authorization", a)).andExpect(jsonPath("$.success").value(true));
+        }
+        mvc.perform(get(history).header("authorization", a)).andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].id").value(2));
+        mvc.perform(delete(history + "/1").header("authorization", a)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get(history).header("authorization", a)).andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(2));
+        mvc.perform(post(history + "/1").header("authorization", b)).andExpect(jsonPath("$.success").value(true));
+        // 临时库补足不同商铺，检查第 101 家挤出旧记录且不动收藏。
+        var db = new JdbcTemplate(source);
+        for (int id = 1001; id <= 1100; id++) {
+            db.update("INSERT INTO tb_shop(id,name,type_id,images,address,x,y,sold,comments,score) VALUES(?, '测试',1,'','',0,0,0,0,40)", id);
+            mvc.perform(post(history + "/" + id).header("authorization", a)).andExpect(jsonPath("$.success").value(true));
+        }
+        mvc.perform(get(history + "?current=10").header("authorization", a))
+                .andExpect(jsonPath("$.data[9].id").value(1001));
+        // 满额时并发访问两家新店，最新两条都应留下，列表仍不超过十页。
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var start = new java.util.concurrent.CyclicBarrier(2);
+            var tasks = List.of(1, 2).stream().map(id -> pool.submit(() -> {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return mvc.perform(post(history + "/" + id).header("authorization", a))
+                        .andExpect(jsonPath("$.success").value(true)).andReturn();
+            })).toList();
+            for (var task : tasks) task.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        mvc.perform(get(history).header("authorization", a))
+                .andExpect(jsonPath("$.data[0:2].id", org.hamcrest.Matchers.containsInAnyOrder(1, 2)));
+        mvc.perform(get(history + "?current=11").header("authorization", a)).andExpect(jsonPath("$.data.length()").value(0));
+        mvc.perform(delete(history).header("authorization", a)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get(history).header("authorization", a)).andExpect(jsonPath("$.data.length()").value(0));
+        mvc.perform(get(history).header("authorization", b)).andExpect(jsonPath("$.data[0].id").value(1));
+        mvc.perform(get(favorites + "/2").header("authorization", a)).andExpect(jsonPath("$.data").value(true));
+        mvc.perform(delete(favorites + "/2").header("authorization", a)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get(favorites).header("authorization", a)).andExpect(jsonPath("$.data.length()").value(0));
     }
 }

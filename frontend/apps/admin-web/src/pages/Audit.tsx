@@ -4,6 +4,8 @@ import { dateText, Field, PageState, Pagination, Table, usePage } from '../ui'
 
 // 只展示服务端定义的操作类型和数值变化，不渲染请求正文。
 const labels: Record<string, string> = {
+  CAMPAIGN_CREATE: '新建活动', CAMPAIGN_EDIT: '编辑活动', CAMPAIGN_PUBLISH: '发布活动',
+  CAMPAIGN_PAUSE: '暂停发券', CAMPAIGN_RESUME: '恢复发券', CAMPAIGN_STOP: '停止发券',
   STORE_RULES_V1: '经营配置', SHOP_OPEN: '开通商铺', SHOP_DISABLE: '停用商铺', SHOP_RESUME: '恢复商铺',
   ACCOUNT_CREATE: '创建账号', ACCOUNT_DISABLE: '禁用账号', ACCOUNT_ENABLE: '启用账号', ACCOUNT_DELETE: '删除账号',
   PERMISSIONS: '调整权限', REVOKE: '强制下线', PASSWORD_RESET: '重置密码', PASSWORD_CHANGE: '本人改密',

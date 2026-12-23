@@ -1,5 +1,6 @@
 // 满减门槛和抵扣金额均以分计，券包状态仅在点评侧出现。
 export interface DeliveryCoupon {
+  title?: string
   id: number
   minimum: number
   discount: number

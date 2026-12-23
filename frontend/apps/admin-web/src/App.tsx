@@ -1,10 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowRight, Bell, MessageSquare, Boxes, ChevronDown, ClipboardList, CookingPot, Eye, EyeOff, History, House, KeyRound, LogOut, Menu, Package, TrendingUp, Users, X } from 'lucide-react'
+import { ArrowRight, Bell, Ticket, MessageSquare, Boxes, ChevronDown, ClipboardList, CookingPot, Eye, EyeOff, History, House, KeyRound, LogOut, Menu, Package, TrendingUp, Users, X } from 'lucide-react'
 import { api, expanded, errorMessage, readSession, saveSession } from './api'
 import type { EmployeeAccess, EmployeePermission, Id, Session } from './api'
 import { changes } from './changes'
 import { Confirm, ErrorNotice, Field, Modal, Status, useOperation, useResource } from './ui'
+import Campaigns from './pages/Campaigns'
 import StoreSettings from './pages/StoreSettings'
 import Dashboard from './pages/Dashboard'
 import { Employees, EmployeeEditor, PasswordEditor } from './pages/Employees'
@@ -40,6 +41,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     items: [
       { path: '/dashboard', label: '工作台', icon: House, permission: 'DASHBOARD' },
       { path: '/order', label: '订单管理', icon: ClipboardList, permission: 'ORDER_VIEW' },
+      { path: '/campaigns', label: '营销活动', icon: Ticket, permission: 'ADMIN' },
       { path: '/reviews', label: '订单评价', icon: MessageSquare, permission: 'ORDER_VIEW' },
     ],
   },
@@ -357,6 +359,7 @@ function Admin({ session, access, home, path, search, onLogout }: {
       case '/shops': return <PlatformShops />
       case '/dashboard': return <Dashboard name={userName} canManageOrders={canManageOrders}
         canManageCatalog={hasPermission(access, 'CATALOG_VIEW')} canViewReports={hasPermission(access, 'REPORTS')} admin={access.admin} />
+      case '/campaigns': return <Campaigns />
       case '/reviews': return <OrderReviews canReply={hasPermission(access, 'ORDER_PROCESS')} />
       case '/order': return <Orders process={hasPermission(access, 'ORDER_PROCESS')} cancel={hasPermission(access, 'ORDER_CANCEL')} key={search} initialStatus={params.get('status') ?? ''} initialOrderId={params.get('orderId') ?? undefined} />
       case '/category': return <Categories canEdit={canEdit} />

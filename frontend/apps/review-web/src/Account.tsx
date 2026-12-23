@@ -1,3 +1,4 @@
+import { ShopLibrary } from "./ShopLibrary";
 import { DeliveryCoupons } from "./DeliveryCoupons";
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation, useParams } from "react-router-dom";
@@ -400,6 +401,7 @@ export function Profile({ settings = false }: { settings?: boolean }) {
         </Link>
       </section>
       {signed && <DailySign />}
+      {signed && <ShopLibrary />}
       {/* 门店列表和个人资料分别重试，列表为空时不展示无效下拉框。 */}
       {me.isError && <LoadError message="个人资料加载失败。" q={me} />}
       {me.data?.takeoutOrders && (

@@ -14,7 +14,7 @@ type Coupon = DeliveryCoupon & {
   shopId: number; name: string; expires: string; state: keyof typeof labels;
 };
 
-// 店铺和个人中心共用券状态，从外卖返回时重新确认锁定、核销和退回结果。
+// 暂停或停止发放后，已领券仍显示原活动名称与有效期。
 export function DeliveryCoupons({ shop }: { shop?: number }) {
   const signed = useSession((s) => s.signed);
   const offers = useQuery({
@@ -39,7 +39,7 @@ export function DeliveryCoupons({ shop }: { shop?: number }) {
       {offers.data.map((c) => (
         <article className="coupon" key={c.id}>
           <div className="between">
-            <h3>{shop ? "本店外卖券" : c.name}</h3>
+            <h3>{shop ? c.title || "本店外卖券" : [c.name, c.title].filter(Boolean).join(" · ")}</h3>
             {c.state !== "NEW" && <span>{labels[c.state]}</span>}
           </div>
           <div className="price">满 ¥{yuanFromFen(c.minimum)} 减 ¥{yuanFromFen(c.discount)}</div>
