@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.ease2k.review.mapper.BlogCommentsMapper">
+<mapper namespace="com.ease2k.life.review.mapper.BlogCommentsMapper">
 
     <!-- 锁定正常评论，回复还须属于本篇可见的根评论。 -->
-    <select id="lockComment" resultType="com.ease2k.review.entity.BlogComments">
+    <select id="lockComment" resultType="com.ease2k.life.review.entity.BlogComments">
         SELECT c.* FROM tb_blog_comments c
         WHERE c.blog_id=#{blogId} AND c.id=#{id} AND c.status=0
         AND (c.parent_id=0 OR EXISTS (SELECT 1 FROM tb_blog_comments p
@@ -19,7 +19,7 @@
     </select>
 
     <!-- 已删除的根评论仅在有可见回复时占位，隐藏原作者和内容。 -->
-    <select id="comments" resultType="com.ease2k.review.dto.CommentView">
+    <select id="comments" resultType="com.ease2k.life.review.dto.CommentView">
         SELECT c.id,c.parent_id,c.answer_id,c.create_time,c.status=3 AS deleted,
                IF(c.status=0,c.content,NULL) AS content, IF(c.status=0,c.user_id,NULL) AS user_id,
                u.nick_name AS name, au.nick_name AS answer_name,

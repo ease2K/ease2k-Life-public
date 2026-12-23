@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.ease2k.review.mapper.BlogMapper">
+<mapper namespace="com.ease2k.life.review.mapper.BlogMapper">
 
     <!-- 收件箱可能保留旧笔记，展示前再核验关注关系。 -->
-    <select id="visibleFeed" resultType="com.ease2k.review.entity.Blog">
+    <select id="visibleFeed" resultType="com.ease2k.life.review.entity.Blog">
         SELECT b.* FROM tb_blog b WHERE b.id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
         AND EXISTS (SELECT 1 FROM tb_follow f WHERE f.user_id = #{user} AND f.follow_user_id = b.user_id)

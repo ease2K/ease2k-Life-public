@@ -1,7 +1,7 @@
 logging:
   level:
     # 生产环境关闭项目调试日志，减少请求和 SQL 日志开销。
-    com.ease2k.review: info
+    com.ease2k.life.review: info
 review:
   # 生产环境必须同时指定商铺和顾客端地址，不继承开发机的入口。
   takeout:

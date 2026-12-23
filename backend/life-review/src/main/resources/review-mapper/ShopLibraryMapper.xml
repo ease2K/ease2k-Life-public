@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.ease2k.review.mapper.ShopLibraryMapper">
+<mapper namespace="com.ease2k.life.review.mapper.ShopLibraryMapper">
 
     <select id="favorite" resultType="_boolean">
         SELECT EXISTS(SELECT 1 FROM tb_shop_favorite WHERE user_id=#{user} AND shop_id=#{shop})
@@ -28,7 +28,7 @@
     </delete>
 
     <!-- 表名只从收藏和历史两张表中选择。 -->
-    <select id="list" resultType="com.ease2k.review.entity.Shop">
+    <select id="list" resultType="com.ease2k.life.merchant.entity.Shop">
         SELECT s.* FROM
         <choose>
             <when test="history">tb_shop_history</when>

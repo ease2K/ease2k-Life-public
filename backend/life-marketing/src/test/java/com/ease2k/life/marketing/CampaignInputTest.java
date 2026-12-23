@@ -1,6 +1,6 @@
 package com.ease2k.life.marketing;
 
-import com.ease2k.life.exception.CampaignException;
+import com.ease2k.life.marketing.exception.CampaignException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;

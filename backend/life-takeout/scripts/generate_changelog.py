@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = Path("scripts/changes.txt")
 MANIFEST = ROOT / "scripts/public-sync.json"
-APPS = {"管理端": "frontend/apps/admin-web", "顾客端": "frontend/apps/customer-app"}
+APPS = {"管理端": "frontend/apps/merchant-web", "顾客端": "frontend/apps/takeout-app"}
 TYPES = {"新增": "added", "优化": "improved", "修复": "fixed", "重构": "changed"}
 
 

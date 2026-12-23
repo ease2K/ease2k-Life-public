@@ -10,7 +10,7 @@
         <version>1.0-SNAPSHOT</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
-    <artifactId>ease2k-review</artifactId>
+    <artifactId>life-review</artifactId>
 
     <dependencies>
         <dependency>

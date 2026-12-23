@@ -28,13 +28,13 @@
         </dependency>
         <dependency>
             <groupId>com.ease2k</groupId>
-            <artifactId>ease2k-server</artifactId>
+            <artifactId>takeout-service</artifactId>
             <version>${project.version}</version>
             <classifier>module</classifier>
         </dependency>
         <dependency>
             <groupId>com.ease2k</groupId>
-            <artifactId>ease2k-review</artifactId>
+            <artifactId>life-review</artifactId>
             <version>${project.version}</version>
             <classifier>module</classifier>
         </dependency>
@@ -50,7 +50,7 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <configuration>
-                    <mainClass>com.ease2k.life.LifeApplication</mainClass>
+                    <mainClass>com.ease2k.life.server.LifeApplication</mainClass>
                 </configuration>
             </plugin>
         </plugins>

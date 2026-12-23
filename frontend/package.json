@@ -9,10 +9,15 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "build:admin": "npm run build -w apps/admin-web",
-    "build:customer": "npm run type-check -w apps/customer-app && npm run build:h5 -w apps/customer-app",
+    "build:admin": "npm run build:merchant",
+    "build:customer": "npm run build:takeout",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "build:review": "npm run build -w apps/review-web",
-    "build": "npm run build:review && npm run build:admin && npm run build:customer"
+    "build": "npm run build:review && npm run build:merchant && npm run build:takeout",
+    "build:merchant": "npm run build -w apps/merchant-web",
+    "build:takeout": "npm run type-check -w apps/takeout-app && npm run build:h5 -w apps/takeout-app",
+    "dev:merchant": "npm run dev -w apps/merchant-web -- --port 5175 --strictPort",
+    "dev:takeout": "npm run dev:h5 -w apps/takeout-app",
+    "dev:review": "npm run dev -w apps/review-web -- --host 127.0.0.1 --port 5173 --strictPort"
   }
 }

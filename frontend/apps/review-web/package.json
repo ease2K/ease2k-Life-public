@@ -1,5 +1,5 @@
 {
-  "name": "ease2k-review",
+  "name": "@ease2k/review-web",
   "private": true,
   "type": "module",
   "scripts": {

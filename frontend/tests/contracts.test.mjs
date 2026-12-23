@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { couponPaths } from '@life/shared-api'
 import { customerOrderLabels, merchantOrderLabels, orderEventLabels, orderStatus } from '@life/shared-types'
-import { menuState } from '../apps/customer-app/src/components/menu-state.ts'
+import { menuState } from '../apps/takeout-app/src/components/menu-state.ts'
 import { yuanFromFen } from '@life/shared-utils'
 
 test('券包、店铺和结算请求保持各自的路径与身份入口', () => {

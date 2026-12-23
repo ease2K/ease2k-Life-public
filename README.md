@@ -21,10 +21,10 @@ Open a restaurant from a review and place an order with the same account. Even w
 
 | Role | What you can do | Entry point |
 | --- | --- | --- |
-| Customer | Find stores by city, read and discuss reviews, claim vouchers and track orders | [Reviews](frontend/apps/review-web/) · [Mobile ordering](frontend/apps/customer-app/) |
-| Manager | Manage menus, stock and staff permissions, inspect reports and audit logs | [Admin console](frontend/apps/admin-web/) |
+| Customer | Find stores by city, read and discuss reviews, claim vouchers and track orders | [Reviews](frontend/apps/review-web/) · [Mobile ordering](frontend/apps/takeout-app/) |
+| Manager | Manage menus, stock and staff permissions, inspect reports and audit logs | [Admin console](frontend/apps/merchant-web/) |
 | Staff | Accept orders, dispatch deliveries, update products or issue refunds within your role | [Permissions](GUIDE.md#life-统一管理后台) |
-| Platform admin | Enable delivery, manage store managers, compare sales and review activity across stores | [Admin API](backend/life-server/src/main/java/com/ease2k/controller/admin/) |
+| Platform admin | Enable delivery, manage store managers, compare sales and review activity across stores | [Admin API](backend/life-server/src/main/java/com/ease2k/life/server/controller/admin/) |
 
 ## Quick start
 
@@ -52,7 +52,7 @@ cp .env.example .env
 
 ## Architecture
 
-[LifeApplication](backend/life-server/src/main/java/com/ease2k/life/LifeApplication.java) runs Review and Takeout in one Spring Boot process. Review calls Takeout directly for opening status. Each module manages its own data source and local transactions. Transactions do not span databases.
+[LifeApplication](backend/life-server/src/main/java/com/ease2k/life/server/LifeApplication.java) runs Review and Takeout in one Spring Boot process. Review calls Takeout directly for opening status. Each module manages its own data source and local transactions. Transactions do not span databases.
 
 ```mermaid
 flowchart LR
@@ -86,11 +86,11 @@ flowchart LR
 
 | Question | Implementation |
 | --- | --- |
-| What keeps staff from reading another store’s orders? | [Store context per connection](backend/life-server/src/main/java/com/ease2k/life/MerchantDataSource.java) · [SQL views with write checks](database/life/merchants.sql) |
-| What happens when an order arrives as a store closes? | [Store status](backend/life-merchant/src/main/java/com/ease2k/life/PlatformShops.java) · [Concurrency tests](backend/life-server/src/test/java/com/ease2k/life/LifeIntegrationTest.java) |
-| How does a password reset invalidate sessions? | [Accounts](backend/life-merchant/src/main/java/com/ease2k/life/MerchantAccounts.java) · [Security and audit triggers](database/life/account-security.sql) |
-| Who refreshes an expired listing for a popular store? | [Cache client](backend/life-review/src/main/java/com/ease2k/review/cache/CacheClient.java) · [Lua scripts](backend/life-review/src/main/resources/lua/cache/) |
-| How do flash sales prevent duplicate claims and overselling? | [Voucher orders](backend/life-marketing/src/main/java/com/ease2k/review/service/impl/VoucherOrderRecords.java) · [Stock reservations](backend/life-marketing/src/main/resources/lua/seckill/) |
+| What keeps staff from reading another store’s orders? | [Store context per connection](backend/life-server/src/main/java/com/ease2k/life/server/MerchantDataSource.java) · [SQL views with write checks](database/life/merchants.sql) |
+| What happens when an order arrives as a store closes? | [Store status](backend/life-merchant/src/main/java/com/ease2k/life/merchant/PlatformShopService.java) · [Concurrency tests](backend/life-server/src/test/java/com/ease2k/life/server/LifeIntegrationTest.java) |
+| How does a password reset invalidate sessions? | [Accounts](backend/life-merchant/src/main/java/com/ease2k/life/merchant/MerchantAccountService.java) · [Security and audit triggers](database/life/account-security.sql) |
+| Who refreshes an expired listing for a popular store? | [Cache client](backend/life-review/src/main/java/com/ease2k/life/review/cache/CacheClient.java) · [Lua scripts](backend/life-review/src/main/resources/lua/cache/) |
+| How do flash sales prevent duplicate claims and overselling? | [Voucher orders](backend/life-marketing/src/main/java/com/ease2k/life/marketing/service/impl/VoucherOrderRecords.java) · [Stock reservations](backend/life-marketing/src/main/resources/lua/seckill/) |
 
 ### APIs and tests
 

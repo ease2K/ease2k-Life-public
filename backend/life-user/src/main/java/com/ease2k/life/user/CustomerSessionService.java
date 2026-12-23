@@ -1,6 +1,6 @@
 package com.ease2k.life.user;
 
-import com.ease2k.review.utils.LoginKeys;
+import com.ease2k.life.user.utils.LoginKeys;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;

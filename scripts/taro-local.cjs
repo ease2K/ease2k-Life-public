@@ -2,7 +2,7 @@
 // 直接选择随该版本发布的本地规则，保留原生校验、错误信息和失败退出行为。
 const { createRequire } = require('node:module')
 const path = require('node:path')
-const app = createRequire(path.resolve(__dirname, '../frontend/apps/customer-app/package.json'))
+const app = createRequire(path.resolve(__dirname, '../frontend/apps/takeout-app/package.json'))
 const cli = createRequire(app.resolve('@tarojs/cli/bin/taro'))
 const doctor = cli('@tarojs/plugin-doctor')
 const native = cli('@tarojs/plugin-doctor/js-binding')

@@ -2,6 +2,18 @@
 
 [返回项目首页](README.md) · [本地启动](#本地启动) · [首次建库](#首次准备本地库) · [管理后台](#life-统一管理后台) · [多商户与库存](#多商户与库存) · [单点登录](#life-用户中心与单点登录) · [验证](#维护和验证)
 
+## 工程与构建
+
+根目录使用 Maven 构建后端，单体入口为 `com.ease2k.life.server.LifeApplication`。在 `frontend` 目录运行 `npm ci` 后可以分别启动和构建三个应用。统一检查仍使用根目录的 `./start.command check`。
+
+| 应用 | 开发命令 | 构建命令 |
+|---|---|---|
+| review-web | npm run dev:review | npm run build:review |
+| takeout-app | npm run dev:takeout | npm run build:takeout |
+| merchant-web | npm run dev:merchant | npm run build:merchant |
+
+原 `build:customer` 和 `build:admin` 保留为别名。平台管理员仍从商家后台登录。单独在 `backend/life-takeout` 下构建时用 `mvn -Pstandalone verify` 同时聚合公共模块。
+
 ## 本地启动
 
 ```sh
@@ -21,8 +33,8 @@ cp .env.example .env
 | --- | --- | --- |
 | Review 网站 | http://127.0.0.1:5173 | frontend/apps/review-web |
 | 更新日志 | http://127.0.0.1:5173/changelog | [CHANGELOG.md](CHANGELOG.md) |
-| 顾客点餐 H5 | http://127.0.0.1:5174 | frontend/apps/customer-app |
-| Life 统一管理后台 | http://127.0.0.1:5175 | frontend/apps/admin-web |
+| 顾客点餐 H5 | http://127.0.0.1:5174 | frontend/apps/takeout-app |
+| Life 统一管理后台 | http://127.0.0.1:5175 | frontend/apps/merchant-web |
 | 点评兼容入口 | http://127.0.0.1:8081/shop/25/takeout/status | backend/life-review |
 | Life 主入口 | http://127.0.0.1:8080/user/shop/status | backend/life-server |
 
@@ -159,7 +171,7 @@ python3 scripts/init_platform.py
 
 手动构建时在 Life 根目录运行 `npm --prefix frontend ci`，再运行 `npm --prefix frontend test` 和 `npm --prefix frontend run build`。单端构建可分别使用 `build:review`、`build:customer`、`build:admin`。锁文件采用嵌套安装，保留三端独立的 React 和 Vite 版本。
 
-统一入口使用当前 Taro Doctor 随包提供的本地校验规则，无需联网拉取配置规则。仍会校验项目配置。单独构建 H5 可在 frontend/apps/customer-app 下运行 `node ../../../scripts/taro-local.cjs build --type h5`，加 `--watch` 启动开发服务。原项目 npm 脚本保留原有的联网校验行为。
+统一入口使用当前 Taro Doctor 随包提供的本地校验规则，无需联网拉取配置规则。仍会校验项目配置。单独构建 H5 可在 frontend/apps/takeout-app 下运行 `node ../../../scripts/taro-local.cjs build --type h5`，加 `--watch` 启动开发服务。原项目 npm 脚本保留原有的联网校验行为。
 
 ## 后端统一构建
 
@@ -167,13 +179,13 @@ python3 scripts/init_platform.py
 
 [life-marketing](backend/life-marketing/) 管理到店券、秒杀和外卖满减券。点评独立运行时只装配到店券和秒杀。联合运行时，外卖券锁定与下单共用外卖事务，支付核销和取消返券继续由原有数据库触发器处理。已有环境无需迁移表、Redis 键或消费组。
 
-商铺详情、分类和地理查询由 life-merchant 提供，点评负责接入缓存。外卖持久化实体及引用它们的参数和响应对象随 ease2k-server 打包。只依赖 ease2k-pojo 的 Java 调用方若使用这些类，需引入 ease2k-server 的 module 包。HTTP 路径和数据格式保持不变。执行 `python3 -m unittest scripts.test_module_boundaries` 可检查 Mapper 引用、XML 归属和重复类。
+商铺详情、分类和地理查询由 life-merchant 提供，点评负责接入缓存。外卖持久化实体及引用它们的参数和响应对象随 takeout-service 打包。只依赖 takeout-model 的 Java 调用方若使用这些类，需引入 takeout-service 的 module 包。HTTP 路径和数据格式保持不变。执行 `python3 -m unittest scripts.test_module_boundaries` 可检查 Mapper 引用、XML 归属和重复类。
 
 根 `pom.xml` 继承 Spring Boot 父工程，统一管理 Java、编译器和依赖版本。life-common、life-user、life-merchant、life-marketing、点评、外卖聚合工程和 life-server 直接继承根工程，外卖的三个子模块继续继承外卖聚合工程。新增依赖先检查父工程的版本管理，业务模块按需声明。
 
 在 Life 根目录执行 `mvn -pl backend/life-review -am verify` 或 `mvn -f backend/life-takeout/pom.xml verify` 可分别验证两个业务后端。点评使用 `-am` 同时构建 life-common、life-user、life-merchant 和 life-marketing，外卖聚合工程只收集 life-common，两者都无需预装本地快照。单独复制业务子目录会缺少父工程与公共源码。
 
-单体使用 Java 21 和 Spring Boot 4.2.0。在 IDEA 中加载根目录的 [pom.xml](pom.xml) 即可导入 Review 和 Takeout 的 Maven 模块。根目录执行 `mvn verify` 运行常规后端检查，使用 `mvn -pl backend/life-review -am test` 或 `mvn -pl backend/life-takeout/ease2k-server -am test` 单独测试。
+单体使用 Java 21 和 Spring Boot 4.2.0。在 IDEA 中加载根目录的 [pom.xml](pom.xml) 即可导入 Review 和 Takeout 的 Maven 模块。根目录执行 `mvn verify` 运行常规后端检查，使用 `mvn -pl backend/life-review -am test` 或 `mvn -pl backend/life-takeout/takeout-service -am test` 单独测试。
 
 在根目录执行 `mvn -pl backend/life-server -am package` 生成 `backend/life-server/target/life-server-1.0-SNAPSHOT.jar`。打包时两个业务模块各自产出带 module 标记的普通 JAR，独立启动包仍可用于模块回归。运行单体时不要同时启动这两个独立后端，以免重复消费消息、调度订单任务。
 
@@ -254,7 +266,7 @@ python3 scripts/init_platform.py
 
 - `python3 scripts/check_cache.py` 启动临时 Redis，验证点评缓存互斥、失效、空值和异步刷新。商铺详情压测使用 64 个并发线程，先对 10 个不同商铺逐店发起冷启动，再对相同商铺逐店读取热缓存。每组 640 次请求，输出回源次数、取锁尝试次数及 P95、P99。回源用约 50 毫秒等待模拟，每组另用一个键预热，耗时排除预热批次，不含 HTTP 和真实数据库查询。需 JDK 21、Maven 和 redis-server。
 - `python3 scripts/check_monolith.py` 创建临时 MySQL 双库和 Redis，验证平台和店长权限、商户开通回滚、并发下单与停用、恢复、分页、事务回滚、冷热菜单、跨店订单与报表、并发扣库存、取消与超时回补、身份及异常响应。需本机可执行 mysqld、mysql、htpasswd 和 redis-server。测试退出时自动清理临时实例。
-- 同一脚本会在本机随机端口运行 [新店履约测试](backend/life-server/src/test/java/com/ease2k/life/FulfilmentFlow.java)。平台开店后，店长上架限量菜品，顾客领券并发提交同一购物袋。首单模拟支付后拒单退款，第二单复用退券并完成配送，最后核对库存、券状态和退款审计。验证码预置在临时 Redis，员工认证使用 MockMvc，不发送邮件或实际扣款。
+- 同一脚本会在本机随机端口运行 [新店履约测试](backend/life-server/src/test/java/com/ease2k/life/server/FulfilmentFlow.java)。平台开店后，店长上架限量菜品，顾客领券并发提交同一购物袋。首单模拟支付后拒单退款，第二单复用退券并完成配送，最后核对库存、券状态和退款审计。验证码预置在临时 Redis，员工认证使用 MockMvc，不发送邮件或实际扣款。
 - `python3 scripts/check_monolith.py --load` 单独运行 [P13 单体 HTTP 压测](docs/architecture/p13.md)。32 个客户端并发访问双店菜单、秒杀、限量下单和同一购物袋重复提交。使用 `--load redis` 关闭本地菜单缓存进行对照。每次重建临时双库和 Redis，启用真实秒杀消费者，无需 MQ。普通集成测试仍用不带参数的命令单独运行。
 - `python3 scripts/check_monolith.py --load local --diagnose` 关联慢请求各阶段、Hikari 借连接时间和 MySQL 行锁，额外重复两批热菜单和一批限量下单。加 `--cart-size 20` 或 `--cart-size 100` 可验证两批大购物袋并发下单，默认每人 1 种菜品。可加 `--pool-size 32` 对照连接池容量。用 `--prime-driver`、`--prime-translator` 或 `--prime-shortage` 分别预热 JDBC 抛错、MyBatis 异常翻译或完整缺货回滚。仅在临时实例启用，需 MySQL Performance Schema 和 InnoDB 死锁计数可用。
 - `python3 scripts/check_monolith.py --mq` 额外启动一次性 RabbitMQ 和 Kafka，验证跨店通知隔离、失败队列、延迟补投、配送补偿、历史与统计重放。需本机 Docker 已启动并已有 `rabbitmq:4.2.4-management`、`apache/kafka:4.1.1` 镜像。仅绑定随机回环端口，不拉取镜像、不复用业务队列。

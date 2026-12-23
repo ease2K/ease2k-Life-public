@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.ease2k.review.mapper.ShopMapper">
+<mapper namespace="com.ease2k.life.merchant.mapper.ShopMapper">
 
     <!-- Redis 不可用时按球面距离（米）筛选，限制反三角函数输入避免浮点误差越界。 -->
-    <select id="nearby" resultType="com.ease2k.review.entity.Shop">
+    <select id="nearby" resultType="com.ease2k.life.merchant.entity.Shop">
         SELECT s.*, 12745595.121712 * ASIN(SQRT(LEAST(1,
           POW(SIN(RADIANS(s.y - #{y}) / 2), 2) +
           COS(RADIANS(#{y})) * COS(RADIANS(s.y)) * POW(SIN(RADIANS(s.x - #{x}) / 2), 2)

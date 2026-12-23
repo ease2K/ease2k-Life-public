@@ -1,0 +1,73 @@
+package com.ease2k.life.takeout.aspect;
+
+import com.ease2k.life.takeout.annotation.AutoFill;
+import com.ease2k.life.takeout.constant.AutoFillConstant;
+import com.ease2k.life.takeout.context.BaseContext;
+import com.ease2k.life.takeout.enumeration.OperationType;
+import lombok.extern.slf4j.Slf4j;
+import org.aspectj.lang.JoinPoint;
+import org.aspectj.lang.annotation.Aspect;
+import org.aspectj.lang.annotation.Before;
+import org.aspectj.lang.annotation.Pointcut;
+import org.aspectj.lang.reflect.MethodSignature;
+import org.springframework.stereotype.Component;
+
+import java.lang.reflect.Method;
+import java.time.LocalDateTime;
+
+/**
+ * 自定义切面，实现公共字段自动填充处理逻辑
+ */
+@Aspect
+@Component
+@Slf4j
+public class AutoFillAspect {
+    @Pointcut("execution(* com.ease2k.life.takeout.mapper.*.*(..)) && @annotation(com.ease2k.life.takeout.annotation.AutoFill)")
+    public void autofillPointcut() {}
+
+    @Before("autofillPointcut()")
+    public void before(JoinPoint joinPoint) {
+        // 高频操作仅在调试时记录。
+        log.debug("自动填充公共字段~");
+
+        //获取当前被拦截的数据库操作类型
+        MethodSignature signature = (MethodSignature) joinPoint.getSignature();//方法签名对象
+        AutoFill autoFill = signature.getMethod().getAnnotation(AutoFill.class);//获取方法上的注解对象
+        OperationType operationType = autoFill.value();//获取注解的值
+        // 标注 @AutoFill 的 Mapper 方法以待填充实体作为首参。
+        Object entity = joinPoint.getArgs()[0];
+
+        //准备赋值数据
+        LocalDateTime now = LocalDateTime.now();
+        Long currentUserId = BaseContext.getCurrentId();
+
+        //根据操作类型进行不同的赋值处理
+        if(OperationType.INSERT == operationType) {
+            //插入操作
+            try {
+                Method setCreateTimeMethod = entity.getClass().getDeclaredMethod(AutoFillConstant.SET_CREATE_TIME, LocalDateTime.class);
+                Method setUpdateTimeMethod = entity.getClass().getDeclaredMethod(AutoFillConstant.SET_UPDATE_TIME, LocalDateTime.class);
+                Method setCreateUserMethod = entity.getClass().getDeclaredMethod(AutoFillConstant.SET_CREATE_USER, Long.class);
+                Method setUpdateUserMethod = entity.getClass().getDeclaredMethod(AutoFillConstant.SET_UPDATE_USER, Long.class);
+
+                setCreateTimeMethod.invoke(entity, now);
+                setUpdateTimeMethod.invoke(entity, now);
+                setCreateUserMethod.invoke(entity, currentUserId);
+                setUpdateUserMethod.invoke(entity, currentUserId);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        } else if(OperationType.UPDATE == operationType) {
+            //更新操作
+            try {
+                Method setUpdateTimeMethod = entity.getClass().getDeclaredMethod(AutoFillConstant.SET_UPDATE_TIME, LocalDateTime.class);
+                Method setUpdateUserMethod = entity.getClass().getDeclaredMethod(AutoFillConstant.SET_UPDATE_USER, Long.class);
+                setUpdateTimeMethod.invoke(entity, now);
+                setUpdateUserMethod.invoke(entity, currentUserId);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+
+        }
+    }
+}

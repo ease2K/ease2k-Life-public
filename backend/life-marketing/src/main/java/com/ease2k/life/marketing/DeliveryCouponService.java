@@ -1,8 +1,8 @@
 package com.ease2k.life.marketing;
 
 import com.ease2k.life.user.CustomerIdentityService;
-import com.ease2k.review.constant.VoucherMessageConstant;
-import com.ease2k.review.exception.VoucherException;
+import com.ease2k.life.marketing.constant.VoucherMessageConstant;
+import com.ease2k.life.marketing.exception.VoucherException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;

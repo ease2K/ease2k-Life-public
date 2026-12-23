@@ -61,11 +61,11 @@ flowchart TB
 
 | 目录 | 职责 |
 | --- | --- |
-| [ease2k-admin-web](../../frontend/apps/admin-web/) | React、TypeScript、Vite 实现的商家工作台 |
-| [ease2k-customer-app](../../frontend/apps/customer-app/) | React 18、TypeScript、Taro 4.3.3 构建 H5 |
-| [ease2k-server](ease2k-server/) | HTTP 接口、业务服务、持久化实体、依赖实体的请求与响应对象、MyBatis Mapper、WebSocket 与定时任务 |
-| [ease2k-common](ease2k-common/) | 鉴权工具、配置属性、异常类型和通用返回结构 |
-| [ease2k-pojo](ease2k-pojo/) | 不依赖持久化实体的请求、响应与消息对象 |
+| [merchant-web](../../frontend/apps/merchant-web/) | React、TypeScript、Vite 实现的商家工作台 |
+| [takeout-app](../../frontend/apps/takeout-app/) | React 18、TypeScript、Taro 4.3.3 构建 H5 |
+| [takeout-service](takeout-service/) | HTTP 接口、业务服务、持久化实体、依赖实体的请求与响应对象、MyBatis Mapper、WebSocket 与定时任务 |
+| [takeout-common](takeout-common/) | 鉴权工具、配置属性、异常类型和通用返回结构 |
+| [takeout-model](takeout-model/) | 不依赖持久化实体的请求、响应与消息对象 |
 | [database](../../database/takeout/) · [scripts](scripts/) | 空库建表、示例菜单、数据库增量脚本 |
 
 ## 订单处理
@@ -74,15 +74,15 @@ flowchart TB
 
 ### 提交订单时如何确定金额
 
-[订单服务](ease2k-server/src/main/java/com/ease2k/service/impl/OrderServiceImpl.java)先检查地址是否属于当前用户，再在事务内锁定该用户的购物车条目。这样，重复提交时两个请求无法同时使用同一批条目创建订单。
+[订单服务](takeout-service/src/main/java/com/ease2k/life/takeout/service/impl/OrderServiceImpl.java)先检查地址是否属于当前用户，再在事务内锁定该用户的购物车条目。这样，重复提交时两个请求无法同时使用同一批条目创建订单。
 
-[计价服务](ease2k-server/src/main/java/com/ease2k/service/OrderPricingService.java)根据当前菜单校验商品、口味和套餐饮品，重新计算金额与打包费。商品价格发生变化时，本次提交会被拦截。订单和明细写入成功后，服务只清理本次结算的购物车条目。
+[计价服务](takeout-service/src/main/java/com/ease2k/life/takeout/service/OrderPricingService.java)根据当前菜单校验商品、口味和套餐饮品，重新计算金额与打包费。商品价格发生变化时，本次提交会被拦截。订单和明细写入成功后，服务只清理本次结算的购物车条目。
 
 ### 支付后如何通知商家
 
-- **支付期限**为下单后 15 分钟。启用 RabbitMQ 时，下单事务记录延迟检查任务，到期只取消仍未支付的订单。支付接口始终检查截止时间，[定时任务](ease2k-server/src/main/java/com/ease2k/task/OrderTask.java)每 30 秒批量取消超时未付款订单，每天凌晨 3 点处理超时配送订单。
-- **来单与催单通知**始终写入数据库。启用 RabbitMQ 时，消费者仅对仍已支付且待接单的订单推送。关闭时沿用本地事件。[WebSocket 服务](ease2k-server/src/main/java/com/ease2k/websocket/WebSocketServer.java)在事务提交后推送消息，商家也可以在通知中心查看历史记录。
-- **[催单](ease2k-server/src/main/java/com/ease2k/service/OrderReminderService.java)** 仅对已付款且待接单的订单开放。Redis 按订单设置 60 秒有效期，同一订单在此期间不能重复催单。
+- **支付期限**为下单后 15 分钟。启用 RabbitMQ 时，下单事务记录延迟检查任务，到期只取消仍未支付的订单。支付接口始终检查截止时间，[定时任务](takeout-service/src/main/java/com/ease2k/life/takeout/task/OrderTask.java)每 30 秒批量取消超时未付款订单，每天凌晨 3 点处理超时配送订单。
+- **来单与催单通知**始终写入数据库。启用 RabbitMQ 时，消费者仅对仍已支付且待接单的订单推送。关闭时沿用本地事件。[WebSocket 服务](takeout-service/src/main/java/com/ease2k/life/takeout/websocket/WebSocketServer.java)在事务提交后推送消息，商家也可以在通知中心查看历史记录。
+- **[催单](takeout-service/src/main/java/com/ease2k/life/takeout/service/OrderReminderService.java)** 仅对已付款且待接单的订单开放。Redis 按订单设置 60 秒有效期，同一订单在此期间不能重复催单。
 
 ## 本地启动
 
@@ -90,7 +90,7 @@ flowchart TB
 
 ### 1. 初始化数据库和管理员
 
-启动本地 MySQL 和 Redis。默认连接地址分别为 `localhost:3306` 和 `localhost:6379`，数据库名为 `ease2k_take_out`。连接配置见 [application-dev.yml](ease2k-server/src/main/resources/application-dev.yml) 和 [application.yml](ease2k-server/src/main/resources/application.yml)。
+启动本地 MySQL 和 Redis。默认连接地址分别为 `localhost:3306` 和 `localhost:6379`，数据库名为 `ease2k_take_out`。连接配置见 [application-dev.yml](takeout-service/src/main/resources/application-dev.yml) 和 [application.yml](takeout-service/src/main/resources/application.yml)。
 
 **首次建库时先决定是否启用管理员。** 直接导入示例数据会禁用 `admin`，没有通用密码。要体验商家接单，先用本地 BCrypt 工具为自选密码生成 60 位哈希，再在同一个 MySQL 会话中执行以下步骤。
 
@@ -116,8 +116,8 @@ MySQL 用户名默认为 `root`，可通过 `EASE2K_DB_USERNAME` 修改。Redis 
 export EASE2K_DB_PASSWORD='替换为本地 MySQL 密码'
 export EASE2K_ADMIN_SECRET_KEY="$(openssl rand -hex 32)"
 export EASE2K_USER_SECRET_KEY="$(openssl rand -hex 32)"
-mvn -pl ease2k-server -am clean package
-java -jar ease2k-server/target/ease2k-server-1.0-SNAPSHOT.jar --spring.profiles.active=dev
+mvn -Pstandalone -pl takeout-service -am clean package
+java -jar takeout-service/target/takeout-service-1.0-SNAPSHOT.jar --spring.profiles.active=dev
 ```
 
 后端默认监听 `8080`。启动后可访问 [OpenAPI JSON](http://127.0.0.1:8080/v3/api-docs) 检查服务是否可用。
@@ -131,7 +131,7 @@ java -jar ease2k-server/target/ease2k-server-1.0-SNAPSHOT.jar --spring.profiles.
 ```bash
 cd ../../frontend
 npm ci
-cd apps/admin-web
+cd apps/merchant-web
 npm run dev
 ```
 
@@ -140,15 +140,15 @@ npm run dev
 ```bash
 cd ../../frontend
 npm ci
-cd apps/customer-app
+cd apps/takeout-app
 npm run dev:h5
 ```
 
-首次启动时，如果 Redis 中没有营业状态，店铺会显示打烊。请先登录管理端开启营业，再刷新顾客端。管理端的生产构建与反向代理配置见[部署说明](../../frontend/apps/admin-web/README.md)。
+首次启动时，如果 Redis 中没有营业状态，店铺会显示打烊。请先登录管理端开启营业，再刷新顾客端。管理端的生产构建与反向代理配置见[部署说明](../../frontend/apps/merchant-web/README.md)。
 
 ### 4. 顾客端构建
 
-顾客端使用 React 18 和 Taro 4.3.3，Node.js 要求为 22.12 或更高版本。在 `../../frontend/apps/customer-app/` 下执行以下命令。构建产物输出到 `dist/build/h5/`，生产 H5 部署路径为 `/h5/`。
+顾客端使用 React 18 和 Taro 4.3.3，Node.js 要求为 22.12 或更高版本。在 `../../frontend/apps/takeout-app/` 下执行以下命令。构建产物输出到 `dist/build/h5/`，生产 H5 部署路径为 `/h5/`。
 
 ```bash
 npm run type-check
@@ -160,5 +160,5 @@ H5 构建产物需由 Nginx 或其他静态文件服务挂载到 `/h5/`，并将
 ## 接口与测试
 
 - [商家端 OpenAPI](api/admin.openapi.yaml) · [顾客端 OpenAPI](api/user.openapi.yaml)
-- 在仓库根目录执行 `mvn test` 运行常规测试，无需连接 MySQL。
+- 在仓库根目录执行 `mvn -Pstandalone test` 运行常规测试，无需连接 MySQL。
 - 验证真实 Mapper、购物车结算和报表查询时，按[数据库回归验证说明](../../database/takeout/README.md#回归验证)准备独立的 `p3_test` 库并运行 `DatabaseIT`。

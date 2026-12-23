@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.ease2k.life.takeout.mapper.UserMapper">
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO user (openid, name, phone, sex, id_number, avatar, create_time)
+        VALUES (#{openid}, #{name}, #{phone}, #{sex}, #{idNumber}, #{avatar}, #{createTime})
+    </insert>
+    <!-- Life 新增顾客按本店首次下单时间统计，独立部署仍按注册时间。 -->
+    <sql id="customerSource">
+        <choose>
+            <when test="_databaseId == 'life'">merchant_customer</when>
+            <otherwise>user</otherwise>
+        </choose>
+    </sql>
+    <select id="countByMap" resultType="java.lang.Integer">
+        SELECT COUNT(*) FROM <include refid="customerSource"/>
+        <where>
+            <if test="begin != null">
+                AND create_time &gt;= #{begin}
+            </if>
+            <if test="end != null">
+                AND create_time &lt; #{end}
+            </if>
+        </where>
+    </select>
+
+
+    <!-- 在原始时间列上过滤，仅在分组时取日期。 -->
+    <select id="dailyUsers" resultType="com.ease2k.life.takeout.mapper.UserMapper$DailyUser">
+        SELECT DATE(create_time) AS day, COUNT(*) AS added
+        FROM <include refid="customerSource"/>
+        WHERE create_time &gt;= #{begin} AND create_time &lt; #{end}
+        GROUP BY DATE(create_time)
+    </select>
+</mapper>

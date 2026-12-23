@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.ease2k.mapper.DispatchMapper">
+<mapper namespace="com.ease2k.life.server.mapper.DispatchMapper">
     <select id="roster" resultType="map">
         SELECT e.id,e.name,e.username,e.status,r.district,r.capacity,r.online,r.active_count AS active
         FROM life_employee e LEFT JOIN life_rider r ON r.employee_id=e.id AND r.merchant_id=e.merchant_id

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.ease2k.life.takeout.mapper.SetmealDrinkMapper">
+    <sql id="drinkOptions">
+        <!-- 饮品关联的菜品已删除或停售时，该选项不可用。 -->
+        <bind name="enabledStatus" value="@com.ease2k.life.takeout.constant.StatusConstant@ENABLE" />
+        select o.setmeal_id, o.name, o.extra_price, coalesce(d.status = #{enabledStatus}, false) as available, s.drink_count
+        from setmeal_drink_option o join setmeal s on s.id = o.setmeal_id
+        left join dish d on d.id = o.dish_id
+    </sql>
+
+    <select id="list" resultType="com.ease2k.life.takeout.mapper.SetmealDrinkMapper$DrinkOption">
+        <include refid="drinkOptions"/>
+        where o.setmeal_id in
+        <foreach collection="setmealIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        order by o.setmeal_id, o.sort
+    </select>
+
+    <!-- 加购只需要套餐价格、状态和饮品校验字段，使用一次左连接查询完成读取。 -->
+    <select id="getCartRows" resultType="com.ease2k.life.takeout.mapper.SetmealDrinkMapper$CartRow">
+        <bind name="enabledStatus" value="@com.ease2k.life.takeout.constant.StatusConstant@ENABLE" />
+        SELECT s.id AS setmeal_id, s.name AS setmeal_name, s.price AS setmeal_price,
+               s.status AS setmeal_status, s.image AS setmeal_image,
+               o.name AS drink_name, o.extra_price,
+               COALESCE(d.status = #{enabledStatus}, FALSE) AS available, s.drink_count
+        FROM setmeal s
+        LEFT JOIN setmeal_drink_option o ON o.setmeal_id = s.id
+        LEFT JOIN dish d ON d.id = o.dish_id
+        WHERE s.id = #{setmealId}
+        ORDER BY o.sort
+    </select>
+
+    <select id="listByCategoryId" resultType="com.ease2k.life.takeout.mapper.SetmealDrinkMapper$DrinkOption">
+        <include refid="drinkOptions"/>
+        <where>
+            <if test="categoryId != null">
+                s.category_id = #{categoryId}
+            </if>
+        </where>
+        order by o.setmeal_id, o.sort
+    </select>
+
+    <select id="listCategoryIdsByDishIds" resultType="java.lang.Long">
+        select distinct s.category_id
+        from setmeal_drink_option o join setmeal s on s.id = o.setmeal_id
+        where o.dish_id in
+        <foreach collection="dishIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <!-- 任一饮品仍被引用时，整批菜品均不可删除。 -->
+    <select id="referencesDishes" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM setmeal_drink_option WHERE dish_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>)
+    </select>
+</mapper>

@@ -6,10 +6,27 @@ from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ("life-common", "life-user", "life-merchant", "life-marketing", "life-review",
-           "life-takeout/ease2k-common", "life-takeout/ease2k-pojo", "life-takeout/ease2k-server", "life-server")
+           "life-takeout/takeout-common", "life-takeout/takeout-model", "life-takeout/takeout-service", "life-server")
 
 
 class ModuleBoundaries(unittest.TestCase):
+    def test_package_layout(self):
+        # 以模块为准校验源码路径，避免新类回到历史根包或绕开控制器鉴权。
+        for module in MODULES:
+            domain = module.split("/")[0].removeprefix("life-")
+            root = ROOT / "backend" / module / "src/main/java"
+            for path in root.rglob("*.java"):
+                source = path.read_text(encoding="utf-8")
+                package = ".".join(path.parent.relative_to(root).parts)
+                self.assertIn(f"package {package};", source, path)
+                self.assertEqual(package.split(".")[:4], ["com", "ease2k", "life", domain], path)
+                if re.search(r"(?m)^@RestController\b", source):
+                    self.assertIn(package.removeprefix("com.ease2k.life."), {
+                        "review.controller", "server.review.controller",
+                        "takeout.controller.admin", "server.controller.admin",
+                        "takeout.controller.user", "server.controller.user",
+                    }, path)
+
     def test_mapper_dynamic_sql_in_xml(self):
         # 保留简单注解，防止动态脚本重新写入 Mapper 接口。
         for module in MODULES:
@@ -18,7 +35,7 @@ class ModuleBoundaries(unittest.TestCase):
                 self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?i)<script\b", path)
 
     def test_mapper_ownership(self):
-        # 多个模块沿用相同包名，按源码所在模块判定归属。
+        # 按源码所在模块判定归属，保留跨模块 Mapper 调用检查。
         owners = {}
         sources = {}
         for module in MODULES:

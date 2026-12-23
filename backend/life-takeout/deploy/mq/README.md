@@ -43,11 +43,11 @@ docker compose -f deploy/mq/compose.yml ps
 在当前终端配置 `EASE2K_TEST_PORT`、`EASE2K_TEST_USER`、`EASE2K_TEST_PASSWORD`、`MQ_RABBIT_USER` 和 `MQ_RABBIT_PASSWORD`，然后执行
 
 ```sh
-MQ_TEST_RABBIT_PORT=5672 MQ_TEST_KAFKA_PORT=9092 mvn -pl ease2k-server -am \
+MQ_TEST_RABBIT_PORT=5672 MQ_TEST_KAFKA_PORT=9092 mvn -Pstandalone -pl takeout-service -am \
   -Dtest=MessagingTest,MessagingIT -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
-常规 `mvn test` 不连接外部中间件。真实测试覆盖投递确认、退回、手动确认消费、事务回滚与并发领取。超时、租约过期和重复投递通过受控故障注入验证。
+常规 `mvn -Pstandalone test` 不连接外部中间件。真实测试覆盖投递确认、退回、手动确认消费、事务回滚与并发领取。超时、租约过期和重复投递通过受控故障注入验证。
 
 ## 订单任务
 
@@ -69,7 +69,7 @@ MQ_TEST_RABBIT_PORT=5672 MQ_TEST_KAFKA_PORT=9092 mvn -pl ease2k-server -am \
 仅在本机独立 RabbitMQ 实例和专用空库 `ease_order_mq_test` 上运行，使用 `../../database/takeout/schema.sql` 初始化。测试声明与应用同名的队列，禁止与业务服务共用。沿用上面的 MySQL 与 RabbitMQ 环境变量，不需要 Kafka。
 
 ```sh
-MQ_TEST_RABBIT_PORT=5672 mvn -pl ease2k-server -am -Dtest=OrderRabbitIT,OrderMessagesTest -Dsurefire.failIfNoSpecifiedTests=false test
+MQ_TEST_RABBIT_PORT=5672 mvn -Pstandalone -pl takeout-service -am -Dtest=OrderRabbitIT,OrderMessagesTest -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 测试使用接近截止时间的订单验证真实 TTL 与死信转发，并验证支付行锁、条件取消、事务回滚、重试及重复投递。购物车、计价、Redis 限频和 WebSocket 广播使用测试替身。
@@ -94,4 +94,4 @@ FROM order_event_history WHERE occurred_at >= @day AND occurred_at < @day + INTE
 ```
 
 真实测试需要独立本机 Kafka、Redis 和用 `../../database/takeout/schema.sql` 初始化的 `ease_kafka_test`。沿用上文 MySQL 环境变量，运行
-`MQ_TEST_KAFKA_PORT=9092 MQ_TEST_REDIS_PORT=6379 mvn -pl ease2k-server -am -Dtest=OrderKafkaIT -Dsurefire.failIfNoSpecifiedTests=false test`。测试会消费专用主题并更新测试库中的到期订单。
+`MQ_TEST_KAFKA_PORT=9092 MQ_TEST_REDIS_PORT=6379 mvn -Pstandalone -pl takeout-service -am -Dtest=OrderKafkaIT -Dsurefire.failIfNoSpecifiedTests=false test`。测试会消费专用主题并更新测试库中的到期订单。

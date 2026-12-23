@@ -40,10 +40,10 @@ spring:
     default-property-inclusion: non_null # 忽略值为 null 的字段
 mybatis-plus:
   mapper-locations: classpath*:review-mapper/*.xml
-  type-aliases-package: com.ease2k.review.entity
+  type-aliases-package: com.ease2k.life.review.entity,com.ease2k.life.user.entity,com.ease2k.life.merchant.entity,com.ease2k.life.marketing.entity
 logging:
   level:
-    com.ease2k.review: debug
+    com.ease2k.life.review: debug
 review:
   # 同一环境的所有实例共用一份 Base64 编码的 32 字节随机密钥。
   email-hmac-secret: ${EMAIL_HMAC_SECRET}

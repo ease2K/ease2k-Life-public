@@ -25,12 +25,12 @@ TAKEOUT = ROOT / "backend/life-takeout"
 FRONTEND = ROOT / "frontend"
 WEB = {
     "review-web": (FRONTEND / "apps/review-web", 5173, "dev"),
-    "customer": (FRONTEND / "apps/customer-app", 5174, "dev:h5"),
-    "admin": (FRONTEND / "apps/admin-web", 5175, "dev"),
+    "customer": (FRONTEND / "apps/takeout-app", 5174, "dev:h5"),
+    "admin": (FRONTEND / "apps/merchant-web", 5175, "dev"),
 }
 MODULES = {
-    "takeout": TAKEOUT / "ease2k-server/target/ease2k-server-1.0-SNAPSHOT.jar",
-    "review": REVIEW / "target/ease2k-review-1.0-SNAPSHOT.jar",
+    "takeout": TAKEOUT / "takeout-service/target/takeout-service-1.0-SNAPSHOT.jar",
+    "review": REVIEW / "target/life-review-1.0-SNAPSHOT.jar",
 }
 SERVER = "backend/life-server/target/life-server-1.0-SNAPSHOT.jar"
 # 主端口和兼容端口在同一个 Tomcat 中，分别验证菜单、点评数据是否能读到。
@@ -142,7 +142,7 @@ def check_backends():
                 raise ValueError(f"{lib} 版本不一致，Takeout {versions[lib]}，{name} {found}")
     with ZipFile(ROOT / SERVER) as package:
         libs = [Path(path).name for path in package.namelist() if path.startswith("BOOT-INF/lib/")]
-        for module in ("ease2k-server", "ease2k-review"):
+        for module in ("takeout-service", "life-review"):
             if not any(lib.startswith(module + "-") and lib.endswith("-module.jar") for lib in libs):
                 raise ValueError(f"Life 缺少业务模块 {module}")
         if sum(lib.startswith("jsqlparser-") for lib in libs) != 1:

@@ -24,7 +24,7 @@ def main():
             # 聚合构建允许上游没有匹配测试，逐项检查本轮报告，避免误用上次结果。
             tests = ["CacheClientTest", "CacheRedisTest"]
             reports = ROOT / "backend/life-review/target/surefire-reports"
-            files = [reports / f"TEST-com.ease2k.review.cache.{name}.xml" for name in tests]
+            files = [reports / f"TEST-com.ease2k.life.review.cache.{name}.xml" for name in tests]
             previous = [file.stat().st_mtime_ns if file.exists() else None for file in files]
             subprocess.run([maven(), "-B", "-ntp", "-pl", "backend/life-review", "-am", "test",
                             "-Dtest=" + ",".join(tests), "-Dsurefire.failIfNoSpecifiedTests=false",

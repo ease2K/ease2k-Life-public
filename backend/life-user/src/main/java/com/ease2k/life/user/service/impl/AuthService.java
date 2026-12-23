@@ -1,0 +1,272 @@
+package com.ease2k.life.user.service.impl;
+
+import cn.hutool.core.util.RandomUtil;
+import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.ease2k.life.user.constant.EmailMessageConstant;
+import com.ease2k.life.user.constant.LoginMessageConstant;
+import com.ease2k.life.user.constant.PasswordMessageConstant;
+import com.ease2k.life.user.constant.UserMessageConstant;
+import com.ease2k.life.user.constant.VerificationCodeMessageConstant;
+import com.ease2k.life.user.dto.LoginFormDTO;
+import com.ease2k.life.user.entity.User;
+import com.ease2k.life.user.exception.EmailException;
+import com.ease2k.life.user.exception.LoginException;
+import com.ease2k.life.user.exception.PasswordException;
+import com.ease2k.life.user.exception.UserException;
+import com.ease2k.life.user.exception.VerificationCodeException;
+import com.ease2k.life.user.mapper.UserMapper;
+import com.ease2k.life.user.service.PlatformSessionService;
+import com.ease2k.life.user.utils.EmailHmacUtils;
+import com.ease2k.life.user.utils.LoginKeys;
+import com.ease2k.life.user.utils.RegexUtils;
+import jakarta.annotation.Resource;
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Service;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/**
+ * 平台登录、注册与密码管理，响应格式由调用方适配。
+ */
+@Slf4j
+@Service
+@Qualifier("reviewTransactionManager")
+public class AuthService {
+    @Resource
+    private UserMapper users;
+
+    @Resource
+    private PlatformSessionService sessions;
+
+    private static final BCryptPasswordEncoder PASSWORDS = new BCryptPasswordEncoder();
+    // 新密码必须包含四类字符，空白和汉字不算特殊符号。
+    private static final Pattern PASSWORD_TYPES = Pattern.compile(
+            "(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[\\p{P}\\p{S}]).*", Pattern.DOTALL);
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final ClassPathResource CODE_TEMPLATE =
+            new ClassPathResource("templates/email/verification-code.html");
+
+    // 比较和删除在 Redis 中一次完成，输错时保留验证码，并发提交时仅一次成功。
+    private static final RedisScript<Long> CONSUME_CODE =
+            RedisScript.of(new ClassPathResource("lua/login/consume-code.lua"), Long.class);
+
+    @Resource
+    private StringRedisTemplate stringRedisTemplate;
+
+    @Resource
+    private EmailHmacUtils emailHmacUtils;
+
+    @Resource
+    private JavaMailSender mailSender;
+
+    // 验证码邮件的发件地址。
+    @Value("${review.mail.from:}")
+    private String mailFrom;
+
+    // 验证码邮件的回复地址。
+    @Value("${review.mail.reply-to:}")
+    private String mailReplyTo;
+
+    /**
+     * 发送邮箱验证码，同一邮箱每分钟最多发送一次
+     * @param email 收件邮箱
+     */
+    public void sendCode(String email) {
+        email = StrUtil.trim(email).toLowerCase(Locale.ROOT);
+        if (RegexUtils.isEmailInvalid(email)) {
+            throw new EmailException(EmailMessageConstant.EMAIL_INVALID);
+        }
+        if (StrUtil.isBlank(mailFrom)) {
+            throw new EmailException(EmailMessageConstant.MAIL_NOT_CONFIGURED);
+        }
+
+        // 限频和验证码复用同一摘要，两个 Redis 键都避免暴露邮箱。
+        String emailDigest = emailHmacUtils.digest(email);
+        String limitKey = LoginKeys.EMAIL_CODE_LIMIT_KEY + emailDigest;
+        Boolean allowed = stringRedisTemplate.opsForValue().setIfAbsent(
+                limitKey, "1", LoginKeys.EMAIL_CODE_LIMIT_TTL);
+        if (!Boolean.TRUE.equals(allowed)) {
+            throw new VerificationCodeException(VerificationCodeMessageConstant.CODE_SEND_TOO_FREQUENT);
+        }
+
+        String code = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
+        try {
+            mailSender.send(createCodeMessage(email, code));
+            stringRedisTemplate.opsForValue().set(
+                    LoginKeys.EMAIL_CODE_KEY + emailDigest, code,
+                    LoginKeys.EMAIL_CODE_TTL);
+        } catch (IOException | MessagingException | RuntimeException e) {
+            // 邮件发送或验证码缓存失败时释放频率限制，允许重试。
+            stringRedisTemplate.delete(limitKey);
+            log.error("发送登录验证码失败，异常类型：{}", e.getClass().getSimpleName());
+            throw new EmailException(EmailMessageConstant.MAIL_SEND_FAILED, e);
+        }
+    }
+
+    /**
+     * 同时提供纯文本和 HTML 正文，由邮箱客户端选择显示格式
+     * @param email 收件邮箱
+     * @param code 邮箱验证码
+     * @return 待发送的验证码邮件
+     * @throws MessagingException 邮件内容或收发地址设置失败
+     * @throws IOException 邮件资源读取失败
+     */
+    private MimeMessage createCodeMessage(String email, String code) throws MessagingException, IOException {
+        MimeMessage message = mailSender.createMimeMessage();
+        MimeMessageHelper helper = new MimeMessageHelper(message, MimeMessageHelper.MULTIPART_MODE_MIXED,
+                StandardCharsets.UTF_8.name());
+        helper.setFrom(mailFrom);
+        helper.setTo(email);
+        if (StrUtil.isNotBlank(mailReplyTo)) {
+            helper.setReplyTo(mailReplyTo);
+        }
+        helper.setSubject("【ease2k-Review】您的邮箱验证码");
+
+        // 两种邮件正文都按分钟展示验证码的缓存有效期。
+        String minutes = Long.toString(LoginKeys.EMAIL_CODE_TTL.toMinutes());
+        String html = CODE_TEMPLATE.getContentAsString(StandardCharsets.UTF_8)
+                .replace("{{code}}", code)
+                .replace("{{minutes}}", minutes);
+        String plain = """
+                您好！
+                请在 ease2k-Review 的登录或密码设置页面输入以下验证码：
+
+                %s
+
+                验证码在 %s 分钟内有效。请勿将验证码告知任何人，包括平台工作人员。
+                如果您没有发起此次操作，请忽略这封邮件。
+
+                ease2k-Review 团队
+                此邮件由系统自动发送，请勿直接回复。
+                """.formatted(code, minutes);
+        helper.setText(plain, html);
+        return message;
+    }
+
+    /**
+     * 验证码和密码二选一，仅验证码登录允许注册
+     * @param form 邮箱及验证码或密码
+     * @return 登录令牌
+     */
+    public String login(LoginFormDTO form) {
+        String email = StrUtil.trimToEmpty(form.getEmail()).toLowerCase(Locale.ROOT);
+        if (RegexUtils.isEmailInvalid(email) || (form.getCode() == null) == (form.getPassword() == null)) {
+            throw new LoginException(LoginMessageConstant.LOGIN_FORM_INVALID);
+        }
+        User user;
+        if (form.getPassword() != null) {
+            if (!validPasswordLength(form.getPassword())) {
+                throw new PasswordException(PasswordMessageConstant.PASSWORD_ERROR);
+            }
+            user = users.selectOne(new QueryWrapper<User>().select("id", "nick_name", "icon", "password")
+                    .eq("email", email), true);
+            if (user == null || StrUtil.isBlank(user.getPassword())
+                    || !PASSWORDS.matches(form.getPassword(), user.getPassword())) {
+                throw new PasswordException(PasswordMessageConstant.PASSWORD_ERROR);
+            }
+        } else {
+            if (!consumeCode(email, form.getCode())) {
+                throw new VerificationCodeException(VerificationCodeMessageConstant.CODE_INVALID);
+            }
+            user = findOrRegister(email);
+            if (user == null) {
+                throw new UserException(UserMessageConstant.USER_CREATE_FAILED);
+            }
+        }
+        return sessions.createSession(user);
+    }
+
+    /**
+     * 设置和重置都必须验证邮箱，未注册的邮箱不会创建账号
+     * @param form 邮箱、验证码和新密码
+     */
+    public void setPassword(LoginFormDTO form) {
+        String email = StrUtil.trimToEmpty(form.getEmail()).toLowerCase(Locale.ROOT);
+        if (RegexUtils.isEmailInvalid(email)) {
+            throw new EmailException(EmailMessageConstant.EMAIL_INVALID);
+        }
+        // 仅设置或重置时检查复杂度，未通过时保留验证码。
+        if (!validPasswordLength(form.getPassword()) || !PASSWORD_TYPES.matcher(form.getPassword()).matches()) {
+            throw new PasswordException(PasswordMessageConstant.PASSWORD_FORMAT_INVALID);
+        }
+        if (!consumeCode(email, form.getCode())) {
+            throw new VerificationCodeException(VerificationCodeMessageConstant.CODE_INVALID);
+        }
+        int rows = users.updatePassword(email, PASSWORDS.encode(form.getPassword()));
+        // 未匹配到唯一账号时，保留原有的注册提示。
+        if (rows != 1) {
+            throw new UserException(UserMessageConstant.USER_NOT_REGISTERED);
+        }
+    }
+
+    /**
+     * 按 UTF-8 字节数检查 BCrypt 上限，保留密码中的空格
+     * @param password 待校验的密码
+     * @return 密码长度是否符合要求
+     */
+    private boolean validPasswordLength(String password) {
+        return StrUtil.isNotBlank(password) && password.codePointCount(0, password.length()) >= 8
+                && password.getBytes(StandardCharsets.UTF_8).length <= 72;
+    }
+
+    /**
+     * 登录和修改密码共用一次性验证码，成功后不能再次使用
+     * @param email 登录邮箱
+     * @param code 待校验的验证码
+     * @return 验证码匹配并成功删除时返回 true
+     */
+    private boolean consumeCode(String email, String code) {
+        return !RegexUtils.isCodeInvalid(code) && Long.valueOf(1).equals(stringRedisTemplate.execute(
+                CONSUME_CODE, List.of(LoginKeys.EMAIL_CODE_KEY + emailHmacUtils.digest(email)), code));
+    }
+
+    /**
+     * 按规范化邮箱查找用户，依靠唯一索引避免重复注册
+     * @param email 规范化后的邮箱
+     * @return 已有或新注册的用户，保存失败时可能为 null
+     */
+    private User findOrRegister(String email) {
+        QueryWrapper<User> query = new QueryWrapper<User>().eq("email", email);
+        User existing = users.selectOne(query, true);
+        if (existing != null) {
+            return existing;
+        }
+        User user = new User().setEmail(email)
+                .setNickName(LoginKeys.USER_NICK_NAME_PREFIX + RandomUtil.randomString(10));
+        try {
+            return users.insert(user) > 0 ? user : null;
+        } catch (DuplicateKeyException e) {
+            // 只有同一邮箱已被另一请求创建时，才复用其账号。
+            User registered = users.selectOne(query, true);
+            if (registered == null) {
+                throw e;
+            }
+            return registered;
+        }
+    }
+
+    /**
+     * 仅移除本次登录的令牌，保留其他设备的登录状态
+     * @param token 当前登录令牌
+     */
+    public void logout(String token) {
+        sessions.logout(token);
+    }
+}

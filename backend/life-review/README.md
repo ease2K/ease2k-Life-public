@@ -31,7 +31,7 @@
 
 从 [Life 根目录](../../README.md) 启动时，两模块共用同一后端，营业状态在进程内读取。以下 HTTP 联调配置适用于独立启动 Review。
 
-独立启动时需另行运行 Takeout 后端（8080）和 `ease2k-customer-app` 的 `npm run dev:h5`（5174）。Review 使用 Vite（5173）和后端（8081）。本地 Takeout 后端与 Review 的示例 Nginx 都默认使用 8080，联调时使用 Vite。本地可访问 [ease2k-Takeout 虚拟餐厅](http://127.0.0.1:5173/shops/25)。该店沿用原顾客端名称和封面，使用模拟位置及示例套餐价格。菜单、营业状态和订单由外卖系统维护。
+独立启动时需另行运行 Takeout 后端（8080）和 `takeout-app` 的 `npm run dev:h5`（5174）。Review 使用 Vite（5173）和后端（8081）。本地 Takeout 后端与 Review 的示例 Nginx 都默认使用 8080，联调时使用 Vite。本地可访问 [ease2k-Takeout 虚拟餐厅](http://127.0.0.1:5173/shops/25)。该店沿用原顾客端名称和封面，使用模拟位置及示例套餐价格。菜单、营业状态和订单由外卖系统维护。
 
 线上启动时设置 `SPRING_PROFILES_ACTIVE=prod`，并为所有 Review 实例配置同一个实际商铺 ID 和 HTTPS 顾客端地址（例如 `https://order.example.com/h5/`）。不传登录参数、查询串或片段。关闭服务时将 ID 设为 0。修改后重启 Review 后端，服务状态独立于商铺详情缓存。
 
@@ -74,7 +74,7 @@ Lua 校验活动时间、库存和购买记录，预扣库存后由 Redis Stream
 
 消费者对 `review:lock:seckill:<用户ID>:<优惠券ID>` 调用 `tryLock()`。同一用户抢不同券可以并行。拿到锁后由看门狗自动续期，事务提交并更新抢购结果后释放锁。争锁失败时保留待确认消息，空闲满 10 秒后可被重新接管。数据库联合唯一键和条件扣减仍负责防止重复下单和超卖。
 
-单机业务使用 `RLock`。[RedissonLockTest](src/test/java/com/ease2k/review/service/impl/RedissonLockTest.java) 使用三个独立 Redis 实例验证 `MultiLock` 在部分加锁失败时回滚，以及全部加锁成功后统一释放。准备三个本地免密测试实例后，在项目根目录运行以下命令，按实际端口调整参数。
+单机业务使用 `RLock`。[RedissonLockTest](src/test/java/com/ease2k/life/review/service/impl/RedissonLockTest.java) 使用三个独立 Redis 实例验证 `MultiLock` 在部分加锁失败时回滚，以及全部加锁成功后统一释放。准备三个本地免密测试实例后，在项目根目录运行以下命令，按实际端口调整参数。
 
 ```sh
 mvn -f ../../pom.xml -pl backend/life-review -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=RedissonLockTest -Dcache.test.port=16482 -Dlock.second.port=16483 -Dlock.third.port=16484 test
@@ -86,7 +86,7 @@ mvn -f ../../pom.xml -pl backend/life-review -am -Dsurefire.failIfNoSpecifiedTes
 
 1. 准备 MySQL 空库 `ease2k_review`，使用 utf8mb4 字符集。确认目标库为空后再导入 `../../database/review/ease2k_review.sql`，脚本会删除并重建同名表。再执行 `../../database/review/shop-library.sql` 创建收藏和浏览历史表。已有点评库备份后仅执行后者。
 2. 在终端或 IDEA 运行配置中设置 `MYSQL_USER`（默认 root）、`MYSQL_PASSWORD`、`REDIS_PASSWORD` 和上述 `EMAIL_HMAC_SECRET`。MySQL 默认连接 127.0.0.1 的 3306 端口，Redis 默认连接 127.0.0.1 的 6379 端口。
-3. 在 `backend/life-review/` 执行 `mvn -f ../../pom.xml -pl backend/life-review -am package` 并在当前目录运行 `java -jar target/ease2k-review-1.0-SNAPSHOT.jar`（保留默认图片目录），或启动 `com.ease2k.review.Ease2kReviewApplication`，后端监听 8081。
+3. 在 `backend/life-review/` 执行 `mvn -f ../../pom.xml -pl backend/life-review -am package` 并在当前目录运行 `java -jar target/life-review-1.0-SNAPSHOT.jar`（保留默认图片目录），或启动 `com.ease2k.life.review.Ease2kReviewApplication`，后端监听 8081。
 4. 使用 Node.js 22.12+ 和 npm 安装 [React 前端](../../frontend/apps/review-web/) 依赖。
 
 前端开发服务器在另一个终端启动。
@@ -110,7 +110,7 @@ nginx -t -p "$PWD/src/main/resources/nginx-1.18.0/" -c conf/nginx.conf
 Nginx 将 `/api` 请求等权轮询到 8081 和 8082。保持 8081 运行，在另一个终端从项目根目录启动第二个实例。两个实例使用相同的 MySQL、Redis、`EMAIL_HMAC_SECRET` 和图片目录。
 
 ```sh
-(java -jar target/ease2k-review-1.0-SNAPSHOT.jar --server.port=8082)
+(java -jar target/life-review-1.0-SNAPSHOT.jar --server.port=8082)
 ```
 
 Nginx 按 CPU 数启动工作进程，每个进程最多处理 4096 个连接，客户端和上游连接共用额度。各进程共享后端节点状态。生产环境在两个后端实例上设置 `SPRING_PROFILES_ACTIVE=prod`，项目日志级别切换为 INFO，本地默认保留 DEBUG。

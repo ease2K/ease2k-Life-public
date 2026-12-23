@@ -182,7 +182,7 @@ def main():
             raise RuntimeError("临时服务已退出，取消测试")
         # 压测使用全新数据，避免其他场景的订单、库存或缓存干扰计数。
         test = "LifeLoadTest" if args.load else "LifeIntegrationTest"
-        report = ROOT / f"backend/life-server/target/surefire-reports/TEST-com.ease2k.life.{test}.xml"
+        report = ROOT / f"backend/life-server/target/surefire-reports/TEST-com.ease2k.life.server.{test}.xml"
         previous = report.stat().st_mtime_ns if report.exists() else None
         env = environment()
         if args.mq:

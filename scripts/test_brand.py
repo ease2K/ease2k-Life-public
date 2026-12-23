@@ -17,8 +17,8 @@ class BrandTest(unittest.TestCase):
         png = base64.b64decode(payload, validate=True)
         for version in ("frontend",):
             with self.subTest(version=version):
-                admin = root / version / "apps/admin-web/public/favicon.svg"
-                customer_src = root / version / "apps/customer-app/src"
+                admin = root / version / "apps/merchant-web/public/favicon.svg"
+                customer_src = root / version / "apps/takeout-app/src"
                 customer_favicon = customer_src / "assets/favicon.svg"
                 customer = customer_src / "assets/e-code.png"
                 self.assertTrue(admin.read_bytes() == svg, f"{admin} 与 Review 标志不一致")

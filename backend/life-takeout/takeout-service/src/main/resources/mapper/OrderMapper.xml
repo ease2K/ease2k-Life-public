@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.ease2k.life.takeout.mapper.OrderMapper">
+    <!-- 独立部署不注册多店锁查询。 -->
+    <select id="lockMerchant" databaseId="life" resultType="java.lang.Boolean">
+        SELECT enabled FROM life_merchant WHERE shop_id=#{id} FOR SHARE
+    </select>
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO orders (number, status, user_id, address_book_id, order_time, checkout_time, pay_method, pay_status, amount, remark, phone, address, user_name, consignee, cancel_reason, rejection_reason, cancel_time, estimated_delivery_time, delivery_status, delivery_time, pack_amount, tableware_number, tableware_status)
+        VALUES (#{number}, #{status}, #{userId}, #{addressBookId}, #{orderTime}, #{checkoutTime}, #{payMethod}, #{payStatus}, #{amount}, #{remark}, #{phone}, #{address}, #{userName}, #{consignee}, #{cancelReason}, #{rejectionReason}, #{cancelTime}, #{estimatedDeliveryTime}, #{deliveryStatus}, #{deliveryTime}, #{packAmount}, #{tablewareNumber}, #{tablewareStatus})
+    </insert>
+
+    <select id="findForPayment" resultType="com.ease2k.life.takeout.entity.Orders">
+        SELECT id, status, order_time, pay_method, pay_status, amount
+        FROM orders
+        WHERE number = #{orderNumber} AND user_id = #{userId}
+        FOR UPDATE
+    </select>
+
+    <update id="updatePayment">
+        UPDATE orders
+        SET status = #{status}, pay_status = #{payStatus}, pay_method = #{payMethod}, checkout_time = #{checkoutTime}
+        WHERE id = #{id}
+    </update>
+
+    <select id="pageByUser" resultType="com.ease2k.life.takeout.entity.Orders">
+        SELECT * FROM orders
+        WHERE user_id = #{userId}
+        <if test="status != null">
+            AND status = #{status}
+        </if>
+        ORDER BY order_time DESC, id DESC
+    </select>
+
+    <select id="pageForAdmin" resultType="com.ease2k.life.takeout.entity.Orders">
+        SELECT * FROM orders
+        <where>
+            <if test="number != null and number != ''">
+                AND number = #{number}
+            </if>
+            <if test="phone != null and phone != ''">
+                AND phone = #{phone}
+            </if>
+            <if test="status != null">
+                AND status = #{status}
+            </if>
+            <if test="beginTime != null">
+                AND order_time &gt;= #{beginTime}
+            </if>
+            <if test="endTime != null">
+                AND order_time &lt;= #{endTime}
+            </if>
+        </where>
+        ORDER BY order_time DESC, id DESC
+    </select>
+
+    <select id="countAdminOrderStatuses" resultType="com.ease2k.life.takeout.vo.OrderStatisticsVO">
+        <bind name="toBeConfirmed" value="@com.ease2k.life.takeout.entity.Orders@TO_BE_CONFIRMED" />
+        <bind name="confirmed" value="@com.ease2k.life.takeout.entity.Orders@CONFIRMED" />
+        <bind name="deliveryInProgress" value="@com.ease2k.life.takeout.entity.Orders@DELIVERY_IN_PROGRESS" />
+        SELECT COUNT(CASE WHEN status = #{toBeConfirmed} THEN 1 END) AS to_be_confirmed,
+               COUNT(CASE WHEN status = #{confirmed} THEN 1 END) AS confirmed,
+               COUNT(CASE WHEN status = #{deliveryInProgress} THEN 1 END) AS delivery_in_progress
+        FROM orders
+        WHERE status IN (#{toBeConfirmed}, #{confirmed}, #{deliveryInProgress})
+    </select>
+
+    <select id="countOrderOverview" resultType="com.ease2k.life.takeout.vo.OrderOverViewVO">
+        <bind name="waiting" value="@com.ease2k.life.takeout.entity.Orders@TO_BE_CONFIRMED" />
+        <bind name="confirmed" value="@com.ease2k.life.takeout.entity.Orders@CONFIRMED" />
+        <bind name="completed" value="@com.ease2k.life.takeout.entity.Orders@COMPLETED" />
+        <bind name="cancelled" value="@com.ease2k.life.takeout.entity.Orders@CANCELLED" />
+        SELECT COUNT(*) AS all_orders,
+               COUNT(CASE WHEN status = #{waiting} THEN 1 END) AS waiting_orders,
+               COUNT(CASE WHEN status = #{confirmed} THEN 1 END) AS delivered_orders,
+               COUNT(CASE WHEN status = #{completed} THEN 1 END) AS completed_orders,
+               COUNT(CASE WHEN status = #{cancelled} THEN 1 END) AS cancelled_orders
+        FROM orders
+    </select>
+
+    <select id="findByIdAndUser" resultType="com.ease2k.life.takeout.entity.Orders" useCache="false">
+        SELECT * FROM orders WHERE id = #{id} AND user_id = #{userId}
+        <if test="lock">FOR UPDATE</if>
+    </select>
+
+    <!-- Life 按原订单日期扣除已批准的售后金额，独立外卖库沿用原口径。 -->
+    <sql id="completedAmount">
+        amount
+        <if test="_databaseId == 'life'">
+            - COALESCE((SELECT r.amount FROM life_order_refund r WHERE r.order_id=orders.id
+                         AND r.merchant_id=orders.merchant_id AND r.state='REFUNDED'),0)
+        </if>
+    </sql>
+
+    <!-- 无订单时计数和营业额均返回零，未完成订单仅计入总数。 -->
+    <select id="businessSummary" resultType="com.ease2k.life.takeout.mapper.OrderMapper$BusinessOrderSummary">
+        <bind name="completed" value="@com.ease2k.life.takeout.entity.Orders@COMPLETED" />
+        SELECT COUNT(*) AS total, COUNT(CASE WHEN status = #{completed} THEN 1 END) AS completed,
+               COALESCE(SUM(CASE WHEN status = #{completed} THEN <include refid="completedAmount"/> END), 0) AS turnover
+        FROM orders
+        WHERE order_time &gt;= #{begin} AND order_time &lt; #{end}
+    </select>
+
+    <update id="confirmPaidOrder">
+        <bind name="toBeConfirmed" value="@com.ease2k.life.takeout.entity.Orders@TO_BE_CONFIRMED" />
+        <bind name="confirmed" value="@com.ease2k.life.takeout.entity.Orders@CONFIRMED" />
+        <bind name="paid" value="@com.ease2k.life.takeout.entity.Orders@PAID" />
+        UPDATE orders
+        SET status = #{confirmed}
+        WHERE id = #{id} AND status = #{toBeConfirmed} AND pay_status = #{paid}
+    </update>
+
+    <update id="updateAdminDeliveryState">
+        UPDATE orders
+        SET status = #{status}, delivery_time = #{deliveryTime}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateAdminCancellation">
+        UPDATE orders
+        SET status = #{status}, pay_status = #{payStatus}, cancel_time = #{cancelTime},
+            cancel_reason = #{cancelReason}, rejection_reason = #{rejectionReason}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateCancellation">
+        UPDATE orders
+        SET status = #{status}, cancel_reason = #{cancelReason}, cancel_time = #{cancelTime}, pay_status = #{payStatus}
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <!-- 在更新时同时判断订单和支付状态，避免覆盖并发支付结果。 -->
+    <sql id="cancelUnpaid">
+        <bind name="pendingPayment" value="@com.ease2k.life.takeout.entity.Orders@PENDING_PAYMENT" />
+        <bind name="unpaid" value="@com.ease2k.life.takeout.entity.Orders@UN_PAID" />
+        <bind name="cancelled" value="@com.ease2k.life.takeout.entity.Orders@CANCELLED" />
+        UPDATE orders
+        SET status = #{cancelled}, cancel_reason = '订单超时自动取消', cancel_time = #{cancelTime}
+        WHERE status = #{pendingPayment} AND pay_status = #{unpaid}
+          AND order_time &lt;= #{cutoff}
+    </sql>
+
+    <!-- 消费者和补偿任务共用与支付截止点互斥的条件。 -->
+    <update id="cancelUnpaidOrder">
+        <include refid="cancelUnpaid"/> AND id = #{id}
+    </update>
+
+    <update id="cancelUnpaidOrders">
+        <include refid="cancelUnpaid"/>
+    </update>
+
+    <!-- 跳过支付中持锁的订单，下一轮继续扫描。 -->
+    <select id="findOverdueUnpaidOrders" resultType="com.ease2k.life.takeout.entity.Orders">
+        <bind name="pendingPayment" value="@com.ease2k.life.takeout.entity.Orders@PENDING_PAYMENT" />
+        <bind name="unpaid" value="@com.ease2k.life.takeout.entity.Orders@UN_PAID" />
+        SELECT * FROM orders WHERE status = #{pendingPayment} AND pay_status = #{unpaid}
+          AND order_time &lt;= #{cutoff} ORDER BY id LIMIT #{limit} FOR UPDATE SKIP LOCKED
+    </select>
+
+    <!-- 仅自动完成已支付且派送中的超时订单，待接单和待派送订单仍由商家处理。 -->
+    <update id="completeOverdueDeliveryOrders">
+        <bind name="completed" value="@com.ease2k.life.takeout.entity.Orders@COMPLETED" />
+        <bind name="paid" value="@com.ease2k.life.takeout.entity.Orders@PAID" />
+        <bind name="deliveryInProgress" value="@com.ease2k.life.takeout.entity.Orders@DELIVERY_IN_PROGRESS" />
+        <!-- 立即配送从下单时间起算，预约配送从预计送达时间起算。 -->
+        <bind name="immediate" value="@com.ease2k.life.takeout.entity.Orders@DELIVERY_IMMEDIATE" />
+        <bind name="reserved" value="@com.ease2k.life.takeout.entity.Orders@DELIVERY_RESERVED" />
+        UPDATE orders
+        SET status = #{completed}, delivery_time = COALESCE(delivery_time, #{completionTime})
+        WHERE pay_status = #{paid} AND status = #{deliveryInProgress}
+          AND ((delivery_status = #{immediate} AND order_time &lt; #{immediateCutoff})
+            OR (delivery_status = #{reserved} AND estimated_delivery_time &lt; #{reservationCutoff}))
+    </update>
+
+    <select id="findOverdueDeliveryOrders" resultType="com.ease2k.life.takeout.entity.Orders">
+        <bind name="paid" value="@com.ease2k.life.takeout.entity.Orders@PAID" />
+        <bind name="deliveryInProgress" value="@com.ease2k.life.takeout.entity.Orders@DELIVERY_IN_PROGRESS" />
+        <bind name="immediate" value="@com.ease2k.life.takeout.entity.Orders@DELIVERY_IMMEDIATE" />
+        <bind name="reserved" value="@com.ease2k.life.takeout.entity.Orders@DELIVERY_RESERVED" />
+        SELECT * FROM orders
+        WHERE pay_status = #{paid} AND status = #{deliveryInProgress}
+          AND ((delivery_status = #{immediate} AND order_time &lt; #{immediateCutoff})
+            OR (delivery_status = #{reserved} AND estimated_delivery_time &lt; #{reservationCutoff}))
+        ORDER BY id LIMIT #{limit} FOR UPDATE SKIP LOCKED
+    </select>
+
+    <update id="completeOverdueDeliveryOrder">
+        <bind name="completed" value="@com.ease2k.life.takeout.entity.Orders@COMPLETED" />
+        <bind name="paid" value="@com.ease2k.life.takeout.entity.Orders@PAID" />
+        <bind name="deliveryInProgress" value="@com.ease2k.life.takeout.entity.Orders@DELIVERY_IN_PROGRESS" />
+        <bind name="immediate" value="@com.ease2k.life.takeout.entity.Orders@DELIVERY_IMMEDIATE" />
+        <bind name="reserved" value="@com.ease2k.life.takeout.entity.Orders@DELIVERY_RESERVED" />
+        UPDATE orders SET status = #{completed}, delivery_time = COALESCE(delivery_time, #{completionTime})
+        WHERE id = #{id} AND pay_status = #{paid} AND status = #{deliveryInProgress}
+          AND ((delivery_status = #{immediate} AND order_time &lt; #{immediateCutoff})
+            OR (delivery_status = #{reserved} AND estimated_delivery_time &lt; #{reservationCutoff}))
+    </update>
+
+    <!-- 在原始时间列上过滤，仅在分组时取日期。 -->
+    <select id="dailyOrders" resultType="com.ease2k.life.takeout.mapper.OrderMapper$DailyOrder">
+        <bind name="completed" value="@com.ease2k.life.takeout.entity.Orders@COMPLETED" />
+        SELECT DATE(order_time) AS day, COUNT(*) AS total, COUNT(CASE WHEN status = #{completed} THEN 1 END) AS completed,
+               COALESCE(SUM(CASE WHEN status = #{completed} THEN <include refid="completedAmount"/> END), 0) AS turnover
+        FROM orders
+        WHERE order_time &gt;= #{begin} AND order_time &lt; #{end}
+        GROUP BY DATE(order_time)
+    </select>
+</mapper>

@@ -20,7 +20,7 @@ SELECT id, 'taste', '[]' FROM dish WHERE id BETWEEN 3 AND 100 ORDER BY id;
 将测试库端口、用户名、密码分别放入环境变量 `EASE2K_TEST_PORT`、`EASE2K_TEST_USER`、`EASE2K_TEST_PASSWORD`，将临时 Redis 端口放入 `REDIS_TEST_PORT`。使用 JDK 21 和 Maven 运行。
 
 ```sh
-mvn -B -Dtest=MenuBenchmarkIT -Dmenu.benchmark=true \
+mvn -Pstandalone -B -Dtest=MenuBenchmarkIT -Dmenu.benchmark=true \
   -Dmenu.test.redis.port="$REDIS_TEST_PORT" -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 

@@ -1,7 +1,7 @@
 package com.ease2k.life.marketing;
 
-import com.ease2k.life.constant.CampaignMessageConstant;
-import com.ease2k.life.exception.CampaignException;
+import com.ease2k.life.marketing.constant.CampaignMessageConstant;
+import com.ease2k.life.marketing.exception.CampaignException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;

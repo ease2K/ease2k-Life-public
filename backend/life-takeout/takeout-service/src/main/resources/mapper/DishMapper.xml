@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.ease2k.life.takeout.mapper.DishMapper">
+    <!-- 删除分类前只判断是否有关联记录。 -->
+    <select id="existsByCategoryId" resultType="_boolean">
+        select exists(select 1 from dish where category_id = #{categoryId})
+    </select>
+
+    <select id="countDishOverview" resultType="com.ease2k.life.takeout.vo.DishOverViewVO">
+        <bind name="enabledStatus" value="@com.ease2k.life.takeout.constant.StatusConstant@ENABLE" />
+        <bind name="disabledStatus" value="@com.ease2k.life.takeout.constant.StatusConstant@DISABLE" />
+        SELECT COUNT(CASE WHEN status = #{enabledStatus} THEN 1 END) AS sold,
+               COUNT(CASE WHEN status = #{disabledStatus} THEN 1 END) AS discontinued
+        FROM dish
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        insert into dish (
+            name, category_id, price, image, description,
+            create_time, update_time, create_user, update_user, status
+        )
+        values (
+                   #{name}, #{categoryId}, #{price}, #{image}, #{description},
+                   #{createTime}, #{updateTime}, #{createUser}, #{updateUser}, #{status}
+               )
+    </insert>
+    <select id="pageQuery" resultType="com.ease2k.life.takeout.vo.DishVO">
+        select d.*, c.name as categoryName from dish d left join category c on d.category_id = c.id
+        <where>
+            <if test="name != null and name != ''">
+                and d.name like concat('%', #{name}, '%')
+            </if>
+            <if test="categoryId != null">
+                and d.category_id = #{categoryId}
+            </if>
+            <if test="status != null">
+                and d.status = #{status}
+            </if>
+        </where>
+        order by d.create_time desc
+    </select>
+    <update id="update">
+        update dish
+        <set>
+            <if test="name != null">
+                name = #{name},
+            </if>
+            <if test="categoryId != null">
+                category_id = #{categoryId},
+            </if>
+            <if test="price != null">
+                price = #{price},
+            </if>
+            <if test="image != null">
+                image = #{image},
+            </if>
+            <if test="description != null">
+                description = #{description},
+            </if>
+            <if test="updateTime != null">
+                update_time = #{updateTime},
+            </if>
+            <if test="updateUser != null">
+                update_user = #{updateUser},
+            </if>
+            <if test="status != null">
+                status = #{status}
+            </if>
+        </set>
+        where id = #{id}
+    </update>
+
+    <!-- 单独加载全部在售菜品，保留原分类查询的约束。 -->
+    <select id="listMenu" resultType="com.ease2k.life.takeout.entity.Dish">
+        select * from dish where status = 1 order by id
+    </select>
+
+    <select id="list" resultType="com.ease2k.life.takeout.entity.Dish">
+        select * from dish where category_id = #{categoryId}
+        <if test="status != null">
+            and status = #{status}
+        </if>
+    </select>
+
+
+    <!-- 只加载删除校验和缓存失效需要的字段。 -->
+    <select id="listForUpdate" resultType="com.ease2k.life.takeout.entity.Dish">
+        SELECT id, category_id, status FROM dish WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY id FOR UPDATE
+    </select>
+
+    <delete id="deleteByIds">
+        DELETE FROM dish WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+</mapper>

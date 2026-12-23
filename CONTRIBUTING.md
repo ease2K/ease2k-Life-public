@@ -6,7 +6,7 @@
 
 先搜索[已有问题](https://github.com/ease2K/ease2k-Life-public/issues)。例如，反馈“取消订单后库存没有恢复”时，请说明订单状态、顾客操作和店长看到的库存变化。涉及数据库结构、接口兼容性或新增依赖时，请先开 Issue 讨论方案。
 
-从公开仓库 fork，在最新的 main 上新建分支。前端三个入口位于 `frontend/apps/` 下的 `review-web`、`customer-app` 和 `admin-web`。后端从 `backend/life-server` 启动，业务逻辑按模块组织。需要本地体验时，按[运行指南](GUIDE.md)准备空库和测试账号。
+从公开仓库 fork，在最新的 main 上新建分支。前端三个入口位于 `frontend/apps/` 下的 `review-web`、`takeout-app` 和 `merchant-web`。后端从 `backend/life-server` 启动，业务逻辑按模块组织。需要本地体验时，按[运行指南](GUIDE.md)准备空库和测试账号。
 
 ## 提交前验证
 

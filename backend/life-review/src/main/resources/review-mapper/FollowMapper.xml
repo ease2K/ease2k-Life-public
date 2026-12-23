@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.ease2k.review.mapper.FollowMapper">
+<mapper namespace="com.ease2k.life.review.mapper.FollowMapper">
 
     <!-- 历史关注记录可能重复，按用户去重。 -->
-    <select id="common" resultType="com.ease2k.review.dto.UserDTO">
+    <select id="common" resultType="com.ease2k.life.user.dto.UserDTO">
         SELECT DISTINCT u.id, u.nick_name AS nickName, u.icon
         FROM tb_follow a JOIN tb_follow b ON a.follow_user_id = b.follow_user_id
         JOIN tb_user u ON u.id = a.follow_user_id

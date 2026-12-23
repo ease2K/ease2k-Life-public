@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { percent, summarize } from '../apps/admin-web/src/pages/performance-data.ts'
+import { percent, summarize } from '../apps/merchant-web/src/utils/performance-data.ts'
 
 test('两店订单量不同，平台按总单量计算完成率并按分汇总营业额', () => {
   const totals = summarize([
