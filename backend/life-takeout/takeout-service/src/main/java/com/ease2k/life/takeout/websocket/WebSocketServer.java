@@ -39,6 +39,11 @@ public class WebSocketServer extends TextWebSocketHandler {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private java.util.function.BiPredicate<Long, String> orderRecipient;
 
+    // 由集群宿主选择广播通道，独立部署只发送本机连接。
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Qualifier("clusterOrderRelay")
+    private java.util.function.Consumer<OrderNotice> relay;
+
     private final Map<String, Connection> connections = new ConcurrentHashMap<>();
     private final JwtProperties jwtProperties;
     private final EmployeeService employeeService;
@@ -101,9 +106,19 @@ public class WebSocketServer extends TextWebSocketHandler {
 
     /**
      * 事务成功提交后才发送通知，网络发送交给单独的线程。
+     * @param notice 新订单或催单
      */
     @TransactionalEventListener
     public void afterOrderCommit(OrderNotice notice) {
+        if (relay != null) relay.accept(notice);
+        deliverLocal(notice);
+    }
+
+    /**
+     * 本机连接异步发送，订阅端不再转发同一通知。
+     * @param notice 已提交的通知
+     */
+    public void deliverLocal(OrderNotice notice) {
         try {
             executor.execute(() -> broadcast(notice, false));
         } catch (RejectedExecutionException ex) {
@@ -112,10 +127,12 @@ public class WebSocketServer extends TextWebSocketHandler {
     }
 
     /**
-     * MQ 消费线程直接广播，避免经过本地有界线程池再次丢弃任务。
+     * MQ 消费线程直接广播，远端通知交给宿主在消费事务提交后转发。
+     * @param notice 已通过订单状态检查的消息
      */
     public void broadcast(OrderNotice notice) {
         broadcast(notice, true);
+        if (relay != null) relay.accept(notice);
     }
 
     /**

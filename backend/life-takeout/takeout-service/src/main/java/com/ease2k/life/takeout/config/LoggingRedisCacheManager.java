@@ -71,8 +71,19 @@ class LoggingRedisCacheManager extends RedisCacheManager {
             @Override
             @SuppressWarnings("unchecked")
             public <T> T get(Object businessKey, Callable<T> loader) {
-                String key = MerchantScope.key(businessKey);
-                String id = key.toString();
+                String scoped = MerchantScope.key(businessKey);
+                String key = invalidations.readKey(name, scoped);
+                if (key == null) {
+                    // 没有可靠代次时禁止加入旧请求或回填任意一级缓存。
+                    return protection.load(name, () -> {
+                        try {
+                            return loader.call();
+                        } catch (Exception failure) {
+                            throw new ValueRetrievalException(scoped, loader, failure);
+                        }
+                    });
+                }
+                String id = key;
                 var owner = new AtomicReference<FutureTask<Object>>();
                 var task = new FutureTask<Object>(() -> {
                     // 待补偿键绕开两级缓存。读取命中后仍需确认当前查询未被并发删除。

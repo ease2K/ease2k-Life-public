@@ -2,11 +2,16 @@ package com.ease2k.life.takeout.cache;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -14,10 +19,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 /**
- * 单实例失效队列。任务随商品事务持久化，未确认删除的键禁止读取和回填。
+ * 事务失效队列。任务随商品事务持久化，未确认删除的键禁止读取和回填。
  */
 @Slf4j
 public final class CacheInvalidations {
+    // 集群通过共享代次隔离旧回填，单实例继续使用原键和进程内标记。
+    private StringRedisTemplate versions;
     private final JdbcTemplate jdbc;
     private final CacheProtection protection;
     // 同键的多次更新独立确认，避免先完成的旧任务解除新任务的保护。
@@ -38,6 +45,43 @@ public final class CacheInvalidations {
         });
         metrics.gauge("takeout.cache.pending", pending,
                 map -> map.values().stream().mapToInt(Set::size).sum());
+    }
+
+    /**
+     * 启用集群后以数据库任务为准，其他实例可能已经完成本机启动时恢复的任务。
+     * @param redis 仅集群模式需要解析的共享缓存连接
+     * @param enabled 是否使用跨实例缓存代次
+     */
+    @Autowired
+    public void configureCluster(ObjectProvider<StringRedisTemplate> redis, @Value("${life.cluster.enabled:false}") boolean enabled) {
+        if (enabled) {
+            versions = redis.getObject();
+            pending.clear();
+        }
+    }
+
+    /**
+     * 版本键过期或被淘汰后生成随机新代次，避免旧查询重新填入当前版本。
+     * @param name 缓存名
+     * @param key 含门店的业务键
+     * @return 本次读取的物理键，失效待补偿或 Redis 不可用时返回空
+     */
+    public String readKey(String name, String key) {
+        if (versions == null) return key;
+        String pointer = "life:epoch:" + name + "::" + key;
+        String epoch = protection.redis(name, "epoch", () -> {
+            var values = versions.opsForValue();
+            String current = values.get(pointer);
+            if (current != null) return current;
+            String fresh = UUID.randomUUID().toString();
+            return Boolean.TRUE.equals(values.setIfAbsent(pointer, fresh, Duration.ofMinutes(10)))
+                    ? fresh : values.get(pointer);
+        }, null);
+        // 提交后若删除失败，所有节点都必须回源，不能只依赖发起修改的进程。
+        if (epoch == null || Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM cache_invalidation WHERE cache_name=? AND cache_key=?)",
+                Boolean.class, name, key))) return null;
+        return key + ":v:" + epoch;
     }
 
     /**
@@ -66,6 +110,7 @@ public final class CacheInvalidations {
      * @param id 任务编号
      */
     private void mark(String name, String key, String id) {
+        if (versions != null) return;
         pending.compute(name + "::" + key, (ignored, ids) -> {
             if (ids == null) {
                 ids = ConcurrentHashMap.newKeySet();
@@ -132,6 +177,8 @@ public final class CacheInvalidations {
     private boolean attempt(String name, String key, String id) {
         try {
             if (removers.get(name).test(key)) {
+                // 旧任务重复执行最多引起一次冷读，不会重新发布旧代次。
+                if (versions != null) versions.delete("life:epoch:" + name + "::" + key);
                 unmark(name, key, id);
                 return true;
             }
@@ -153,8 +200,9 @@ public final class CacheInvalidations {
             String id = (String) row.get("id");
             String name = (String) row.get("cache_name");
             String key = (String) row.get("cache_key");
-            // 已在提交回调中解除标记的任务只需清理数据库记录。
-            if (!pending.getOrDefault(name + "::" + key, Set.of()).contains(id) || attempt(name, key, id)) {
+            // 集群中其他节点没有本机标记，必须实际失效成功才能确认。
+            boolean doneHere = versions == null && !pending.getOrDefault(name + "::" + key, Set.of()).contains(id);
+            if (doneHere || attempt(name, key, id)) {
                 jdbc.update("DELETE FROM cache_invalidation WHERE id = ?", id);
             } else {
                 jdbc.update("UPDATE cache_invalidation SET retry_at = TIMESTAMPADD(SECOND, "
