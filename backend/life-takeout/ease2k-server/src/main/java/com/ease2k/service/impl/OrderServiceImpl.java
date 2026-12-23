@@ -195,7 +195,8 @@ public class OrderServiceImpl implements OrderService {
 
     /**
      * 模拟支付
-     * @param orderNumber
+     * @param orderNumber 订单号
+     * @throws OrderBusinessException 支付订单不存在、状态无效或已超时
      */
     @Override
     @Transactional
@@ -214,7 +215,7 @@ public class OrderServiceImpl implements OrderService {
                 && !Orders.CANCELLED.equals(order.getStatus())) {
             return;
         }
-        if (!Orders.PENDING_PAYMENT.equals(order.getStatus()) || !Orders.UN_PAID.equals(order.getPayStatus())
+        if (!OrderTransition.PAY.accepts(order)
                 || order.getOrderTime() == null) {
             throw new OrderBusinessException(MessageConstant.ORDER_STATUS_ERROR);
         }
@@ -224,7 +225,7 @@ public class OrderServiceImpl implements OrderService {
             throw new OrderBusinessException(MessageConstant.ORDER_PAYMENT_EXPIRED);
         }
 
-        order.setStatus(Orders.TO_BE_CONFIRMED);
+        order.setStatus(OrderTransition.PAY.to);
         order.setPayStatus(Orders.PAID);
         order.setPayMethod(Orders.SIMULATED_PAYMENT);
         order.setCheckoutTime(checkoutTime);
@@ -355,7 +356,8 @@ public class OrderServiceImpl implements OrderService {
 
     /**
      * 管理端接单，将已支付且待接单的订单转为待派送。
-     * @param id
+     * @param id 订单主键
+     * @throws OrderBusinessException 订单不存在或尚未付款等状态不允许接单
      */
     @Override
     @Transactional
@@ -375,7 +377,7 @@ public class OrderServiceImpl implements OrderService {
             throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
         }
         // 同一笔订单已被接单时，重复请求可以直接返回成功。
-        if (Orders.CONFIRMED.equals(order.getStatus()) && Orders.PAID.equals(order.getPayStatus())) {
+        if (OrderTransition.CONFIRM.to.equals(order.getStatus()) && Orders.PAID.equals(order.getPayStatus())) {
             return;
         }
         throw new OrderBusinessException(MessageConstant.ORDER_CONFIRM_NOT_ALLOWED);
@@ -383,30 +385,33 @@ public class OrderServiceImpl implements OrderService {
 
     /**
      * 管理端派送订单，将已接单的订单转为派送中。
-     * @param id
+     * @param id 订单主键
+     * @throws OrderBusinessException 订单不存在或不可派送
      */
     @Override
     @Transactional
     public void adminDeliverOrder(Long id) {
-        advancePaidDeliveryOrder(id, Orders.CONFIRMED, Orders.DELIVERY_IN_PROGRESS,
+        advancePaidDeliveryOrder(id, OrderTransition.DISPATCH,
                 MessageConstant.ORDER_DELIVER_NOT_ALLOWED);
     }
 
     /**
      * 管理端完成订单，将派送中的订单转为已完成。
-     * @param id
+     * @param id 订单主键
+     * @throws OrderBusinessException 订单不存在或不可完成
      */
     @Override
     @Transactional
     public void adminCompleteOrder(Long id) {
-        advancePaidDeliveryOrder(id, Orders.DELIVERY_IN_PROGRESS, Orders.COMPLETED,
+        advancePaidDeliveryOrder(id, OrderTransition.COMPLETE,
                 MessageConstant.ORDER_COMPLETE_NOT_ALLOWED);
     }
 
     /**
-     * 管理端拒单，将已接单的订单转为已拒单。
-     * @param id
-     * @param rejectionReason
+     * 管理端拒绝待接单订单，已支付的模拟订单同时退款。
+     * @param id 订单主键
+     * @param rejectionReason 拒单原因
+     * @throws OrderBusinessException 原因无效、订单不可拒绝或渠道不支持退款
      */
     @Override
     @Transactional
@@ -416,7 +421,7 @@ public class OrderServiceImpl implements OrderService {
         if (Orders.CANCELLED.equals(order.getStatus()) && StringUtils.hasText(order.getRejectionReason())) {
             return;
         }
-        if (!Orders.TO_BE_CONFIRMED.equals(order.getStatus()) || !Orders.PAID.equals(order.getPayStatus())) {
+        if (!OrderTransition.CANCEL_WAITING.accepts(order)) {
             throw new OrderBusinessException(MessageConstant.ORDER_REJECT_NOT_ALLOWED);
         }
         order.setRejectionReason(reason);
@@ -425,9 +430,10 @@ public class OrderServiceImpl implements OrderService {
     }
 
     /**
-     * 管理端取消订单，将已接单的订单转为已取消。
-     * @param id
-     * @param cancelReason
+     * 商家可取消未支付、已接单或派送中的订单。
+     * @param id 订单主键
+     * @param cancelReason 取消原因
+     * @throws OrderBusinessException 原因无效、订单不可取消或渠道不支持退款
      */
     @Override
     @Transactional
@@ -439,10 +445,8 @@ public class OrderServiceImpl implements OrderService {
             return;
         }
 
-        boolean pendingPayment = Orders.PENDING_PAYMENT.equals(status) && Orders.UN_PAID.equals(order.getPayStatus());
-        boolean paidDelivery = (Orders.CONFIRMED.equals(status) || Orders.DELIVERY_IN_PROGRESS.equals(status))
-                && Orders.PAID.equals(order.getPayStatus());
-        if (!pendingPayment && !paidDelivery) {
+        if (!OrderTransition.CANCEL_UNPAID.accepts(order) && !OrderTransition.CANCEL_CONFIRMED.accepts(order)
+                && !OrderTransition.CANCEL_DELIVERY.accepts(order)) {
             throw new OrderBusinessException(MessageConstant.ORDER_ADMIN_CANCEL_NOT_ALLOWED);
         }
         order.setCancelReason(reason);
@@ -451,13 +455,14 @@ public class OrderServiceImpl implements OrderService {
     }
 
     /**
-     * 管理端接单、派送、完成订单的通用方法。
+     * 商家派送和完成共用行锁，已到达目标状态时不重复发送事件。
      * @param id 订单 ID
-     * @param expectedStatus 期望的当前状态
-     * @param nextStatus 要更新为的状态
+     * @param transition 本次履约动作
      * @param errorMessage 错误提示信息
+     * @throws OrderBusinessException 订单不存在、未支付或不允许跳转
      */
-    private void advancePaidDeliveryOrder(Long id, Integer expectedStatus, Integer nextStatus, String errorMessage) {
+    private void advancePaidDeliveryOrder(Long id, OrderTransition transition, String errorMessage) {
+        Integer nextStatus = transition.to;
         Orders order = requireAdminOrderForUpdate(id);
         if (!Orders.PAID.equals(order.getPayStatus())) {
             throw new OrderBusinessException(errorMessage);
@@ -465,7 +470,7 @@ public class OrderServiceImpl implements OrderService {
         if (nextStatus.equals(order.getStatus())) {
             return;
         }
-        if (!expectedStatus.equals(order.getStatus())) {
+        if (!transition.accepts(order)) {
             throw new OrderBusinessException(errorMessage);
         }
 
@@ -476,7 +481,7 @@ public class OrderServiceImpl implements OrderService {
         orderMapper.updateAdminDeliveryState(order);
         String eventType = Orders.DELIVERY_IN_PROGRESS.equals(nextStatus)
                 ? "ORDER_DELIVERING" : "ORDER_COMPLETED";
-        orderEventService.record(order, eventType, expectedStatus, LocalDateTime.now(BUSINESS_ZONE));
+        orderEventService.record(order, eventType, transition.from, LocalDateTime.now(BUSINESS_ZONE));
     }
 
     /**
@@ -540,7 +545,8 @@ public class OrderServiceImpl implements OrderService {
 
     /**
      * 取消订单
-     * @param id
+     * @param id 订单主键
+     * @throws OrderBusinessException 订单不属于顾客或当前状态不可取消
      */
     @Override
     @Transactional
@@ -552,10 +558,10 @@ public class OrderServiceImpl implements OrderService {
         // 退款会修改支付状态，先保存取消前的订单状态。
         Integer previousStatus = order.getStatus();
 
-        if (Orders.TO_BE_CONFIRMED.equals(order.getStatus()) && Orders.PAID.equals(order.getPayStatus())
+        if (OrderTransition.CANCEL_WAITING.accepts(order)
                 && Orders.SIMULATED_PAYMENT.equals(order.getPayMethod())) {
             order.setPayStatus(Orders.REFUND);
-        } else if (!Orders.PENDING_PAYMENT.equals(order.getStatus()) || !Orders.UN_PAID.equals(order.getPayStatus())) {
+        } else if (!OrderTransition.CANCEL_UNPAID.accepts(order)) {
             throw new OrderBusinessException(MessageConstant.ORDER_USER_CANCEL_NOT_ALLOWED);
         }
 

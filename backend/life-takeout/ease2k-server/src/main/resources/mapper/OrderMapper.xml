@@ -84,11 +84,20 @@
         <if test="lock">FOR UPDATE</if>
     </select>
 
+    <!-- Life 按原订单日期扣除已批准的售后金额，独立外卖库沿用原口径。 -->
+    <sql id="completedAmount">
+        amount
+        <if test="_databaseId == 'life'">
+            - COALESCE((SELECT r.amount FROM life_order_refund r WHERE r.order_id=orders.id
+                         AND r.merchant_id=orders.merchant_id AND r.state='REFUNDED'),0)
+        </if>
+    </sql>
+
     <!-- 无订单时计数和营业额均返回零，未完成订单仅计入总数。 -->
     <select id="businessSummary" resultType="com.ease2k.mapper.OrderMapper$BusinessOrderSummary">
         <bind name="completed" value="@com.ease2k.entity.Orders@COMPLETED" />
         SELECT COUNT(*) AS total, COUNT(CASE WHEN status = #{completed} THEN 1 END) AS completed,
-               COALESCE(SUM(CASE WHEN status = #{completed} THEN amount END), 0) AS turnover
+               COALESCE(SUM(CASE WHEN status = #{completed} THEN <include refid="completedAmount"/> END), 0) AS turnover
         FROM orders
         WHERE order_time &gt;= #{begin} AND order_time &lt; #{end}
     </select>
@@ -192,7 +201,7 @@
     <select id="dailyOrders" resultType="com.ease2k.mapper.OrderMapper$DailyOrder">
         <bind name="completed" value="@com.ease2k.entity.Orders@COMPLETED" />
         SELECT DATE(order_time) AS day, COUNT(*) AS total, COUNT(CASE WHEN status = #{completed} THEN 1 END) AS completed,
-               COALESCE(SUM(CASE WHEN status = #{completed} THEN amount END), 0) AS turnover
+               COALESCE(SUM(CASE WHEN status = #{completed} THEN <include refid="completedAmount"/> END), 0) AS turnover
         FROM orders
         WHERE order_time &gt;= #{begin} AND order_time &lt; #{end}
         GROUP BY DATE(order_time)

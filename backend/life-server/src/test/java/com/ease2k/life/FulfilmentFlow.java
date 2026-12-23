@@ -340,6 +340,7 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
             assertThat(metrics.required("returnedCount").asInt()).isEqualTo(reject ? 1 : 0);
             assertThat(metrics.required("redeemed").asInt()).isEqualTo(reject ? 0 : 1);
             checkReview(owner, other, user, id, reject);
+            checkRefund(owner, other, platform, user, id, reject);
             var detail = call("GET", "/user/order/orderDetail/" + id + "?shopId=4", user, "", true);
             assertThat(detail.at("/fees/delivery").asInt()).isEqualTo(reject ? 600 : 500);
             if (!reject) {
@@ -350,6 +351,7 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
                 assertThat(history.at("/fees/packing").asInt()).isEqualTo(200);
                 assertThat(history.at("/fees/discount").asInt()).isEqualTo(300);
             }
+            assertThat(detail.required("payMethod").asInt()).isEqualTo(3);
             assertThat(detail.required("payStatus").asInt()).isEqualTo(reject ? 2 : 1);
             assertThat(detail.required("deliveryStatus").asInt()).isEqualTo(reject ? 0 : 1);
             assertThat(detail.required("status").asInt()).isEqualTo(reject ? 6 : 5);
@@ -367,5 +369,64 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
                 + "AND actor_id IS NOT NULL AND target_id=?", Long.class, coupon)).isOne();
         call("PUT", SERVICE, platform, "{\"enabled\":false}", true);
         assertThat(call("GET", "/shop/4/order-reviews", "", "", true).required("total").asInt()).isZero();
+    }
+
+    /**
+     * 验证跨店拦截、金额边界、商家拒绝后申诉和并发裁决只生效一次。
+     * @param owner 店长
+     * @param other 其他门店店长
+     * @param platform 平台账号
+     * @param user 下单顾客
+     * @param id 订单主键
+     * @param cancelled 已拒单退款
+     * @throws Exception 回环请求失败
+     */
+    private void checkRefund(String owner, String other, String platform, String user, long id, boolean cancelled)
+            throws Exception {
+        String base = "/user/order/" + id + "/refund";
+        String path = base + "?shopId=4";
+        String merchant = "/admin/refunds/" + id + "/decision";
+        String arbitration = "/admin/platform/refunds/" + id + "/decision";
+        String apply = "{\"amount\":\"3.25\",\"reason\":\"漏送配菜\"}";
+        String approve = "{\"decision\":\"APPROVE\",\"note\":\"已核实\"}";
+        String reject = "{\"decision\":\"REJECT\",\"note\":\"请补充说明\"}";
+        String appeal = "{\"reason\":\"已补充说明\"}";
+        if (!cancelled) {
+            for (String invalid : new String[]{"0", "-1", "24.01", "0.001"}) {
+                call("POST", path, user, apply.replace("3.25", invalid), false);
+            }
+        }
+        call("POST", path, user, apply, !cancelled);
+        if (cancelled) return;
+        call("POST", path, user, apply, false);
+        call("PUT", SERVICE, platform, "{\"enabled\":false}", false);
+        call("POST", base + "/appeal?shopId=4", user, appeal, false);
+        call("POST", merchant, other, approve, false);
+        call("POST", arbitration, platform, approve, false);
+        assertThat(call("GET", "/admin/refunds", other, "", true).required("total").asInt()).isZero();
+        assertThat(call("GET", "/admin/refunds", owner, "", true).at("/records/0/state").asString()).isEqualTo("PENDING");
+        call("POST", merchant, owner, reject, true);
+        call("POST", merchant, owner, approve, false);
+        assertThat(call("GET", path, user, "", true).required("state").asString()).isEqualTo("REJECTED");
+        call("POST", base + "/appeal?shopId=4", user, appeal, true);
+        call("POST", base + "/appeal?shopId=4", user, appeal, false);
+        assertThat(call("GET", "/admin/platform/refunds", platform, "", true).at("/records/0/state").asString())
+                .isEqualTo("APPEALED");
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var gate = new java.util.concurrent.CyclicBarrier(2);
+            java.util.concurrent.Callable<Integer> decide = () -> {
+                gate.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return send("POST", arbitration, platform, approve, "token").required("code").asInt();
+            };
+            var first = pool.submit(decide);
+            var second = pool.submit(decide);
+            assertThat(java.util.List.of(first.get(), second.get())).containsExactlyInAnyOrder(0, 1);
+        }
+        call("POST", arbitration, platform, reject, false);
+        var result = call("GET", path, user, "", true);
+        assertThat(result.required("state").asString()).isEqualTo("REFUNDED");
+        assertThat(result.required("amount").asDouble()).isEqualTo(3.25);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM life_audit WHERE target_id=? AND action='APPEAL_APPROVE'",
+                Integer.class, id)).isOne();
     }
 }

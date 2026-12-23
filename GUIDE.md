@@ -44,6 +44,7 @@ mysql -u root -p ease2k_life_takeout < database/life/coupons.sql
 mysql -u root -p ease2k_life_takeout < database/life/account-security.sql
 mysql -u root -p ease2k_life_takeout < database/life/order-reviews.sql
 mysql -u root -p ease2k_life_takeout < database/life/campaigns.sql
+mysql -u root -p ease2k_life_takeout < database/life/order-refunds.sql
 python3 scripts/init_platform.py
 ```
 
@@ -59,6 +60,8 @@ python3 scripts/init_platform.py
 6. 已完成 P22 的外卖库先停写并备份，执行一次 [campaigns.sql](database/life/campaigns.sql)，待新版后端启动后再恢复写入。该脚本扩展 life_coupon 并按已有领券记录回填数量，旧活动保持已发布、不限张数和预算。旧版领券逻辑不会更新计数，不能与新版并行写入。
 
 7. 从 P23 升级时先备份点评库，在 `ease2k_life_review` 只执行 [shop-library.sql](database/review/shop-library.sql) 新增个人收藏和浏览历史。不要重导基础脚本，外卖库无变化。
+
+8. 从 P24 升级时备份 Life 外卖库，在 `ease2k_life_takeout` 执行一次 [order-refunds.sql](database/life/order-refunds.sql)，再启动新版服务。门店报表和平台业绩查询依赖新表，点评库无变化。
 
 ## Life 统一管理后台
 
@@ -145,6 +148,14 @@ python3 scripts/init_platform.py
 - 营业状态由 `ShopStatusService` 提供，单体无需 `TAKEOUT_STATUS_URL`。开通状态由 life_merchant 目录管理，25 号是本地默认推荐店，生产应显式指定 prod、两套数据源和必要密钥，并配置 `TAKEOUT_SHOP_ID` 及 HTTPS 的 `TAKEOUT_H5_URL`。本地启动器只用于开发。
 
 ## 维护和验证
+
+### 售后退款与订单状态机
+
+- 已完成且实付大于零的模拟支付订单，可在顾客端订单详情申请一次全额或部分退款。金额按元提交，最多两位小数，上限为扣券后实付。提交后不可改额，不接外部支付渠道。
+- 店长在「退款审核」处理本店申请。拒绝后顾客可提交一次申诉，由平台管理员在「售后申诉」裁决。每次审核都需说明原因，后台「操作日志」记录审核人和金额。待审核、待裁决时不能停用门店。
+- 履约流程为待支付 → 待接单 → 已接单 → 派送中 → 已完成。取消、拒单、超时仍走原有履约逻辑，已完成和已取消均为终态。售后不改写履约、支付、评价、库存和用券记录。
+- 售后状态从 PENDING 开始。店长同意进入 REFUNDED，拒绝进入 REJECTED。顾客申诉后进入 APPEALED，平台同意进入 REFUNDED，驳回进入 CLOSED。重复审核不会重复扣款。查询售后结果以售后接口为准。
+- 门店工作台、日报和平台经营看板将 REFUNDED 金额从原订单日营业额中扣除，完成单量保持不变。可选 MQ 实时统计按履约事件显示完成订单原额，不包含售后调整。
 
 ### 收藏、浏览历史与附近商家
 

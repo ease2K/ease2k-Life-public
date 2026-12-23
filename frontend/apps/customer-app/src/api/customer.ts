@@ -1,4 +1,4 @@
-import type { DeliveryCoupon, OrderReview } from '@life/shared-types'
+import type { DeliveryCoupon, OrderReview, Refund } from '@life/shared-types'
 import { couponPaths } from '@life/shared-api'
 import { computed, signal } from '@preact/signals-react'
 import { endpoint, shopId } from './platform'
@@ -265,6 +265,8 @@ export interface CustomerOrder {
   orderTime: string
   status: number
   payStatus: number
+  // 模拟支付为 3，其他渠道的历史订单不开放售后。
+  payMethod?: number
   amount: number | string
   address: string
   consignee?: string
@@ -305,3 +307,11 @@ export const getOrderReview = (id: number) =>
   request<{ review?: OrderReview }>(`${orderPath}/${id}/review`)
 export const publishOrderReview = (id: number, rating: number, content: string) =>
   request<OrderReview>(`${orderPath}/${id}/review`, 'POST', { rating, content })
+
+// 未申请时只返回实付上限，提交后重新查询服务端状态。
+export const getRefund = (id: number) =>
+  request<Refund | { paid: number | string; state?: never }>(orderPath + '/' + id + '/refund')
+export const applyRefund = (id: number, amount: string, reason: string) =>
+  request<void>(orderPath + '/' + id + '/refund', 'POST', { amount, reason })
+export const appealRefund = (id: number, reason: string) =>
+  request<void>(orderPath + '/' + id + '/refund/appeal', 'POST', { reason })

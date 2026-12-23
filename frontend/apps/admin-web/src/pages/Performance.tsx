@@ -20,7 +20,7 @@ export function Highlights({ totals }: { totals: Totals }) {
       <li>完成率<strong>{percent(totals.completed, totals.orders)}</strong></li>
       <li>客单价<strong>{average(totals)}</strong></li>
     </ul>
-    <p className="muted">按下单日期统计，营业额与客单价只计已完成订单。</p>
+    <p className="muted">按下单日期统计，营业额与客单价只计已完成订单，并扣除已批准的售后退款。</p>
   </>
 }
 

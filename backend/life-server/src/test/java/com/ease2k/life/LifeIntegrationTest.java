@@ -1,5 +1,6 @@
 package com.ease2k.life;
 
+import com.ease2k.context.BaseContext;
 import com.ease2k.dto.CategoryPageQueryDTO;
 import com.ease2k.messaging.OrderEventConsumers;
 import com.ease2k.messaging.OrderMessages;
@@ -824,6 +825,12 @@ class LifeIntegrationTest {
                         {"permissions":["ORDER_VIEW","CATALOG_VIEW"]}
                         """)).andExpect(jsonPath("$.code").value(1));
         mvc.perform(get(orders).header("token", staff)).andExpect(jsonPath("$.code").value(1));
+        // 普通员工不能审核退款，店长和平台入口互斥。
+        mvc.perform(get("/admin/refunds").header("token", staff)).andExpect(status().isForbidden());
+        mvc.perform(post("/admin/refunds/1/decision").header("token", staff).contentType("application/json")
+                .content("{}")).andExpect(status().isForbidden());
+        mvc.perform(get("/admin/platform/refunds").header("token", owner)).andExpect(status().isForbidden());
+        mvc.perform(get("/admin/refunds").header("token", platform)).andExpect(status().isForbidden());
         // 订单只读岗位无权查看预算或新建活动。
         mvc.perform(get("/admin/campaigns").header("token", staff)).andExpect(status().isForbidden());
         mvc.perform(post("/admin/campaigns").header("token", staff).contentType("application/json").content("{}"))
@@ -936,6 +943,16 @@ class LifeIntegrationTest {
             String platform = employee("life_platform");
             String password = flow.open(platform);
             flow.run(signInEmployee("shop4", password), platform, email, employee("admin"), login("campaign@example.com"));
+            // 已完成实付 24 元，部分退款 3.25 元，平台和门店按原订单日统计净额。
+            var begin = java.time.LocalDateTime.of(2020, 1, 1, 0, 0);
+            var end = begin.plusYears(80);
+            assertThat(MerchantScope.within(4, () -> orderMapper.businessSummary(begin, end)).turnover())
+                    .isEqualByComparingTo("20.75");
+            assertThat(MerchantScope.within(4, () -> orderMapper.dailyOrders(begin, end)).stream()
+                    .map(com.ease2k.mapper.OrderMapper.DailyOrder::turnover)
+                    .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add)).isEqualByComparingTo("20.75");
+            assertThat(platformShops.performance(7)).filteredOn(row -> row.id() == 4).singleElement()
+                    .satisfies(row -> assertThat(row.turnover()).isEqualByComparingTo("20.75"));
         }
     }
 
@@ -1100,5 +1117,46 @@ class LifeIntegrationTest {
         mvc.perform(get(favorites + "/2").header("authorization", a)).andExpect(jsonPath("$.data").value(true));
         mvc.perform(delete(favorites + "/2").header("authorization", a)).andExpect(jsonPath("$.success").value(true));
         mvc.perform(get(favorites).header("authorization", a)).andExpect(jsonPath("$.data.length()").value(0));
+    }
+
+    /**
+     * 在可回滚的外卖事务中模拟两个账号，验证本人限制、店长全退和平台驳回终态。
+     * @param refunds 经事务代理的售后服务
+     */
+    @Test
+    void refundOutcomes(@Autowired OrderRefunds refunds) {
+        MerchantScope.within(25, () -> new TransactionTemplate(takeoutManager).execute(tx -> {
+            tx.setRollbackOnly();
+            try {
+                for (String number : List.of("p25-full", "p25-closed")) {
+                    takeout.update("""
+                            INSERT INTO orders(number,status,user_id,address_book_id,order_time,amount,pay_method,pay_status)
+                            VALUES(?,5,1,1,NOW(),12.34,3,1)
+                            """, number);
+                    long id = takeout.queryForObject("SELECT id FROM orders WHERE number=?", Long.class, number);
+                    BaseContext.setCurrentId(2L);
+                    assertThatThrownBy(() -> refunds.mine(id)).isInstanceOf(com.ease2k.exception.OrderRefundException.class);
+                    BaseContext.setCurrentId(1L);
+                    refunds.apply(id, new OrderRefunds.Application("12.34", "包装破损"));
+                    boolean full = number.endsWith("full");
+                    var reject = new OrderRefunds.Decision("REJECT", "未发现异常");
+                    BaseContext.setCurrentId(3L);
+                    refunds.decide(id, full ? new OrderRefunds.Decision("APPROVE", "同意全退") : reject, false);
+                    if (!full) {
+                        BaseContext.setCurrentId(1L);
+                        refunds.appeal(id, "请复核");
+                        BaseContext.setCurrentId(4L);
+                        refunds.decide(id, reject, true);
+                    }
+                    BaseContext.setCurrentId(1L);
+                    assertThat(refunds.mine(id)).containsEntry("state", full ? "REFUNDED" : "CLOSED");
+                    assertThatThrownBy(() -> refunds.appeal(id, "再次申诉"))
+                            .isInstanceOf(com.ease2k.exception.OrderRefundException.class);
+                }
+            } finally {
+                BaseContext.removeCurrentId();
+            }
+            return true;
+        }));
     }
 }

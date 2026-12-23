@@ -135,12 +135,12 @@ export default function Dashboard({ name, canManageOrders, canManageCatalog, can
               <div><dt>已创建订单</dt><dd>{realtime.data.data.createdOrders}</dd></div>
               <div><dt>已完成订单</dt><dd>{realtime.data.data.completedOrders}</dd></div>
               <div><dt>已取消订单</dt><dd>{realtime.data.data.cancelledOrders}</dd></div>
-              <div><dt>实时营业额</dt><dd>{money(realtime.data.data.turnoverFen / 100)}</dd></div>
+              <div><dt>完成订单原额</dt><dd>{money(realtime.data.data.turnoverFen / 100)}</dd></div>
             </dl>
             <h3>商品销量前十</h3>
             {realtime.data.data.topSales.length ? <ol>{realtime.data.data.topSales.map((item) =>
               <li key={item.sku}>{item.name} · <strong>{item.quantity} 份</strong></li>)}</ol> : <p>今日暂无已完成订单的销量。</p>}
-            <small>{realtime.data.data.businessDate} · 按事件发生日统计，营业额和销量按完成时间计算，取消含拒单。每 15 秒刷新。</small>
+            <small>{realtime.data.data.businessDate} · 按事件发生日统计，原额未扣售后退款，销量按完成时间计算，取消含拒单。每 15 秒刷新。</small>
           </> : <p className="service-note">实时统计未启用。</p>}
         </Snapshot>
       </section>}

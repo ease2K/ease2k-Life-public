@@ -16,6 +16,7 @@ import {
 } from '../../api/customer'
 import type { CustomerOrder } from '../../api/customer'
 import type { OrderEvent } from '../../api/customer'
+import RefundPanel from '../../components/RefundPanel'
 import OrderFeedback from '../../components/OrderFeedback'
 import CartLines from '../../components/CartLines'
 import { goBack, paymentTimeLeft } from '../../components/checkout-data'
@@ -312,7 +313,10 @@ export default function OrderDetail() {
             </View>
           </View>
           {order.value.status === 5 && order.value.payStatus === 1 &&
-            <OrderFeedback key={order.value.id} id={order.value.id} />}
+            <>
+              {order.value.payMethod === 3 && Number(order.value.amount) > 0 && <RefundPanel key={'refund-' + order.value.id} id={order.value.id} />}
+              <OrderFeedback key={order.value.id} id={order.value.id} />
+            </>}
         </View>
       ) : null}
     </View>

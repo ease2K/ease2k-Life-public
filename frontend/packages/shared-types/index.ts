@@ -43,3 +43,22 @@ export interface ReviewPage {
   average: number
   records: OrderReview[]
 }
+
+// 售后独立于履约，申请中的金额尚未从营业额扣除。
+export const refundStates = {
+  PENDING: '待商家审核', REJECTED: '商家已拒绝', APPEALED: '待平台裁决',
+  REFUNDED: '已模拟退款', CLOSED: '平台已驳回',
+} as const
+export interface Refund {
+  paid: string | number
+  state: keyof typeof refundStates
+  amount: string | number
+  reason: string
+  createdAt: string
+  merchantNote?: string
+  merchantAt?: string
+  appeal?: string
+  appealedAt?: string
+  platformNote?: string
+  platformAt?: string
+}

@@ -5,6 +5,7 @@ import { api, expanded, errorMessage, readSession, saveSession } from './api'
 import type { EmployeeAccess, EmployeePermission, Id, Session } from './api'
 import { changes } from './changes'
 import { Confirm, ErrorNotice, Field, Modal, Status, useOperation, useResource } from './ui'
+import Refunds from './pages/Refunds'
 import Campaigns from './pages/Campaigns'
 import StoreSettings from './pages/StoreSettings'
 import Dashboard from './pages/Dashboard'
@@ -33,6 +34,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     label: '平台管理',
     items: [
       { path: '/shops', label: '商铺管理', icon: House, permission: 'PLATFORM_SHOPS' },
+      { path: '/appeals', label: '售后申诉', icon: MessageSquare, permission: 'PLATFORM_SHOPS' },
       { path: '/performance', label: '经营看板', icon: TrendingUp, permission: 'PLATFORM_SHOPS' },
     ],
   },
@@ -42,6 +44,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { path: '/dashboard', label: '工作台', icon: House, permission: 'DASHBOARD' },
       { path: '/order', label: '订单管理', icon: ClipboardList, permission: 'ORDER_VIEW' },
       { path: '/campaigns', label: '营销活动', icon: Ticket, permission: 'ADMIN' },
+      { path: '/refunds', label: '退款审核', icon: ClipboardList, permission: 'ADMIN' },
       { path: '/reviews', label: '订单评价', icon: MessageSquare, permission: 'ORDER_VIEW' },
     ],
   },
@@ -359,6 +362,8 @@ function Admin({ session, access, home, path, search, onLogout }: {
       case '/shops': return <PlatformShops />
       case '/dashboard': return <Dashboard name={userName} canManageOrders={canManageOrders}
         canManageCatalog={hasPermission(access, 'CATALOG_VIEW')} canViewReports={hasPermission(access, 'REPORTS')} admin={access.admin} />
+      case '/appeals': return <Refunds platform />
+      case '/refunds': return <Refunds platform={false} />
       case '/campaigns': return <Campaigns />
       case '/reviews': return <OrderReviews canReply={hasPermission(access, 'ORDER_PROCESS')} />
       case '/order': return <Orders process={hasPermission(access, 'ORDER_PROCESS')} cancel={hasPermission(access, 'ORDER_CANCEL')} key={search} initialStatus={params.get('status') ?? ''} initialOrderId={params.get('orderId') ?? undefined} />

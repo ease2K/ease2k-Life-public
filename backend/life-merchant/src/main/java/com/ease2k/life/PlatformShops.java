@@ -71,7 +71,7 @@ public class PlatformShops {
      * @param enabled 外卖服务是否启用
      * @param orders 下单总数
      * @param completed 已完成单数
-     * @param turnover 已完成订单金额，单位为元
+     * @param turnover 已完成订单扣除售后退款后的金额，单位为元
      */
     public record Performance(long id, String name, boolean enabled, long orders, long completed,
                               BigDecimal turnover) {}
@@ -87,13 +87,14 @@ public class PlatformShops {
             throw new PlatformShopException(INVALID);
         }
         LocalDate end = LocalDate.now(ZoneId.of("Asia/Shanghai")).plusDays(1);
-        // 时间条件留在左连接中。与门店报表一致，只有已完成（5）计入营业额。
+        // 时间条件留在左连接中。与门店报表一致，按原订单日扣除已批准退款，完成单量不变。
         return db.query("""
                 SELECT m.shop_id, m.name, m.enabled, COUNT(o.id) AS total,
                        COUNT(CASE WHEN o.status=5 THEN 1 END) AS completed,
-                       COALESCE(SUM(CASE WHEN o.status=5 THEN o.amount END),0) AS turnover
+                       COALESCE(SUM(CASE WHEN o.status=5 THEN o.amount-COALESCE(r.amount,0) END),0) AS turnover
                 FROM life_merchant m LEFT JOIN life_orders o ON o.merchant_id=m.shop_id
                     AND o.order_time>=? AND o.order_time<?
+                LEFT JOIN life_order_refund r ON r.order_id=o.id AND r.merchant_id=m.shop_id AND r.state='REFUNDED'
                 GROUP BY m.shop_id, m.name, m.enabled
                 ORDER BY turnover DESC, completed DESC, m.shop_id
                 """, (rs, index) -> new Performance(rs.getLong("shop_id"), rs.getString("name"),
@@ -191,6 +192,10 @@ public class PlatformShops {
             if (!enabled && Boolean.TRUE.equals(db.queryForObject(
                     "SELECT EXISTS(SELECT 1 FROM life_orders WHERE merchant_id=? AND status NOT IN (5,6))",
                     Boolean.class, id))) throw new PlatformShopException(ACTIVE_ORDER);
+            // 尚未处理的售后不能随门店停用而失去审核入口。
+            if (!enabled && Boolean.TRUE.equals(db.queryForObject(
+                    "SELECT EXISTS(SELECT 1 FROM life_order_refund WHERE merchant_id=? AND state IN ('PENDING','APPEALED'))",
+                    Boolean.class, id))) throw new PlatformShopException(ACTIVE_REFUND);
             db.update("UPDATE life_merchant SET enabled=? WHERE shop_id=?", enabled, id);
         });
     }

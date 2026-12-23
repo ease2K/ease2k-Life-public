@@ -9,5 +9,6 @@ public interface PlatformShopMessageConstant {
     String MISSING = "点评商铺不存在或缺少名称、地址";
     String CONFLICT = "商铺已开通或账号已被占用，请刷新后核对";
     String CHANGED = "外卖服务状态已变化，请刷新后重试";
+    String ACTIVE_REFUND = "该店仍有待处理的退款或申诉，请处理后再停用";
     String ACTIVE_ORDER = "该店仍有未完成订单，请先处理完订单再停用";
 }
