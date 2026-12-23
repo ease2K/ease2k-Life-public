@@ -241,6 +241,9 @@ export const clearCustomerCart = () => request<CartItem[]>(`${cartPath}/clean`, 
 export type { DeliveryCoupon }
 export const listCoupons = () => request<DeliveryCoupon[]>(couponPaths.available)
 
+// 金额均为分。试算标识用于提交复核，客户端无需提交定价。
+export interface OrderFees { subtotal: number; delivery: number; packing: number; discount: number; total: number }
+export interface Quote { fees: OrderFees; quoteKey: string }
 export interface OrderInput {
   couponId?: number
   addressBookId: number
@@ -249,8 +252,7 @@ export interface OrderInput {
   deliveryStatus: number
   tablewareStatus: number
   tablewareNumber: number
-  packAmount: number
-  amount: number
+  quoteKey: string
 }
 
 export interface SubmittedOrder { id: number; orderNumber: string; orderAmount: number | string }
@@ -271,6 +273,7 @@ export interface CustomerOrder {
   estimatedDeliveryTime?: string
   deliveryStatus?: number
   packAmount: number
+  fees?: OrderFees
   tablewareStatus?: number
   tablewareNumber?: number
   orderDishes?: string
@@ -278,6 +281,8 @@ export interface CustomerOrder {
 }
 
 const orderPath = '/user/order'
+export const quoteOrder = (input: Pick<OrderInput, 'addressBookId' | 'couponId' | 'deliveryStatus' | 'estimatedDeliveryTime'>) =>
+  request<Quote>(`${orderPath}/quote`, 'POST', input)
 export const submitOrder = (input: OrderInput) => request<SubmittedOrder>(`${orderPath}/submit`, 'POST', input)
 export const getOrder = (id: number) => request<CustomerOrder>(`${orderPath}/orderDetail/${id}`)
 export const getOrderTimeline = (id: number) => request<OrderEvent[]>(`${orderPath}/timeline/${id}`)

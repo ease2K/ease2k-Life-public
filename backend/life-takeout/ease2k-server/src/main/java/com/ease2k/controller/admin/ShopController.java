@@ -10,6 +10,9 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+/**
+ * 门店手动营业开关，实际接单还需满足营业时段。
+ */
 @RestController("adminShopController")
 @RequestMapping("/admin/shop")
 @RequiresAdminPermission(AdminPermission.SHOP_STATUS)
@@ -23,8 +26,8 @@ public class ShopController {
 
     /**
      * 设置商店状态
-     * @param status
-     * @return
+     * @param status 手动开关
+     * @return 设置结果
      */
     @PutMapping("/{status}")
     @Operation(summary = "设置商店状态", description = "设置商店的状态，例如开启或关闭。")
@@ -35,14 +38,14 @@ public class ShopController {
     }
 
     /**
-     * 获取商店状态
-     * @return
+     * 获取手动营业开关
+     * @return 开关状态
      */
     @Operation(summary = "获取商店状态", description = "获取商店的当前状态，0 表示打烊中，1 表示营业中。")
     @GetMapping("/status")
     @RequiresAdminPermission(AdminPermission.ACCOUNT)
     public Result<Integer> getStatus() {
-        Integer status = shopStatusService.getStatus();
+        Integer status = shopStatusService.manualStatus();
         // 高频操作仅在调试时记录。
         log.debug("获取商店状态: {}", status == 1 ? "营业中" : "打烊中");
         return Result.success(status);

@@ -120,6 +120,8 @@ export interface Order {
   checkoutTime?: string
   estimatedDeliveryTime?: string
   deliveryTime?: string
+  // 订单提交时的费用快照，单位分。
+  fees?: { delivery: number; packing: number; discount: number }
   packAmount?: number
   tablewareNumber?: number
   tablewareStatus?: number

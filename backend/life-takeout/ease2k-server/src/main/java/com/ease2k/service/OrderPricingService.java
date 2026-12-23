@@ -21,7 +21,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-/** 在订单事务内校验当前菜单及规格，统一处理结算和再来一单的价格。 */
+/**
+ * 按当前菜单及规格统一处理结算和再来一单的价格。
+ */
 @Service
 @RequiredArgsConstructor
 public class OrderPricingService {
@@ -30,7 +32,10 @@ public class OrderPricingService {
 
     private final CheckoutMapper checkoutMapper;
 
-    /** 再来一单和本机导入共用商品校验，全部通过后由调用方写入购物袋。 */
+    /**
+     * 再来一单和本机导入共用商品校验，全部通过后由调用方写入购物袋。
+     * @param items 待刷新商品
+     */
     public void refreshItems(List<ShoppingCart> items) {
         Menu menu = loadMenu(items);
         for (ShoppingCart item : items) {
@@ -54,6 +59,19 @@ public class OrderPricingService {
      * @return 不含配送和打包费的商品小计（元）
      */
     public BigDecimal calculateOrderAmount(List<ShoppingCart> cart, Orders order) {
+        return calculateOrderAmount(cart, order, DELIVERY_FEE, PACK_FEE_PER_ITEM);
+    }
+
+    /**
+     * 试算和提交共用同一份商品价格校验，优惠门槛不含两项附加费。
+     * @param cart 当前购物袋
+     * @param order 接收费用的订单
+     * @param delivery 每单配送费，单位元
+     * @param packing 每份打包费，沿用旧订单的整数元
+     * @return 商品小计，单位元
+     * @throws OrderBusinessException 商品、规格或价格已变化
+     */
+    public BigDecimal calculateOrderAmount(List<ShoppingCart> cart, Orders order, BigDecimal delivery, int packing) {
         Menu menu = loadMenu(cart);
         BigDecimal subtotal = BigDecimal.ZERO; // 商品小计，含饮品加价
         int packAmount = 0;
@@ -66,18 +84,26 @@ public class OrderPricingService {
             // 订单明细从购物车对象复制，确保明细单价和总价采用同一次查询结果。
             item.setAmount(price);
             subtotal = subtotal.add(price.multiply(BigDecimal.valueOf(item.getNumber())));
-            packAmount = Math.addExact(packAmount, Math.multiplyExact(PACK_FEE_PER_ITEM, item.getNumber()));
+            packAmount = Math.addExact(packAmount, Math.multiplyExact(packing, item.getNumber()));
         }
         order.setPackAmount(packAmount);
-        order.setAmount(subtotal.add(DELIVERY_FEE).add(BigDecimal.valueOf(packAmount)));
+        order.setAmount(subtotal.add(delivery).add(BigDecimal.valueOf(packAmount)));
         return subtotal;
     }
 
-    /** 同一次请求只查一次菜品和一次套餐，重复规格共享查询结果。 */
+    /**
+     * 同一次请求只查一次菜品和一次套餐，重复规格共享查询结果。
+     * @param dishes 菜品及口味组
+     * @param setmeals 套餐及饮品
+     */
     private record Menu(Map<Long, List<DishRow>> dishes, Map<Long, List<SetmealRow>> setmeals) {
     }
 
-    /** 加载结算或重新加购所需的在售商品。 */
+    /**
+     * 加载结算或重新加购所需的在售商品。
+     * @param cart 购物袋
+     * @return 本次菜单快照
+     */
     private Menu loadMenu(List<ShoppingCart> cart) {
         List<Long> dishIds = cart.stream().map(ShoppingCart::getDishId)
                 .filter(Objects::nonNull).distinct().toList();
@@ -92,7 +118,12 @@ public class OrderPricingService {
         return new Menu(dishes, setmeals);
     }
 
-    /** 校验商品类型、数量和规格，按当前菜单计算单价。 */
+    /**
+     * 校验商品类型、数量和规格，按当前菜单计算单价。
+     * @param item 购物袋条目
+     * @param menu 本次菜单快照
+     * @return 商品单价
+     */
     private BigDecimal currentPrice(ShoppingCart item, Menu menu) {
         boolean isDish = item.getDishId() != null;
         boolean isSetmeal = item.getSetmealId() != null;

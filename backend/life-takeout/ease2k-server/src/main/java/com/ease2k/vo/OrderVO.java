@@ -18,6 +18,9 @@ import java.util.List;
 @AllArgsConstructor
 public class OrderVO extends Orders implements Serializable {
 
+    // 按下单时的规则还原费用，缺少商品明细时留空。
+    private OrderFees fees;
+
     //订单菜品信息
     private String orderDishes;
 

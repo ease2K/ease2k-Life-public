@@ -1,0 +1,24 @@
+package com.ease2k.handler;
+
+import com.ease2k.exception.CheckoutException;
+import com.ease2k.result.Result;
+import org.springframework.core.annotation.Order;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+/**
+ * 保持外卖端业务错误响应，优先于全局兜底。
+ */
+@Order(0)
+@RestControllerAdvice(basePackages = "com.ease2k.controller")
+public class CheckoutExceptionHandler {
+    /**
+     * 返回可修正的经营与结算错误。
+     * @param error 业务异常
+     * @return 外卖失败响应
+     */
+    @ExceptionHandler
+    public Result<Void> reject(CheckoutException error) {
+        return Result.error(error.getMessage());
+    }
+}

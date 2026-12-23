@@ -2,7 +2,7 @@ import Taro, { useDidShow, useDidHide, useUnload } from '@tarojs/taro'
 import { View, Button, Text, Textarea } from '@tarojs/components'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useComputed, useSignal } from '@preact/signals-react'
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import CartLines from '../../components/CartLines'
 import {
   addressText,
@@ -12,6 +12,8 @@ import {
   listAddresses,
   listCoupons,
   type DeliveryCoupon,
+  quoteOrder,
+  type Quote,
   submitOrder,
 } from '../../api/customer'
 import type { Address } from '../../api/customer'
@@ -35,7 +37,8 @@ import { useCustomerChange } from '../../api/useCustomerChange'
 export default function CheckoutPage() {
   useSignals()
 
-  const deliveryFee = 600
+  const retry = useSignal(0)
+  const preview = useSignal<{ key: string; quote?: Quote; error?: string }>()
   const addresses = useSignal<Address[]>([])
   const addressLoaded = useSignal(false)
   const remark = useSignal('')
@@ -61,7 +64,36 @@ export default function CheckoutPage() {
   // 门槛只比较商品金额。已选券失效时要求重新确认，避免静默改为原价。
   const eligible = useComputed(() => coupons.value.filter((c) => c.minimum <= cartSubtotal.value))
   const chosen = useComputed(() => eligible.value.find((c) => String(c.id) === couponId.value))
-  const total = useComputed(() => cartSubtotal.value + deliveryFee + cartCount.value * 100 - (chosen.value?.discount ?? 0))
+  // 仅显示与本次地址、购物袋和选券匹配的结果，切换时立即禁用旧报价。
+  const key = useComputed(() => {
+    if (!shopOpen.value || !addressLoaded.value || !selectedAddress.value || !cartReady.value ||
+        !cartCount.value || loading.value || importing.value || couponLoading.value ||
+        (couponId.value && !chosen.value)) return ''
+    return JSON.stringify([selectedAddress.value.id, cartSnapshot(), couponId.value, delivery.value, retry.value])
+  })
+  const current = useComputed(() => preview.value?.key === key.value ? preview.value : undefined)
+  const quote = useComputed(() => current.value?.quote)
+  const inputKey = key.value
+  useEffect(() => {
+    if (!inputKey || !selectedAddress.value) return
+    preview.value = undefined
+    let active = true
+    const subtotal = cartSubtotal.value
+    void quoteOrder({
+      addressBookId: selectedAddress.value.id,
+      couponId: chosen.value?.id,
+      deliveryStatus: delivery.value ? 0 : 1,
+      estimatedDeliveryTime: delivery.value || businessDateTime(),
+    }).then((result) => {
+      if (!active) return
+      preview.value = result.fees.subtotal === subtotal
+        ? { key: inputKey, quote: result }
+        : { key: inputKey, error: '购物袋已变化，请重新加载。' }
+    }).catch((reason) => {
+      if (active) preview.value = { key: inputKey, error: errorMessage(reason) }
+    })
+    return () => { active = false }
+  }, [inputKey])
   const timer = useRef<ReturnType<typeof setInterval>>()
 
   useDidShow(() => {
@@ -78,6 +110,7 @@ export default function CheckoutPage() {
     coupons.value = []
     couponId.value = ''
     couponError.value = false
+    preview.value = undefined
     addresses.value = []
     addressLoaded.value = false
   })
@@ -98,6 +131,7 @@ export default function CheckoutPage() {
 
   async function load() {
     if (loading.value) return
+    preview.value = undefined
     loading.value = true
     shopOpen.value = false
     addressLoaded.value = false
@@ -167,6 +201,8 @@ export default function CheckoutPage() {
       !cartCount.value
     )
       return
+    const confirmed = quote.value
+    if (!confirmed) return
     const address = selectedAddress.value
     if (!address) {
       error.value = '请选择收货地址。'
@@ -208,8 +244,7 @@ export default function CheckoutPage() {
         deliveryStatus: delivery.value ? 0 : 1,
         tablewareStatus: tableware.value === 'by-meal' ? 1 : 0,
         tablewareNumber,
-        packAmount: cartCount.value,
-        amount: total.value / 100,
+        quoteKey: confirmed.quoteKey,
       })
       checkoutAddressId.value = null
       void reloadCart()
@@ -224,7 +259,10 @@ export default function CheckoutPage() {
         requested && !(reason instanceof CustomerApiError)
           ? '暂时无法确认提交结果，请先到「我的订单」核对，再决定是否重试。'
           : errorMessage(reason)
-      if (requested) await Promise.all([reloadCart(), refreshCoupons()])
+      if (requested) {
+        retry.value++
+        await Promise.all([reloadCart(), refreshCoupons()])
+      }
     } finally {
       submitting.value = false
     }
@@ -368,28 +406,37 @@ export default function CheckoutPage() {
                 ))}
               </View>
             )}
-            <View className="order-fees">
-              {chosen.value && <View className="row-container">
-                <View className="ui-dt">外卖券抵扣</View>
-                <View className="ui-dd">−¥{formatPrice(chosen.value.discount)}</View>
-              </View>}
-              <View className="row-container">
-                <View className="ui-dt">菜品小计</View>
-                <View className="ui-dd">¥{formatPrice(cartSubtotal.value)}</View>
+            {quote.value ? <>
+              <View className="order-fees">
+                {chosen.value && <View className="row-container">
+                  <View className="ui-dt">外卖券抵扣</View>
+                  <View className="ui-dd">−¥{formatPrice(quote.value.fees.discount)}</View>
+                </View>}
+                <View className="row-container">
+                  <View className="ui-dt">菜品小计</View>
+                  <View className="ui-dd">¥{formatPrice(quote.value.fees.subtotal)}</View>
+                </View>
+                <View className="row-container">
+                  <View className="ui-dt">配送费</View>
+                  <View className="ui-dd">¥{formatPrice(quote.value.fees.delivery)}</View>
+                </View>
+                <View className="row-container">
+                  <View className="ui-dt">打包费</View>
+                  <View className="ui-dd">¥{formatPrice(quote.value.fees.packing)}</View>
+                </View>
               </View>
-              <View className="row-container">
-                <View className="ui-dt">配送费</View>
-                <View className="ui-dd">¥{formatPrice(deliveryFee)}</View>
+              <View className="bag-total">
+                <Text>合计</Text>
+                <Text className="price ui-strong">¥{formatPrice(quote.value.fees.total)}</Text>
               </View>
-              <View className="row-container">
-                <View className="ui-dt">打包费</View>
-                <View className="ui-dd">¥{formatPrice(cartCount.value * 100)}</View>
+            </> : current.value?.error ? (
+              <View className="life-error checkout-alert" role="alert">
+                <Text className="life-message">{current.value.error}</Text>
+                <Button className="life-action control" onClick={() => load()}>重新试算</Button>
               </View>
-            </View>
-            <View className="bag-total">
-              <Text>合计</Text>
-              <Text className="price ui-strong">¥{formatPrice(total.value)}</Text>
-            </View>
+            ) : <View className="order-note" role="status">
+              {!selectedAddress.value ? '选择地址后计算配送费用' : couponId.value && !chosen.value ? '请重新选择外卖券' : '正在核算费用…'}
+            </View>}
             <Button
               className="primary control"
               onClick={submit}
@@ -399,6 +446,7 @@ export default function CheckoutPage() {
                 importing.value ||
                 submitting.value ||
                 cartBusy.value ||
+                !quote.value ||
                 !cartReady.value ||
                 !addressLoaded.value
               }

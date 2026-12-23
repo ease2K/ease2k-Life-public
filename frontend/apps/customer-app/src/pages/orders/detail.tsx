@@ -65,10 +65,11 @@ export default function OrderDetail() {
     })),
   )
 
-  // 用下单时的商品、费用和实付快照还原优惠，返券再用也不影响历史订单。
+  // 兼容未返回费用明细的旧接口。
+  const deliveryFee = useComputed(() => order.value?.fees?.delivery ?? 600)
   const discount = useComputed(() => order.value
-    ? lines.value.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
-      + 600 + order.value.packAmount * 100 - Math.round(Number(order.value.amount) * 100)
+    ? order.value.fees?.discount ?? lines.value.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
+      + deliveryFee.value + order.value.packAmount * 100 - Math.round(Number(order.value.amount) * 100)
     : 0)
 
   useLoad((query) => {
@@ -269,11 +270,11 @@ export default function OrderDetail() {
             <View className="order-fees">
               <View className="row-container">
                 <View className="ui-dt">配送费</View>
-                <View className="ui-dd">¥6.00</View>
+                <View className="ui-dd">¥{formatPrice(deliveryFee.value)}</View>
               </View>
               <View className="row-container">
                 <View className="ui-dt">打包费</View>
-                <View className="ui-dd">¥{formatPrice(order.value.packAmount * 100)}</View>
+                <View className="ui-dd">¥{formatPrice(order.value.fees?.packing ?? order.value.packAmount * 100)}</View>
               </View>
             </View>
             <View className="bag-total">

@@ -6,6 +6,7 @@ import com.ease2k.constant.ShopStatusMessageConstant;
 import com.ease2k.exception.ShopStatusException;
 import org.springframework.dao.DataAccessException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -16,6 +17,9 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class ShopStatusService {
+    // 单店模式无门店配置。
+    @Autowired(required = false)
+    private StoreCheckout checkout;
 
     private static final String SHOP_STATUS_KEY = "shop:status";
 
@@ -37,6 +41,17 @@ public class ShopStatusService {
      * @throws ShopStatusException 无法读取或识别营业状态
      */
     public int getStatus() {
+        int manual = manualStatus();
+        Long shop = MerchantScope.current();
+        return manual == 1 && checkout != null && shop != null && !checkout.inHours(shop) ? 0 : manual;
+    }
+
+    /**
+     * 管理端只切换手动开关，避免非营业时间无法手动打烊。
+     * @return 手动营业状态
+     * @throws ShopStatusException 读取开关失败
+     */
+    public int manualStatus() {
         // 状态是下单依据，连接故障时不能复用旧值或假设营业。
         try {
             String status = stringRedisTemplate.opsForValue().get(statusKey());

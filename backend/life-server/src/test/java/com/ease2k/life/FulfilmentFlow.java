@@ -21,6 +21,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
     private static final JsonMapper JSON = new JsonMapper();
+    private static final String SETTINGS = "/admin/merchant/settings";
+    private static final String QUOTE = "/user/order/quote?shopId=4";
     private static final String SERVICE = "/admin/platform/shops/4/takeout";
 
     /**
@@ -162,7 +164,38 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
             request.remove("deliveryStatus");
             request.remove("estimatedDeliveryTime");
         }
+        // 首单携带试算标识，第二单保留旧请求兼容检查。
+        var quote = call("POST", QUOTE, user, request.toString(), true);
+        assertThat(quote.at("/fees/total").asLong()).isEqualTo(2400);
+        assertThat(quote.at("/fees/discount").asLong()).isEqualTo(300);
+        if (reserved) request.put("quoteKey", quote.required("quoteKey").asString());
         return submitTwice(user, request.toString());
+    }
+
+    /**
+     * 模拟同价改费和旧页面覆盖，核对失效试算回滚锁券，配置只影响后续订单。
+     * @param owner 店长会话
+     * @param user 顾客会话
+     * @param payload 有效的带券请求
+     * @throws Exception 接口或断言失败
+     */
+    private void changeFees(String owner, String user, String payload) throws Exception {
+        var previous = call("POST", QUOTE, user, payload, true);
+        var rules = call("GET", SETTINGS, owner, "", true).asObject();
+        assertThat(rules.required("delivery").asInt()).isEqualTo(600);
+        rules.put("minimum", 2001).put("delivery", 500).put("packing", 2);
+        call("PUT", SETTINGS, owner, rules.toString(), true);
+        call("PUT", SETTINGS, owner, rules.toString(), false);
+        assertThat(call("POST", QUOTE, user, payload, false).asString()).contains("0.01");
+        rules = call("GET", SETTINGS, owner, "", true).asObject().put("minimum", 2000).put("districts", "420111");
+        call("PUT", SETTINGS, owner, rules.toString(), true);
+        assertThat(call("POST", QUOTE, user, payload, false).asString()).contains("配送区域");
+        rules = call("GET", SETTINGS, owner, "", true).asObject().put("districts", "");
+        call("PUT", SETTINGS, owner, rules.toString(), true);
+        var stale = JSON.readTree(payload).asObject().put("quoteKey", previous.required("quoteKey").asString());
+        assertThat(call("POST", "/user/order/submit?shopId=4", user, stale.toString(), false).asString())
+                .isEqualTo(com.ease2k.constant.CheckoutMessageConstant.CHANGED);
+        assertThat(call("POST", QUOTE, user, payload, true).at("/fees/delivery").asInt()).isEqualTo(500);
     }
 
     /**
@@ -194,6 +227,7 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
                 """.formatted(address, coupon);
         for (boolean reject : new boolean[]{true, false}) {
             call("POST", "/user/shoppingCart/add?shopId=4", user, "{\"dishId\":" + dish + "}", true);
+            if (!reject) changeFees(owner, user, payload);
             var order = checkout(user, payload, reject);
             long id = order.required("id").asLong();
             // 20 元商品减 3 元，配送与打包共 7 元，忽略客户端传入的金额。
@@ -221,6 +255,15 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
                 call("PUT", "/user/order/cancel/" + id + "?shopId=4", user, "", false);
             }
             var detail = call("GET", "/user/order/orderDetail/" + id + "?shopId=4", user, "", true);
+            assertThat(detail.at("/fees/delivery").asInt()).isEqualTo(reject ? 600 : 500);
+            if (!reject) {
+                var updated = call("GET", SETTINGS, owner, "", true).asObject().put("delivery", 800);
+                call("PUT", SETTINGS, owner, updated.toString(), true);
+                var history = call("GET", "/user/order/orderDetail/" + id + "?shopId=4", user, "", true);
+                assertThat(history.at("/fees/delivery").asInt()).isEqualTo(500);
+                assertThat(history.at("/fees/packing").asInt()).isEqualTo(200);
+                assertThat(history.at("/fees/discount").asInt()).isEqualTo(300);
+            }
             assertThat(detail.required("payStatus").asInt()).isEqualTo(reject ? 2 : 1);
             assertThat(detail.required("deliveryStatus").asInt()).isEqualTo(reject ? 0 : 1);
             assertThat(detail.required("status").asInt()).isEqualTo(reject ? 6 : 5);

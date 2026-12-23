@@ -5,6 +5,7 @@ import { api, expanded, errorMessage, readSession, saveSession } from './api'
 import type { EmployeeAccess, EmployeePermission, Id, Session } from './api'
 import { changes } from './changes'
 import { Confirm, ErrorNotice, Field, Modal, Status, useOperation, useResource } from './ui'
+import StoreSettings from './pages/StoreSettings'
 import Dashboard from './pages/Dashboard'
 import { Employees, EmployeeEditor, PasswordEditor } from './pages/Employees'
 import Categories from './pages/Categories'
@@ -52,6 +53,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     label: '管理',
     items: [
       { path: '/statistics', label: '数据统计', icon: TrendingUp, permission: 'REPORTS' },
+      { path: '/settings', label: '经营配置', icon: CookingPot, permission: 'ADMIN' },
       { path: '/employee', label: '员工管理', icon: Users, permission: 'ADMIN' },
       { path: '/audit', label: '操作日志', icon: History, permission: 'AUDIT' },
       { path: '/inform', label: '通知中心', icon: Bell, permission: 'ORDER_VIEW' },
@@ -360,6 +362,7 @@ function Admin({ session, access, home, path, search, onLogout }: {
       case '/dish/add': return <ProductEditor key={`dish:${id ?? ''}`} kind="dish" id={id} />
       case '/setmeal/add': return <ProductEditor key={`setmeal:${id ?? ''}`} kind="setmeal" id={id} />
       case '/statistics': return <Reports />
+      case '/settings': return <StoreSettings />
       case '/employee': return <Employees managerId={session.id} />
       case '/employee/add': return <EmployeeEditor key={id ?? 'new'} id={id} />
       case '/inform': return <Notifications />
@@ -392,8 +395,8 @@ function Admin({ session, access, home, path, search, onLogout }: {
           </div>
           <div className="topbar-tools">
             {shop.data != null && (canChangeShop
-              ? <button type="button" className="store-button" onClick={() => setDialog('store')}><Status active={shop.data === 1}>{shop.data === 1 ? '营业中' : '已打烊'}</Status></button>
-              : <Status active={shop.data === 1}>{shop.data === 1 ? '营业中' : '已打烊'}</Status>)}
+              ? <button type="button" className="store-button" onClick={() => setDialog('store')}><Status active={shop.data === 1}>{shop.data === 1 ? '营业开关已开' : '已打烊'}</Status></button>
+              : <Status active={shop.data === 1}>{shop.data === 1 ? '营业开关已开' : '已打烊'}</Status>)}
             <button type="button" className="text-button changes-trigger" aria-label="更新日志" title="更新日志" aria-haspopup="dialog" onClick={() => setDialog('changes')}>
               <History size={17} aria-hidden="true" /><span>更新日志</span>
             </button>
@@ -428,7 +431,7 @@ function Admin({ session, access, home, path, search, onLogout }: {
       {dialog === 'password' && <PasswordEditor id={session.id} onClose={() => setDialog(undefined)} onDone={signOut} />}
       {dialog === 'store' && canChangeShop && <Confirm
         title={shop.data === 1 ? '设置打烊' : '开始营业'}
-        detail={shop.data === 1 ? '确认将店铺切换为打烊状态？' : '确认将店铺切换为营业状态？'}
+        detail={shop.data === 1 ? '确认将店铺切换为打烊状态？' : '确认开启营业开关？仅在配置的营业时段内接单。'}
         action={() => api(`/shop/${shop.data === 1 ? 0 : 1}`, { method: 'PUT' })}
         onClose={() => setDialog(undefined)}
         onDone={() => { setDialog(undefined); shop.reload() }}

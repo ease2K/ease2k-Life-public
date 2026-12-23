@@ -16,6 +16,7 @@ import com.ease2k.vo.OrderVO;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +32,10 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class OrderQueryService {
+    // 单店模式无门店配置。
+    @Autowired(required = false)
+    private StoreCheckout checkout;
+
     private static final Set<Integer> ADMIN_SEARCH_ORDER_STATUSES = Set.of(
             Orders.PENDING_PAYMENT,      // 1 待付款
             Orders.TO_BE_CONFIRMED,      // 2 待接单
@@ -105,7 +110,9 @@ public class OrderQueryService {
     @Transactional(readOnly = true)
     public OrderVO orderDetail(Long id) {
         Orders order = requireOrder(id, BaseContext.requireCurrentId(), false);
-        return toOrderVO(order, orderDetailMapper.listByOrderIds(List.of(order.getId())));
+        OrderVO result = toOrderVO(order, orderDetailMapper.listByOrderIds(List.of(order.getId())));
+        if (checkout != null) checkout.attachFees(List.of(result));
+        return result;
     }
 
     /**
@@ -119,7 +126,9 @@ public class OrderQueryService {
         if (order == null) {
             throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
         }
-        return toOrderVO(order, orderDetailMapper.listByOrderIds(List.of(order.getId())));
+        OrderVO result = toOrderVO(order, orderDetailMapper.listByOrderIds(List.of(order.getId())));
+        if (checkout != null) checkout.attachFees(List.of(result));
+        return result;
     }
 
     /**
@@ -161,9 +170,11 @@ public class OrderQueryService {
         List<Long> orderIds = orders.stream().map(Orders::getId).toList();
         Map<Long, List<OrderDetail>> details = orderDetailMapper.listByOrderIds(orderIds).stream()
                 .collect(Collectors.groupingBy(OrderDetail::getOrderId));
-        return orders.stream()
+        List<OrderVO> records = orders.stream()
                 .map(order -> toOrderVO(order, details.getOrDefault(order.getId(), List.of())))
                 .toList();
+        if (checkout != null) checkout.attachFees(records);
+        return records;
     }
 
     /**

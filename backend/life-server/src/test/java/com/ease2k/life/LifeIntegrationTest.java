@@ -813,6 +813,10 @@ class LifeIntegrationTest {
             mvc.perform(put(path).header("token", staff).contentType("application/json").content("{}"))
                     .andExpect(status().isForbidden());
         }
+        // 有接单与菜单权限的员工也不能读取或修改店长经营配置。
+        mvc.perform(get("/admin/merchant/settings").header("token", staff)).andExpect(status().isForbidden());
+        mvc.perform(put("/admin/merchant/settings").header("token", staff)
+                .contentType("application/json").content("{}")).andExpect(status().isForbidden());
         mvc.perform(get("/admin/audit").header("token", staff)).andExpect(status().isForbidden());
         // 只读岗位可以看订单和菜单，不能执行任何处理、调价、调库存或日志管理。
         mvc.perform(put(permissions).header("token", owner).contentType("application/json")

@@ -7,12 +7,17 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/**
+ * 提交时只使用服务端复算的金额。
+ */
 @Data
 public class OrdersSubmitDTO implements Serializable {
     //地址簿id
     private Long addressBookId;
     // 可选外卖券活动编号，金额由服务端核算。
     private Long couponId;
+    // 新客户端回传试算标识，配置、商品或优惠变化时需重新确认。
+    private String quoteKey;
     //备注
     private String remark;
     //预计送达时间

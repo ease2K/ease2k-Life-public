@@ -231,7 +231,9 @@ function OrderDetails({ id, onClose, onAction, allowed }: { allowed: (action: Ac
               {eventLabels[event.eventType] ?? '状态更新'} · <time>{dateText(event.occurredAt)}</time>
             </li>)}</ol>
           </> : null}
-          <div className="section-heading"><span>打包费 {money(row.packAmount)}</span><strong>实收 {money(row.amount)}</strong></div>
+          <div className="section-heading"><span>{row.fees
+            ? `配送费 ${money(row.fees.delivery / 100)} · 打包费 ${money(row.fees.packing / 100)} · 优惠 ${money(row.fees.discount / 100)}`
+            : `打包费 ${money(row.packAmount)}`}</span><strong>实收 {money(row.amount)}</strong></div>
           <div className="row-actions"><OrderButtons allowed={allowed} row={row} onAction={onAction} /></div>
         </>}
       </div>

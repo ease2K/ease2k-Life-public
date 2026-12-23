@@ -1,6 +1,16 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-23",
+    "items": [
+      {
+        "kind": "新增",
+        "tone": "added",
+        "text": "店长可设置起送价、配送费、打包费、营业时段与配送区县。结算时按地址、购物袋和选券重新试算，费用变化需重新确认。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-22",
     "items": [
       {

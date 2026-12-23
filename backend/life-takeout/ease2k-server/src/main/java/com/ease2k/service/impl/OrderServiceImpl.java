@@ -2,6 +2,7 @@ package com.ease2k.service.impl;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import com.ease2k.service.OrderCoupon;
+import com.ease2k.service.StoreCheckout;
 import com.ease2k.service.OrderStock;
 import com.ease2k.exception.CouponException;
 import com.ease2k.constant.CouponMessageConstant;
@@ -70,6 +71,10 @@ public class OrderServiceImpl implements OrderService {
     @Autowired(required = false)
     private OrderStock stock;
 
+    // 联合部署时试算和提交使用同一门店规则。
+    @Autowired(required = false)
+    private StoreCheckout checkout;
+
     private final OrderMapper orderMapper;
     private final OrderDetailMapper orderDetailMapper;
     private final AddressBookMapper addressBookMapper;
@@ -117,7 +122,8 @@ public class OrderServiceImpl implements OrderService {
         // 跳过客户端提交的总金额和打包费，按结算时的菜单价格统一计算
         Orders orders = new Orders();
         BeanUtils.copyProperties(ordersSubmitDTO, orders, "amount", "packAmount");
-        var subtotal = pricingService.calculateOrderAmount(shoppingCartList, orders);
+        boolean unified = checkout != null && shop != null;
+        var subtotal = unified ? null : pricingService.calculateOrderAmount(shoppingCartList, orders);
         orders.setOrderTime(LocalDateTime.now(BUSINESS_ZONE));
         // 旧请求未指定方式时按立即配送处理，避免订单无法命中任何超时规则。
         if (orders.getDeliveryStatus() == null) {
@@ -143,13 +149,17 @@ public class OrderServiceImpl implements OrderService {
                 .collect(Collectors.joining("")));
         orders.setUserId(userId);
 
-        Long couponId = ordersSubmitDTO.getCouponId();
-        if (couponId != null) {
-            if (coupons == null) {
-                throw new CouponException(CouponMessageConstant.UNAVAILABLE);
+        if (unified) {
+            checkout.settle(ordersSubmitDTO, shoppingCartList, addressBook, orders);
+        } else {
+            Long couponId = ordersSubmitDTO.getCouponId();
+            if (couponId != null) {
+                if (coupons == null) {
+                    throw new CouponException(CouponMessageConstant.UNAVAILABLE);
+                }
+                var discount = coupons.reserve(couponId, orders.getNumber(), subtotal);
+                orders.setAmount(orders.getAmount().subtract(discount));
             }
-            var discount = coupons.reserve(couponId, orders.getNumber(), subtotal);
-            orders.setAmount(orders.getAmount().subtract(discount));
         }
         orderMapper.insert(orders);
         // 使用数据库生成的订单 ID，明细写入失败时超时任务一起回滚。
@@ -226,37 +236,61 @@ public class OrderServiceImpl implements OrderService {
         orderMessages.notifyMerchant(notice);
     }
 
-    /** 查询当前用户的历史订单。 */
+    /**
+     * 查询当前用户的历史订单。
+     * @param page 页码
+     * @param pageSize 每页条数
+     * @param status 可选订单状态
+     * @return 顾客订单分页
+     */
     @Override
     public PageResult historyOrders(int page, int pageSize, Integer status) {
         return queryService.historyOrders(page, pageSize, status);
     }
 
-    /** 按管理端筛选条件查询订单。 */
+    /**
+     * 按管理端筛选条件查询订单。
+     * @param query 本店筛选条件
+     * @return 管理端订单分页
+     */
     @Override
     public PageResult adminOrderSearch(OrdersPageQueryDTO query) {
         return queryService.adminOrderSearch(query);
     }
 
-    /** 查询管理端待处理订单统计。 */
+    /**
+     * 查询管理端待处理订单统计。
+     * @return 各状态订单数
+     */
     @Override
     public OrderStatisticsVO adminOrderStatistics() {
         return queryService.adminOrderStatistics();
     }
 
-    /** 查询当前用户的订单详情。 */
+    /**
+     * 查询当前用户的订单详情。
+     * @param id 订单编号
+     * @return 本人订单明细
+     */
     @Override
     public OrderVO orderDetail(Long id) {
         return queryService.orderDetail(id);
     }
 
-    /** 查询管理端订单详情。 */
+    /**
+     * 查询管理端订单详情。
+     * @param id 订单编号
+     * @return 本店订单明细
+     */
     @Override
     public OrderVO adminOrderDetail(Long id) {
         return queryService.adminOrderDetail(id);
     }
 
-    /** 由催单服务统一处理行锁、限频与回滚补偿。 */
+    /**
+     * 由催单服务统一处理行锁、限频与回滚补偿。
+     * @param id 订单编号
+     */
     @Override
     public void remindOrder(Long id) {
         reminderService.remindOrder(id);
@@ -292,7 +326,10 @@ public class OrderServiceImpl implements OrderService {
         return completed;
     }
 
-    /** 行锁保证 Rabbit 超时消费者与补偿扫描只会有一方完成取消。 */
+    /**
+     * 行锁保证 Rabbit 超时消费者与补偿扫描只会有一方完成取消。
+     * @return 本轮取消数量
+     */
     @Override
     @Transactional
     public int cancelOverdueUnpaidOrders() {
