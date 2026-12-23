@@ -18,6 +18,7 @@ import com.ease2k.service.ShoppingCartService;
 import com.ease2k.service.OrderPricingService;
 import com.ease2k.service.StoreCheckout;
 import com.ease2k.vo.OrderFees;
+import com.ease2k.vo.OrderQuoteVO;
 import com.ease2k.vo.OrderVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -42,13 +43,6 @@ public class CheckoutService implements StoreCheckout {
     private final ShoppingCartService carts;
 
     /**
-     * 试算标识仅用于识别变动，不能作为价格依据。
-     * @param fees 服务端费用明细
-     * @param quoteKey 顾客确认的结算条件
-     */
-    public record Quote(OrderFees fees, String quoteKey) {}
-
-    /**
      * 判断手动开店后是否允许接单。
      * @param shop 当前门店
      * @return 营业时段判断
@@ -67,13 +61,14 @@ public class CheckoutService implements StoreCheckout {
      * @throws CheckoutException 不符合门店配送规则
      */
     @Transactional(transactionManager = "transactionManager")
-    public Quote preview(OrdersSubmitDTO request) {
+    public OrderQuoteVO preview(OrdersSubmitDTO request) {
         var address = request.getAddressBookId() == null ? null : addresses.getById(request.getAddressBookId());
         if (address == null) throw new OrderBusinessException(MessageConstant.ADDRESS_BOOK_IS_NULL);
         var cart = carts.showShoppingCart().stream()
                 .sorted(java.util.Comparator.comparing(ShoppingCart::getId)).toList();
         if (cart.isEmpty()) throw new OrderBusinessException(MessageConstant.SHOPPING_CART_IS_NULL);
-        return calculate(request, cart, address, new Orders(), false);
+        var result = calculate(request, cart, address, new Orders(), false);
+        return new OrderQuoteVO(result.fees(), result.quoteKey());
     }
 
     /**
@@ -105,8 +100,8 @@ public class CheckoutService implements StoreCheckout {
      * @throws OrderDeliveryException 预约无效
      * @throws CouponException 优惠券不可用
      */
-    private Quote calculate(OrdersSubmitDTO request, List<ShoppingCart> cart, AddressBook address,
-                            Orders order, boolean submit) {
+    private OrderQuoteVO calculate(OrdersSubmitDTO request, List<ShoppingCart> cart, AddressBook address,
+                                   Orders order, boolean submit) {
         long shop = MerchantScope.current();
         var rules = settings.read(shop);
         var subtotal = pricing.calculateOrderAmount(cart, order, BigDecimal.valueOf(rules.delivery(), 2), rules.packing());
@@ -143,7 +138,7 @@ public class CheckoutService implements StoreCheckout {
         for (var item : cart) {
             key.append('/').append(item.getId()).append(':').append(item.getNumber()).append(':').append(item.getAmount());
         }
-        return new Quote(fees, key.toString());
+        return new OrderQuoteVO(fees, key.toString());
     }
 
     /**

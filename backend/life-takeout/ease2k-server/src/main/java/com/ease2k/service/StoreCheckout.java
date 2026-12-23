@@ -4,6 +4,7 @@ import com.ease2k.dto.OrdersSubmitDTO;
 import com.ease2k.entity.AddressBook;
 import com.ease2k.entity.Orders;
 import com.ease2k.entity.ShoppingCart;
+import com.ease2k.vo.OrderQuoteVO;
 import com.ease2k.vo.OrderVO;
 import java.util.List;
 
@@ -17,6 +18,13 @@ public interface StoreCheckout {
      * @return 当前是否在营业时段
      */
     boolean inHours(long shop);
+
+    /**
+     * 按当前门店经营配置和可用券生成结算试算。
+     * @param request 顾客确认的地址、预约时间和券
+     * @return 费用明细及复核标识
+     */
+    OrderQuoteVO preview(OrdersSubmitDTO request);
 
     /**
      * 在订单事务内复算并锁券。

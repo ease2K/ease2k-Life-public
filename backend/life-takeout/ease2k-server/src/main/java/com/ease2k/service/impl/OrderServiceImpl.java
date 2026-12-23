@@ -32,6 +32,8 @@ import com.ease2k.service.OrderQueryService;
 import com.ease2k.service.OrderReminderService;
 import com.ease2k.service.OrderService;
 import com.ease2k.vo.OrderStatisticsVO;
+import com.ease2k.vo.OrderFees;
+import com.ease2k.vo.OrderQuoteVO;
 import com.ease2k.vo.OrderSubmitVO;
 import com.ease2k.vo.OrderVO;
 import com.ease2k.messaging.OrderMessages;
@@ -62,6 +64,9 @@ public class OrderServiceImpl implements OrderService {
     private static final long IMMEDIATE_ORDER_TIMEOUT_MINUTES = 90;
     private static final long RESERVED_ORDER_TIMEOUT_MINUTES = 60;
     private static final int MAX_ADMIN_ORDER_REASON_LENGTH = 255;
+    // 独立外卖版沿用原结算标准，单位均为分。
+    private static final long STANDALONE_DELIVERY_FEE = 600;
+    private static final long STANDALONE_PACKING_FEE_PER_ITEM = 100;
 
     // 独立外卖服务没有点评券，收到选券请求时拒绝按原价下单。
     @Autowired(required = false)
@@ -85,6 +90,71 @@ public class OrderServiceImpl implements OrderService {
     private final OrderPricingService pricingService;
     private final OrderQueryService queryService;
     private final OrderReminderService reminderService;
+
+    /**
+     * 联合部署复用 Life 门店规则，独立外卖按原固定费用试算。
+     * @param request 地址及配送选项
+     * @return 服务端费用和当前购物袋确认标识
+     * @throws OrderBusinessException 地址或购物袋无效
+     * @throws CouponException 独立外卖收到不可用券
+     * @throws OrderDeliveryException 配送方式无效或预约时间已过
+     */
+    @Override
+    @Transactional
+    public OrderQuoteVO quoteOrder(OrdersSubmitDTO request) {
+        Long shop = MerchantScope.current();
+        if (checkout != null && shop != null) {
+            return checkout.preview(request);
+        }
+        Long userId = BaseContext.requireCurrentId();
+        Long addressId = request.getAddressBookId();
+        if (addressId == null || addressId <= 0) {
+            throw new OrderBusinessException(MessageConstant.ADDRESS_BOOK_IS_NULL);
+        }
+        AddressBook address = addressBookMapper.getById(addressId, userId);
+        if (address == null) {
+            throw new OrderBusinessException(MessageConstant.ADDRESS_BOOK_IS_NULL);
+        }
+        List<ShoppingCart> cart = shoppingCartMapper.listByUserId(userId);
+        if (cart.isEmpty()) {
+            throw new OrderBusinessException(MessageConstant.SHOPPING_CART_IS_NULL);
+        }
+
+        if (request.getCouponId() != null) {
+            throw new CouponException(CouponMessageConstant.UNAVAILABLE);
+        }
+        // 独立外卖保留原固定费用，同时复用正式下单的商品和规格校验。
+        validateQuoteDelivery(request);
+        Orders order = new Orders();
+        pricingService.calculateOrderAmount(cart, order);
+        long packing = Math.multiplyExact((long) order.getPackAmount(), STANDALONE_PACKING_FEE_PER_ITEM);
+        long total = order.getAmount().movePointRight(2).longValueExact();
+        long goods = total - STANDALONE_DELIVERY_FEE - packing;
+        var fees = new OrderFees(goods, STANDALONE_DELIVERY_FEE, packing, 0, total);
+        var key = new StringBuilder().append(addressId).append(':').append(request.getDeliveryStatus())
+                .append(':').append(request.getEstimatedDeliveryTime()).append(':').append(total);
+        for (var item : cart) {
+            key.append('/').append(item.getId()).append(':').append(item.getNumber()).append(':').append(item.getAmount());
+        }
+        return new OrderQuoteVO(fees, key.toString());
+    }
+
+    /**
+     * 独立版试算沿用下单时的配送方式边界。
+     * @param request 配送选项
+     * @throws OrderDeliveryException 配送方式非法或预约时间不在未来
+     */
+    private void validateQuoteDelivery(OrdersSubmitDTO request) {
+        Integer mode = request.getDeliveryStatus();
+        if (mode != null && !Orders.DELIVERY_IMMEDIATE.equals(mode)
+                && !Orders.DELIVERY_RESERVED.equals(mode)) {
+            throw new OrderDeliveryException(OrderDeliveryMessageConstant.INVALID_MODE);
+        }
+        if (Orders.DELIVERY_RESERVED.equals(mode) && (request.getEstimatedDeliveryTime() == null
+                || !request.getEstimatedDeliveryTime().isAfter(LocalDateTime.now(BUSINESS_ZONE)))) {
+            throw new OrderDeliveryException(OrderDeliveryMessageConstant.INVALID_TIME);
+        }
+    }
 
     /**
      * 按当前菜单计价，锁券、扣库存与订单同事务提交。

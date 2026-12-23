@@ -1110,6 +1110,57 @@ paths:
                         id: { type: integer, format: int64 }
                         minimum: { type: integer }
                         discount: { type: integer }
+  /user/order/quote:
+    post:
+      summary: 结算试算
+      description: 根据当前购物袋、收货地址和部署对应的门店费用规则返回费用明细，试算不锁定优惠券或库存。
+      tags:
+      - C端-订单接口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                addressBookId:
+                  type: integer
+                  format: int64
+                couponId:
+                  type: integer
+                  format: int64
+                deliveryStatus:
+                  type: integer
+                  format: int32
+                  description: 1 立即配送，0 预约配送
+                estimatedDeliveryTime:
+                  type: string
+                  example: yyyy-MM-dd HH:mm:ss
+      responses:
+        '200':
+          description: 服务端费用（单位分）和提交复核标识
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      quoteKey:
+                        type: string
+                      fees:
+                        type: object
+                        properties:
+                          subtotal: { type: integer, format: int64 }
+                          delivery: { type: integer, format: int64 }
+                          packing: { type: integer, format: int64 }
+                          discount: { type: integer, format: int64 }
+                          total: { type: integer, format: int64 }
   /user/order/submit:
     post:
       summary: 用户下单

@@ -13,6 +13,7 @@ import com.ease2k.vo.OrderEventVO;
 import com.ease2k.service.ShopStatusService;
 import com.ease2k.vo.OrderSubmitVO;
 import com.ease2k.vo.OrderVO;
+import com.ease2k.vo.OrderQuoteVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
@@ -40,6 +41,21 @@ public class OrderController {
 
     private final ShopStatusService shopStatusService;
     private final OrderEventQueryService orderEventQueryService;
+
+    /**
+     * 按当前部署的门店规则试算配送费用。
+     * @param request 收货地址及配送选项
+     * @return 服务端费用及确认标识
+     * @throws ShopStatusException 门店未营业或营业状态不可用
+     */
+    @PostMapping("/quote")
+    @Operation(summary = "结算试算")
+    public Result<OrderQuoteVO> quote(@RequestBody OrdersSubmitDTO request) {
+        if (shopStatusService.getStatus() != StatusConstant.SHOP_OPEN) {
+            throw new ShopStatusException(ShopStatusMessageConstant.CLOSED);
+        }
+        return Result.success(orderService.quoteOrder(request));
+    }
 
     /**
      * 订单提交

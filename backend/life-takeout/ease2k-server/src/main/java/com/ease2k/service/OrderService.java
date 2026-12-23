@@ -4,10 +4,18 @@ import com.ease2k.dto.OrdersPageQueryDTO;
 import com.ease2k.dto.OrdersSubmitDTO;
 import com.ease2k.result.PageResult;
 import com.ease2k.vo.OrderStatisticsVO;
+import com.ease2k.vo.OrderQuoteVO;
 import com.ease2k.vo.OrderSubmitVO;
 import com.ease2k.vo.OrderVO;
 
 public interface OrderService {
+
+    /**
+     * 按当前顾客地址、购物袋及部署对应的门店规则生成结算试算。
+     * @param request 地址和配送选择
+     * @return 服务端费用及提交复核标识
+     */
+    OrderQuoteVO quoteOrder(OrdersSubmitDTO request);
 
     /**
      * 订单提交
