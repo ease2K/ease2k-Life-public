@@ -27,6 +27,69 @@ def shutdown(process):
             process.wait()
 
 
+def check_reconciliation(query):
+    """仅在一次性测试库中调用，应用退出后模拟投递超时、丢失回执与业务差异。"""
+    from concurrent.futures import ThreadPoolExecutor
+    from reconcile import AUDIT, retry_sql
+
+    # 把真实消息的发送时间前移，保留仍在支付等待期内的延时任务。
+    query({}, """UPDATE message_outbox SET sent_at=UTC_TIMESTAMP(3)-INTERVAL 10 MINUTE;
+                 UPDATE message_outbox SET sent_at=UTC_TIMESTAMP(3)-INTERVAL 25 MINUTE
+                 WHERE aggregate_id=(SELECT id FROM life_orders WHERE number='p12-delay');""")
+    # lastServing 只写入明细，必须精准识别孤立预占。补齐测试订单后再验证零差异。
+    detail = query({}, "SELECT detail_id FROM life_reservation WHERE merchant_id=25 AND order_id=999")
+    if not detail.isdigit() or query({}, AUDIT) != f"RESERVATION\t25\t{detail}\tNULL":
+        raise RuntimeError("未准确识别并发库存测试的孤立预占：" + query({}, AUDIT)[:500])
+    query({}, """SET @life_shop=25;
+        INSERT INTO orders(id,number,status,user_id,address_book_id,order_time,amount)
+        VALUES(999,'p26-stock',1,1,1,NOW(),15)""")
+    baseline = query({}, AUDIT)
+    if baseline:
+        raise RuntimeError("对账基线存在异常：" + baseline[:500])
+
+    row, message = query({}, """SELECT id,message_id FROM message_outbox
+        WHERE message_type='ORDER_COMPLETED' AND payload->>'$.payload.merchantId'='4' LIMIT 1""").split()
+    row = int(row)
+    retry = retry_sql(4, row, message)
+    if query({}, retry) != "0":
+        raise RuntimeError("不能重排成功消息")
+    query({}, f"""UPDATE message_outbox SET status=4 WHERE id={row};
+        UPDATE message_outbox SET status=1,lease_until=UTC_TIMESTAMP(3)-INTERVAL 1 MINUTE
+            WHERE message_type='notice.new' LIMIT 1;
+        UPDATE message_outbox SET status=3,next_retry_time=UTC_TIMESTAMP(3)-INTERVAL 6 MINUTE
+            WHERE message_type='ORDER_PAID' LIMIT 1;
+        UPDATE message_outbox SET payload=JSON_SET(payload,'$.payload.merchantId','999')
+            WHERE message_type='ORDER_CONFIRMED' LIMIT 1;
+        DELETE FROM message_consume_record WHERE consumer_group='life.ease.order.payment.check';
+        UPDATE message_consume_record SET message_type='ORDER_PAID'
+            WHERE consumer_group='life.order-event-history' AND message_type='ORDER_CANCELLED' LIMIT 1;
+        UPDATE order_event_history SET to_status=99 WHERE event_type='ORDER_CREATED' LIMIT 1;
+        UPDATE life_coupon SET claimed=claimed+1 WHERE quantity IS NULL LIMIT 1;
+        UPDATE life_coupon_claim SET state='AVAILABLE' WHERE order_number IS NOT NULL LIMIT 1;
+        UPDATE life_order_refund SET amount=99999999 LIMIT 1;
+        INSERT INTO life_reservation VALUES(999999,999999,2,'dish',1,1);
+        UPDATE life_orders SET pay_status=0 WHERE number='p12-delivery';""")
+    expected = {"SEND_FAILED", "LEASE_EXPIRED", "SEND_OVERDUE", "INVALID_ROUTE", "MISSING_RECEIPT",
+                "RECEIPT_MISMATCH", "HISTORY_MISMATCH", "COUPON_COUNT", "COUPON_STATE", "REFUND", "RESERVATION", "ORDER_PAYMENT"}
+    actual = {line.split("\t")[0] for line in query({}, AUDIT).splitlines()}
+    if actual != expected:
+        raise RuntimeError(f"对账异常类别与预期不符：{actual ^ expected}")
+    # 错店拒绝，原店仅能重排一次，重排后不能改变消息编号。
+    if query({}, retry_sql(2, row, message)) != "0":
+        raise RuntimeError("重排门店保护失效")
+    query({}, f"UPDATE message_outbox SET last_error='INVALID_MESSAGE' WHERE id={row}")
+    if query({}, retry) != "0":
+        raise RuntimeError("不可重排非法消息")
+    query({}, f"UPDATE message_outbox SET last_error='TimeoutException' WHERE id={row}")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        attempts = [pool.submit(query, {}, retry) for _ in range(2)]
+        if sorted(task.result(timeout=10) for task in attempts) != ["0", "1"]:
+            raise RuntimeError("并发重排未满足单次更新约束")
+    if query({}, f"SELECT message_id FROM message_outbox WHERE id={row} AND status=0") != message:
+        raise RuntimeError("重排未保留原消息编号")
+    print("消息与业务对账、单条重排验证通过")
+
+
 def main():
     parser = argparse.ArgumentParser()
     modes = parser.add_mutually_exclusive_group()
@@ -150,6 +213,8 @@ def main():
         suite = ElementTree.parse(report).getroot()
         if int(suite.get("tests", 0)) < (1 if args.load else 15) or any(int(suite.get(key, 0)) for key in ("skipped", "errors", "failures")):
             raise RuntimeError("单体集成测试未全部执行通过")
+        if args.mq:
+            check_reconciliation(isolated_sql)
 
 
 if __name__ == "__main__":

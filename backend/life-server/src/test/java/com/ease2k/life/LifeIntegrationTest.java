@@ -719,8 +719,9 @@ class LifeIntegrationTest {
                             Thread.currentThread().interrupt();
                             throw new AssertionError(interrupted);
                         }
-                        return takeout.update("INSERT INTO orders(number,status,user_id,address_book_id,order_time,amount)"
-                                + " VALUES('platform-order',2,1,1,NOW(),8)");
+                        // 待接单已支付，后续直接完成订单也应保持支付状态一致。
+                        return takeout.update("INSERT INTO orders(number,status,user_id,address_book_id,order_time,amount,pay_status)"
+                                + " VALUES('platform-order',2,1,1,NOW(),8,1)");
                     })));
             assertThat(locked.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             var disable = pool.submit(() -> platformShops.change(3, false));
@@ -959,10 +960,11 @@ class LifeIntegrationTest {
     /**
      * 在两家店的真实下单流程后核对消息落库、经营统计和异常重投。
      * @param context 当前测试容器，默认模式不应注册消息发布服务
+     * @throws Exception 并发消费任务失败或超时
      */
     @Test
     @org.junit.jupiter.api.Order(Integer.MAX_VALUE)
-    void messaging(@Autowired org.springframework.context.ApplicationContext context) {
+    void messaging(@Autowired org.springframework.context.ApplicationContext context) throws Exception {
         if (!"dev,mq".equals(System.getProperty("life.test.profiles"))) {
             assertThat(context.getBeansOfType(OutboxService.class)).isEmpty();
             return;
@@ -1040,6 +1042,29 @@ class LifeIntegrationTest {
             assertThat(outbox.consume("probe", body, event -> { throw new AssertionError(); })).isFalse();
             return MerchantScope.current();
         });
+        // 同组并发重投同一条真实消息，唯一键必须在业务回调前拦住重复请求。
+        var barrier = new java.util.concurrent.CyclicBarrier(8);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(8)) {
+            var attempts = new java.util.ArrayList<java.util.concurrent.Future<Boolean>>();
+            for (int i = 0; i < 8; i++) {
+                attempts.add(pool.submit(() -> {
+                    barrier.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                    boolean accepted = outbox.consume("parallel-probe", body, event -> {
+                        assertThat(MerchantScope.current()).isEqualTo(4);
+                        calls.incrementAndGet();
+                    });
+                    assertThat(MerchantScope.current()).isNull();
+                    return accepted;
+                }));
+            }
+            int successes = 0;
+            for (var attempt : attempts) {
+                if (attempt.get(15, java.util.concurrent.TimeUnit.SECONDS)) successes++;
+            }
+            assertThat(successes).isOne();
+            assertThat(calls.get()).isOne();
+        }
         // 错店通知经过真实交换机后应被拒绝并路由到 Life 失败队列。
         var rabbit = new org.springframework.amqp.rabbit.core.RabbitTemplate(
                 context.getBean(org.springframework.amqp.rabbit.connection.CachingConnectionFactory.class));
