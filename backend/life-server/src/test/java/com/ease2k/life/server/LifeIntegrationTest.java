@@ -722,9 +722,10 @@ class LifeIntegrationTest {
                             Thread.currentThread().interrupt();
                             throw new AssertionError(interrupted);
                         }
-                        // 待接单已支付，后续直接完成订单也应保持支付状态一致。
+                        // 已支付的待接单按看板的上海时间写入，避免 UTC 测试库将订单计入前一天。
                         return takeout.update("INSERT INTO orders(number,status,user_id,address_book_id,order_time,amount,pay_status)"
-                                + " VALUES('platform-order',2,1,1,NOW(),8,1)");
+                                + " VALUES('platform-order',2,1,1,?,8,1)",
+                                java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai")));
                     })));
             assertThat(locked.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             var disable = pool.submit(() -> platformShops.change(3, false));
