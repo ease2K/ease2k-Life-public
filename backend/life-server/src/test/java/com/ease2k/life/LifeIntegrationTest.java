@@ -824,6 +824,10 @@ class LifeIntegrationTest {
                         {"permissions":["ORDER_VIEW","CATALOG_VIEW"]}
                         """)).andExpect(jsonPath("$.code").value(1));
         mvc.perform(get(orders).header("token", staff)).andExpect(jsonPath("$.code").value(1));
+        // 订单只读权限不会授予商家公开回复能力。
+        mvc.perform(get("/admin/order-reviews").header("token", staff)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(post("/admin/order-reviews/1/reply").header("token", staff)
+                .contentType("application/json").content("{}")).andExpect(status().isForbidden());
         mvc.perform(get("/admin/dish/page?page=1&pageSize=5").header("token", staff))
                 .andExpect(jsonPath("$.code").value(1));
         for (String path : List.of("/admin/order/confirm", "/admin/order/delivery/1", "/admin/order/complete/1",
@@ -927,7 +931,7 @@ class LifeIntegrationTest {
             var flow = new FulfilmentFlow(http, port, takeout);
             String platform = employee("life_platform");
             String password = flow.open(platform);
-            flow.run(signInEmployee("shop4", password), platform, email);
+            flow.run(signInEmployee("shop4", password), platform, email, employee("admin"));
         }
     }
 

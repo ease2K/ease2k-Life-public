@@ -1,4 +1,4 @@
-import type { DeliveryCoupon } from '@life/shared-types'
+import type { DeliveryCoupon, OrderReview } from '@life/shared-types'
 import { couponPaths } from '@life/shared-api'
 import { computed, signal } from '@preact/signals-react'
 import { endpoint, shopId } from './platform'
@@ -299,3 +299,9 @@ export { customerOrderLabels as orderStatuses } from '@life/shared-types'
 export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : '操作失败，请稍后重试。'
 }
+
+// 评价以服务端核实的已完成订单为准，查询失败不能当成未评价。
+export const getOrderReview = (id: number) =>
+  request<{ review?: OrderReview }>(`${orderPath}/${id}/review`)
+export const publishOrderReview = (id: number, rating: number, content: string) =>
+  request<OrderReview>(`${orderPath}/${id}/review`, 'POST', { rating, content })

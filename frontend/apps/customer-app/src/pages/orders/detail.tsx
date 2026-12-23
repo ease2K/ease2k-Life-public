@@ -16,6 +16,7 @@ import {
 } from '../../api/customer'
 import type { CustomerOrder } from '../../api/customer'
 import type { OrderEvent } from '../../api/customer'
+import OrderFeedback from '../../components/OrderFeedback'
 import CartLines from '../../components/CartLines'
 import { goBack, paymentTimeLeft } from '../../components/checkout-data'
 import { formatPrice } from '../../components/menu'
@@ -310,6 +311,8 @@ export default function OrderDetail() {
               ) : null}
             </View>
           </View>
+          {order.value.status === 5 && order.value.payStatus === 1 &&
+            <OrderFeedback key={order.value.id} id={order.value.id} />}
         </View>
       ) : null}
     </View>

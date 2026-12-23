@@ -1,3 +1,4 @@
+import { OrderReviews } from "./OrderReviews";
 import { DeliveryCoupons } from "./DeliveryCoupons";
 import { Comments } from "./Comments";
 import { Visitors } from "./Visitors";
@@ -420,6 +421,8 @@ export function ShopDetail() {
                 </div>
                 <Offers id={id} />
               </section>
+              {s.services?.some((service) => service.type === "TAKEOUT" && service.enabled) &&
+                <OrderReviews key={s.id} shop={s.id} />}
             </>
           )}
         </Status>

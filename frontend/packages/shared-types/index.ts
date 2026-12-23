@@ -28,3 +28,17 @@ export const orderEventLabels: Readonly<Record<string, string>> = {
   ORDER_CREATED: '提交订单', ORDER_PAID: '支付成功', ORDER_CONFIRMED: '商家接单',
   ORDER_DELIVERING: '开始派送', ORDER_COMPLETED: '订单完成', ORDER_REJECTED: '商家拒单', ORDER_CANCELLED: '订单取消',
 }
+
+// 点评公开响应仅展示已购内容，订单编号只在商家后台返回。
+export interface OrderReview {
+  rating: number
+  content: string
+  createdAt: string
+  reply?: string
+  repliedAt?: string
+}
+export interface ReviewPage {
+  total: number
+  average: number
+  records: OrderReview[]
+}

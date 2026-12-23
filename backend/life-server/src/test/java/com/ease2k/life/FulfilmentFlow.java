@@ -199,13 +199,86 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
     }
 
     /**
+     * 同一操作由两个 HTTP 请求同时发起，必须仅一笔成功且另一笔明确拒绝。
+     * @param path 评价或回复路径
+     * @param token 已认证会话
+     * @param body 完全一致的请求
+     * @throws Exception 并发请求失败
+     */
+    private void writeTwice(String path, String token, String body) throws Exception {
+        var start = new java.util.concurrent.CyclicBarrier(2);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Integer> operation = () -> {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return send("POST", path, token, body, path.startsWith("/admin/") ? "token" : "authentication")
+                        .required("code").asInt();
+            };
+            var a = pool.submit(operation);
+            var b = pool.submit(operation);
+            assertThat(java.util.List.of(a.get(), b.get())).containsExactlyInAnyOrder(1, 0);
+        }
+    }
+
+    /**
+     * 覆盖拒单、非法评分、重复写入、跨店读取和公开字段脱敏。
+     * @param owner 本店店长
+     * @param other 其他门店账号
+     * @param user 下单顾客
+     * @param id 订单主键
+     * @param rejected 是否已拒单退款
+     * @throws Exception 评价链路验证失败
+     */
+    private void checkReview(String owner, String other, String user, long id, boolean rejected) throws Exception {
+        String path = "/user/order/" + id + "/review?shopId=4";
+        String input = """
+                {"rating":4,"content":"  番茄面很好吃  "}
+                """;
+        if (rejected) {
+            call("POST", path, user, input, false);
+            return;
+        }
+        assertThat(call("GET", path, user, "", true).has("review")).isFalse();
+        // 另一位已登录的访客即使知道本店订单编号，也不能抢先发布或查询私人订单接口。
+        String guest = call("POST", "/user/user/h5/guest?shopId=4", "", "{\"create\":true}", true)
+                .required("token").asString();
+        call("GET", path, guest, "", false);
+        call("POST", path, guest, input, false);
+        call("POST", path.replace("shopId=4", "shopId=25"), user, input, false);
+        call("POST", path, user, input.replace("4", "4.5"), false);
+        call("POST", path, user, input.replace("番茄面很好吃", " "), false);
+        call("POST", path, user, input.replace("番茄面很好吃", "字".repeat(301)), false);
+        writeTwice(path, user, input);
+        String reply = "/admin/order-reviews/" + id + "/reply";
+        String body = """
+                {"content":"感谢反馈！"}
+                """;
+        call("POST", reply + "?shopId=4", other, body, false);
+        assertThat(call("GET", "/admin/order-reviews?shopId=4", other, "", true).required("total").asInt()).isZero();
+        assertThat(call("GET", "/admin/order-reviews", owner, "", true).at("/records/0/orderId").asString())
+                .isEqualTo(String.valueOf(id));
+        call("POST", reply, owner, body.replace("感谢反馈！", " "), false);
+        writeTwice(reply, owner, body);
+        var mine = call("GET", path, user, "", true).required("review");
+        assertThat(mine.required("reply").asString()).isEqualTo("感谢反馈！");
+        assertThat(mine.required("content").asString()).isEqualTo("番茄面很好吃");
+        var page = call("GET", "/shop/4/order-reviews", "", "", true);
+        assertThat(page.required("total").asInt()).isOne();
+        assertThat(page.required("average").asDouble()).isEqualTo(4);
+        var entry = page.at("/records/0");
+        assertThat(entry).isEqualTo(mine);
+        assertThat(entry.propertyNames()).containsExactlyInAnyOrder("rating", "content", "createdAt", "reply", "repliedAt");
+        assertThat(call("GET", "/shop/4/order-reviews?page=2", "", "", true).required("records").size()).isZero();
+    }
+
+    /**
      * 首次支付后拒单，复用返还的券再次购买，验证重试及终态。
      * @param owner 店长令牌
      * @param platform 平台令牌
      * @param email 已在临时 Redis 准备验证码的新用户
+     * @param other 另一门店管理账号
      * @throws Exception 业务请求失败
      */
-    void run(String owner, String platform, String email) throws Exception {
+    void run(String owner, String platform, String email, String other) throws Exception {
         long dish = publish(owner);
         db.update("INSERT INTO life_coupon(merchant_id,minimum,discount,starts,expires) "
                 + "VALUES(4,2000,300,'2020-01-01','2099-01-01')");
@@ -232,6 +305,10 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
             long id = order.required("id").asLong();
             // 20 元商品减 3 元，配送与打包共 7 元，忽略客户端传入的金额。
             assertThat(order.required("orderAmount").asDouble()).isEqualTo(24);
+            // 未支付阶段尚未取得评价资格。
+            call("POST", "/user/order/" + id + "/review?shopId=4", user, """
+                    {"rating":5,"content":"尚未支付"}
+                    """, false);
             call("PUT", SERVICE, platform, "{\"enabled\":false}", false);
             String body = "{\"id\":" + id + "}";
             call("PUT", "/admin/order/confirm", owner, body, false);
@@ -254,6 +331,7 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
                 }
                 call("PUT", "/user/order/cancel/" + id + "?shopId=4", user, "", false);
             }
+            checkReview(owner, other, user, id, reject);
             var detail = call("GET", "/user/order/orderDetail/" + id + "?shopId=4", user, "", true);
             assertThat(detail.at("/fees/delivery").asInt()).isEqualTo(reject ? 600 : 500);
             if (!reject) {
@@ -277,5 +355,6 @@ record FulfilmentFlow(HttpClient http, int port, JdbcTemplate db) {
         assertThat(db.queryForObject("SELECT COUNT(*) FROM life_audit WHERE merchant_id=4 AND action='REFUND' "
                 + "AND actor_id IS NOT NULL", Integer.class)).isOne();
         call("PUT", SERVICE, platform, "{\"enabled\":false}", true);
+        assertThat(call("GET", "/shop/4/order-reviews", "", "", true).required("total").asInt()).isZero();
     }
 }

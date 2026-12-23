@@ -930,3 +930,9 @@ body:has(dialog[open]) {
   .tabs a { gap: 4px; }
   .top { gap: 12px; }
 }
+
+/* 保留顾客和商家的换行，长文本不撑宽店铺详情。 */
+.order-reviews article { padding: 1.1rem 0; border-bottom: 1px solid var(--line); }
+.order-reviews p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .6rem; }
+.order-reviews blockquote { margin: 1rem 0 0; padding: .8rem 1rem; background: var(--soft); border-radius: var(--control-radius); }
+.order-reviews nav { margin-top: 1rem; }

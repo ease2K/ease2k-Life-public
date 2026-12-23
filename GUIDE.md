@@ -41,6 +41,7 @@ mysql -u root -p ease2k_life_takeout < database/life/merchants.sql
 mysql -u root -p ease2k_life_takeout < database/life/demo.sql
 mysql -u root -p ease2k_life_takeout < database/life/coupons.sql
 mysql -u root -p ease2k_life_takeout < database/life/account-security.sql
+mysql -u root -p ease2k_life_takeout < database/life/order-reviews.sql
 python3 scripts/init_platform.py
 ```
 
@@ -50,6 +51,8 @@ python3 scripts/init_platform.py
 2. 只在 Life 外卖副本执行一次 [merchants.sql](database/life/merchants.sql)，需要建视图、函数、存储过程和触发器权限。原业务记录归入 25 号店，库存初始不限量。DDL 会隐式提交，中途失败须从备份恢复新副本后重试。后续备份需包含存储例程、视图和触发器。
 3. 开发环境可在同一个 MySQL 会话中设定 `@shop2_hash` 为店长 BCrypt 哈希，再执行 [demo.sql](database/life/demo.sql) 初始化 2 号店。未设置哈希时账号禁用。营业状态在各自后台设置。已经初始化的本机无需重复执行。
 4. 首次安装或从 6.3 升级时，先备份 Life 外卖库，再仅执行一次 [account-security.sql](database/life/account-security.sql)。已完成多商户初始化的库无需重跑前面步骤。脚本为已有账号生成安全状态，新增触发器和审计表，不修改原密码。完成后重启 Life 后端，旧令牌需要重新登录。
+
+5. 启用订单评价前，在已完成多商户迁移的 Life 外卖库执行一次 [order-reviews.sql](database/life/order-reviews.sql)。已有 P21 库只需备份后执行这份增量脚本。它新增 life_order_review 表，不修改历史订单或探店笔记。
 
 ## Life 统一管理后台
 
@@ -136,6 +139,13 @@ python3 scripts/init_platform.py
 - 营业状态由 `ShopStatusService` 提供，单体无需 `TAKEOUT_STATUS_URL`。开通状态由 life_merchant 目录管理，25 号是本地默认推荐店，生产应显式指定 prod、两套数据源和必要密钥，并配置 `TAKEOUT_SHOP_ID` 及 HTTPS 的 `TAKEOUT_H5_URL`。本地启动器只用于开发。
 
 ## 维护和验证
+
+### 订单评价与商家回复
+
+- 顾客在点餐 H5 的已完成订单详情填写 1 至 5 星和 1 至 300 字的评语。本人已支付且已完成的订单可评价一次，访客账户同样按订单归属校验。发布后可回到订单详情查看回复。
+- 商家在「营业 → 订单评价」分页查看本店评价，点击订单号核对明细。查看沿用 ORDER_VIEW，公开回复沿用 ORDER_PROCESS。每条评价限回复一次，正文 1 至 300 字。
+- 点评商铺页单独展示已开通外卖门店的已购均分、数量、评价及回复，每页 5 条。均分保留一位小数，不改探店分数。公开接口不返回订单编号和用户标识，正文按原文公开，请勿填写个人信息。暂停外卖后隐藏公开评价。
+- 评价、回复和时间由服务端记录，时间按北京时间展示。评价使用订单主键去重，回复只在本店尚未回复时写入。隔离环境可运行 `python3 scripts/check_monolith.py` 验证履约、并发发布、越权拦截及匿名展示。
 
 ### 门店经营配置与结算试算
 

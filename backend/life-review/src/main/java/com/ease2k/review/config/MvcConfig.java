@@ -27,7 +27,7 @@ public class MvcConfig implements WebMvcConfigurer {
         // 商铺写入使用 /shop，只有带具体路径的商铺查询允许匿名访问。
         registry.addInterceptor(new LoginInterceptor())
                 .excludePathPatterns("/uv", "/uv/shop/{id}", "/user/code", "/user/login", "/user/password", "/user/info/{id}",
-                        "/shop/{id}", "/shop/{id}/takeout/status", "/shop/of/type", "/shop/of/name", "/shop-type/list",
+                        "/shop/{id}", "/shop/{id}/order-reviews", "/shop/{id}/takeout/status", "/shop/of/type", "/shop/of/name", "/shop-type/list",
                         "/blog-comments/of/{blogId}", "/blog/hot", "/blog/{id}", "/blog/likes/{id}", "/voucher/list/{shopId}", "/voucher/delivery/shop/{id}", "/error")
                 .order(1);
     }
