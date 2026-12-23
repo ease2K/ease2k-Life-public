@@ -46,6 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @org.junit.jupiter.api.TestMethodOrder(org.junit.jupiter.api.MethodOrderer.OrderAnnotation.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "server.address=127.0.0.1",
+        "life.dispatch.initial-delay=600000",
         "spring.profiles.active=${life.test.profiles:dev}",
         "ease2k.messaging.outbox.poll-interval=150",
         "spring.datasource.url=jdbc:mysql://127.0.0.1:${life.test.mysql}/p3_test?serverTimezone=UTC",
@@ -1353,5 +1354,130 @@ class LifeIntegrationTest {
                 .andExpect(jsonPath("$.data[0].reason").value("与你浏览的店同类"));
         mvc.perform(delete(visits).header("authorization", first)).andExpect(jsonPath("$.success").value(true));
         mvc.perform(get(path).header("authorization", first)).andExpect(content().bytes(guest));
+    }
+    /**
+     * 隔离库中两名骑手竞争，手动触发扫描验证区域、拒单、超时、权限、履约和并发容量。
+     * @param scheduler 与生产定时任务共用的扫描入口
+     * @throws Exception 模拟接口或并发执行失败
+     */
+    @Test
+    @org.junit.jupiter.api.Order(Integer.MAX_VALUE - 6)
+    void riderDispatch(@Autowired DispatchScheduler scheduler) throws Exception {
+        String owner = employee("admin");
+        String other = employee("shop2");
+        var user = enter(login("rider29@example.com"), true);
+        long uid = Long.parseLong(user.header.substring(5, user.header.indexOf('.')));
+        takeout.update("INSERT INTO address_book(id,user_id,district_code) VALUES(29001,?,'420111')", uid);
+        String api = "/admin/dispatch";
+        String desk = api + "/mine";
+        var riders = new java.util.ArrayList<String>();
+        var ids = new java.util.ArrayList<Long>();
+        for (String name : List.of("rider29a","rider29b")) {
+            MerchantScope.within(25, () -> takeout.update("INSERT INTO employee(username,name,password) VALUES(?,?,'')", name, name));
+            long id = takeout.queryForObject("SELECT id FROM life_employee WHERE username=?", Long.class, name);
+            String token = employee(name);
+            String config = api + "/riders/" + id;
+            String body = "{\"district\":\"" + (ids.isEmpty() ? "" : "420111") + "\",\"capacity\":1}";
+            mvc.perform(put(config).header("token", other).contentType("application/json").content(body))
+                    .andExpect(jsonPath("$.code").value(0));
+            mvc.perform(put(config).header("token", owner).contentType("application/json").content(body))
+                    .andExpect(jsonPath("$.code").value(1));
+            mvc.perform(put(desk + "?online=true").header("token", token)).andExpect(jsonPath("$.code").value(1));
+            mvc.perform(get(api).header("token", token)).andExpect(status().isForbidden());
+            ids.add(id);
+            riders.add(token);
+        }
+        long id = deliveryOrder(uid, "p29-main", 2);
+        // 商家重复接单不能多建任务，也不能重置派单版本。
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(put("/admin/order/confirm").header("token", owner).contentType("application/json")
+                    .content("{\"id\":" + id + "}")).andExpect(jsonPath("$.code").value(1));
+        }
+        takeout.update("UPDATE address_book SET district_code='420100' WHERE id=29001");
+        scheduler.tick();
+        mvc.perform(get(api).header("token", owner)).andExpect(jsonPath("$.data.tasks[0].name").value("rider29b"));
+        mvc.perform(get(desk).header("token", riders.getLast())).andExpect(jsonPath("$.data.tasks[0].phone").doesNotExist());
+        String action = desk + "/" + id + "?revision=";
+        mvc.perform(put(action + "0&action=ACCEPT").header("token", riders.getLast())).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(put(action + "2&action=ACCEPT").header("token", riders.getFirst())).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(put(action + "2&action=REJECT").header("token", riders.getLast())).andExpect(jsonPath("$.code").value(1));
+        String expire = "UPDATE life_delivery_task SET due_at=NOW() - INTERVAL 1 SECOND WHERE order_id=?";
+        takeout.update(expire, id);
+        scheduler.tick();
+        takeout.update(expire, id);
+        scheduler.tick();
+        assertThat(takeout.queryForList("SELECT action FROM life_dispatch_log WHERE order_id=? ORDER BY revision",
+                String.class, id)).containsExactly("CONFIRM","AUTO","REJECT","AUTO","TIMEOUT");
+        String manual = api + "/" + id + "/assign?revision=5&rider=" + ids.getLast();
+        mvc.perform(put(manual).header("token", other)).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(put(manual).header("token", owner)).andExpect(jsonPath("$.code").value(1));
+        String rider = riders.getLast();
+        mvc.perform(put(desk + "?online=false").header("token", rider)).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(put(action + "6&action=ACCEPT").header("token", rider)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get(desk).header("token", rider)).andExpect(jsonPath("$.data.tasks[0].phone").value("123"));
+        mvc.perform(put(action + "7&action=PICKUP").header("token", rider)).andExpect(jsonPath("$.code").value(1));
+        String progress = "/user/order/" + id + "/delivery";
+        var stranger = enter(login("other29@example.com"), true);
+        mvc.perform(get(progress).cookie(stranger.cookie).header("authentication", stranger.header))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(get(progress).cookie(user.cookie).header("authentication", user.header))
+                .andExpect(jsonPath("$.data.state").value("PICKED")).andExpect(jsonPath("$.data.name").value("rider29b"));
+        mvc.perform(get(progress + "?shopId=2").cookie(user.cookie).header("authentication", user.header))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(put(action + "8&action=DELIVER").header("token", rider)).andExpect(jsonPath("$.code").value(1));
+        assertThat(takeout.queryForObject("SELECT status FROM life_orders WHERE id=?", Integer.class, id)).isEqualTo(5);
+        // 新地址不在专属骑手区域。两轮并发扫描只能占用一份通用运力。
+        long first = deliveryOrder(uid, "p29-one", 3);
+        long second = deliveryOrder(uid, "p29-two", 3);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var left = pool.submit(scheduler::tick);
+            var right = pool.submit(scheduler::tick);
+            left.get();
+            right.get();
+        }
+        assertThat(takeout.queryForList("SELECT state FROM life_delivery_task WHERE order_id IN (?,?) ORDER BY order_id",
+                String.class, first, second)).containsExactly("OFFERED","WAITING");
+        assertThat(takeout.queryForObject("SELECT active_count FROM life_rider WHERE employee_id=?", Integer.class,
+                ids.getFirst())).isOne();
+        // 先回滚一次，验证任务、日志、运力和订单不会发生部分提交。
+        new TransactionTemplate(takeoutManager).executeWithoutResult(tx -> {
+            takeout.update("UPDATE life_orders SET status=6,pay_status=2 WHERE id=?", first);
+            assertThat(takeout.queryForObject("SELECT active_count FROM life_rider WHERE employee_id=?",
+                    Integer.class, ids.getFirst())).isZero();
+            tx.setRollbackOnly();
+        });
+        assertThat(takeout.queryForObject("SELECT active_count FROM life_rider WHERE employee_id=?",
+                Integer.class, ids.getFirst())).isOne();
+        mvc.perform(put("/admin/order/cancel").header("token", owner).contentType("application/json")
+                .content("{\"id\":" + first + ",\"cancelReason\":\"测试取消配送\"}"))
+                .andExpect(jsonPath("$.code").value(1));
+        assertThat(takeout.queryForObject("SELECT active_count FROM life_rider WHERE employee_id=?", Integer.class,
+                ids.getFirst())).isZero();
+        // 释放容量后重试第二单，自送接管必须同步撤销骑手指派。
+        takeout.update(expire, second);
+        scheduler.tick();
+        assertThat(takeout.queryForObject("SELECT active_count FROM life_rider WHERE employee_id=?",
+                Integer.class, ids.getFirst())).isOne();
+        mvc.perform(put("/admin/order/delivery/" + second).header("token", owner))
+                .andExpect(jsonPath("$.code").value(1));
+        assertThat(takeout.queryForObject("SELECT state FROM life_delivery_task WHERE order_id=?", String.class,
+                second)).isEqualTo("SELF");
+        assertThat(takeout.queryForObject("SELECT active_count FROM life_rider WHERE employee_id=?",
+                Integer.class, ids.getFirst())).isZero();
+    }
+
+    /**
+     * 直接构造已支付的隔离数据，区县由真实下单触发器冻结。
+     * @param uid 测试顾客
+     * @param number 测试订单号
+     * @param status 初始状态为待接单或已接单
+     * @return 订单主键
+     */
+    private long deliveryOrder(long uid, String number, int status) {
+        MerchantScope.within(25, () -> takeout.update("""
+                INSERT INTO orders(number,status,user_id,address_book_id,order_time,amount,pay_status,pay_method,phone)
+                VALUES(?,?,?,29001,NOW(),8,1,3,'123')
+                """, number, status, uid));
+        return takeout.queryForObject("SELECT id FROM life_orders WHERE number=?", Long.class, number);
     }
 }

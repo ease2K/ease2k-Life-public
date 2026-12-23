@@ -12,7 +12,8 @@ const orderReasonRequired = (label: string) => `请输入${label}原因。`
 const actions = {
   confirm: '接单',
   rejection: '拒单',
-  delivery: '派送',
+  // 原派送入口会接管骑手任务，确认前明确提示。
+  delivery: '商家自送',
   complete: '完成',
   cancel: '取消',
 }
@@ -248,7 +249,7 @@ function OrderConfirmation({ row, action, onClose, onDone }: OrderAction & { onC
     const delivery = action === 'delivery' || action === 'complete'
     return <Confirm
       title={`${label}订单`}
-      detail={`确认${label}订单 ${row.number}？`}
+      detail={action === 'delivery' ? `确认自行配送订单 ${row.number}？已有骑手任务将同步解除。` : `确认${label}订单 ${row.number}？`}
       action={() => api(`/order/${action}${delivery ? '/' + encodeURIComponent(row.id) : ''}`, { method: 'PUT', body: delivery ? undefined : { id: row.id } })}
       onClose={onClose}
       onDone={onDone}

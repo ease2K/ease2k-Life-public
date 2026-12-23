@@ -19,8 +19,6 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-          # 在 PR 中标注 Java 编译错误和警告。
-          problem-matcher: true
       - name: 配置 Maven Central 镜像
         run: |
           mkdir -p "$HOME/.m2"

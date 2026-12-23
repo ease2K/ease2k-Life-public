@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.mapper.DispatchMapper">
+    <select id="roster" resultType="map">
+        SELECT e.id,e.name,e.username,e.status,r.district,r.capacity,r.online,r.active_count AS active
+        FROM life_employee e LEFT JOIN life_rider r ON r.employee_id=e.id AND r.merchant_id=e.merchant_id
+        WHERE e.merchant_id=#{shop} AND e.permission_mask NOT IN (32,95) AND e.username!='admin'
+        ORDER BY e.id
+    </select>
+    <select id="board" resultType="map">
+        SELECT t.order_id AS id,o.number,t.state,t.revision,t.district,t.rider_id AS riderId,e.name
+        FROM life_delivery_task t JOIN life_orders o ON o.id=t.order_id AND o.merchant_id=t.merchant_id
+        LEFT JOIN life_employee e ON e.id=t.rider_id AND e.merchant_id=t.merchant_id
+        WHERE t.merchant_id=#{shop} AND t.state IN ('WAITING','OFFERED','ACCEPTED','PICKED')
+        ORDER BY t.order_id
+    </select>
+    <select id="mine" resultType="map">
+        SELECT t.order_id AS id,o.number,t.state,t.revision,t.district,
+               IF(t.state!='OFFERED',o.address,NULL) AS address,
+               IF(t.state!='OFFERED',o.phone,NULL) AS phone,
+               IF(t.state!='OFFERED',o.consignee,NULL) AS consignee,
+               IF(t.state='OFFERED',TIMESTAMPDIFF(SECOND,NOW(6),t.due_at),NULL) AS seconds
+        FROM life_delivery_task t JOIN life_orders o ON o.id=t.order_id AND o.merchant_id=t.merchant_id
+        WHERE t.merchant_id=#{shop} AND t.rider_id=#{actor} AND t.state IN ('OFFERED','ACCEPTED','PICKED')
+        ORDER BY t.order_id
+    </select>
+    <select id="progress" resultType="map">
+        SELECT COALESCE(t.state,'SELF') AS state,IF(t.state IN ('ACCEPTED','PICKED','DONE'),e.name,NULL) AS name
+        FROM life_orders o LEFT JOIN life_delivery_task t ON t.order_id=o.id AND t.merchant_id=o.merchant_id
+        LEFT JOIN life_employee e ON e.id=t.rider_id AND e.merchant_id=o.merchant_id
+        WHERE o.id=#{id} AND o.merchant_id=#{shop} AND o.user_id=#{user} AND o.status IN (3,4,5)
+    </select>
+    <!-- 自动重派避开已拒单或超时的骑手。店长可在沟通后重新指定。 -->
+    <select id="candidate" resultType="long">
+        SELECT r.employee_id FROM life_rider r JOIN life_employee e
+          ON e.id=r.employee_id AND e.merchant_id=r.merchant_id
+        WHERE r.merchant_id=#{shop} AND r.online=1 AND e.status=1
+          AND r.active_count &lt; r.capacity AND (r.district='' OR r.district=#{district})
+        <if test="previous != null">AND r.employee_id!=#{previous}</if>
+        <choose>
+            <when test="target != null">AND r.employee_id=#{target}</when>
+            <otherwise>
+                AND NOT EXISTS (SELECT 1 FROM life_dispatch_log l WHERE l.order_id=#{id}
+                    AND l.rider_id=r.employee_id AND l.action IN ('REJECT','TIMEOUT'))
+            </otherwise>
+        </choose>
+        ORDER BY (r.district!='') DESC,r.active_count/r.capacity,r.last_assigned,r.employee_id
+        LIMIT 1 FOR UPDATE
+    </select>
+</mapper>

@@ -5,6 +5,7 @@ import { api, expanded, errorMessage, readSession, saveSession } from './api'
 import type { EmployeeAccess, EmployeePermission, Id, Session } from './api'
 import { changes } from './changes'
 import { Confirm, ErrorNotice, Field, Modal, Status, useOperation, useResource } from './ui'
+import { Dispatch, RiderDesk } from './pages/Dispatch'
 import Refunds from './pages/Refunds'
 import Campaigns from './pages/Campaigns'
 import StoreSettings from './pages/StoreSettings'
@@ -28,7 +29,7 @@ const loginUsernameRequired = '请输入管理账号。'
 const loginTokenMissing = '登录接口未返回有效凭证。'
 
 // 导航入口与后端权限代码对应，员工管理仅向店长开放。
-type NavItem = { path: string; label: string; icon: typeof House; permission: EmployeePermission | 'ADMIN' | 'PLATFORM_SHOPS' | 'AUDIT' }
+type NavItem = { path: string; label: string; icon: typeof House; permission: EmployeePermission | 'RIDER' | 'ADMIN' | 'PLATFORM_SHOPS' | 'AUDIT' }
 
 const navGroups: { label: string; items: NavItem[] }[] = [
   {
@@ -45,6 +46,8 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     items: [
       { path: '/dashboard', label: '工作台', icon: House, permission: 'DASHBOARD' },
       { path: '/order', label: '订单管理', icon: ClipboardList, permission: 'ORDER_VIEW' },
+      { path: '/dispatch', label: '骑手与派单', icon: Package, permission: 'ADMIN' },
+      { path: '/rider', label: '骑手工作台', icon: Package, permission: 'RIDER' },
       { path: '/campaigns', label: '营销活动', icon: Ticket, permission: 'ADMIN' },
       { path: '/refunds', label: '退款审核', icon: ClipboardList, permission: 'ADMIN' },
       { path: '/reviews', label: '订单评价', icon: MessageSquare, permission: 'ORDER_VIEW' },
@@ -76,8 +79,11 @@ const skipStore = async () => undefined
 const loadMerchant = (signal: AbortSignal) => api<{ name: string }>('/merchant/current', { signal })
 const loadStore = (signal: AbortSignal) => api<number>('/shop/status', { signal })
 
-function hasPermission(access: EmployeeAccess, permission: NavItem['permission']) {
+type CurrentAccess = EmployeeAccess & { rider?: boolean }
+
+function hasPermission(access: CurrentAccess, permission: NavItem['permission']) {
   // 平台角色没有门店业务权限，原内置管理员也不能使用平台接口。
+  if (permission === 'RIDER') return access.rider === true
   if (permission === 'AUDIT') return access.admin || access.role === 'PLATFORM'
   if (permission === 'PLATFORM_SHOPS') return access.role === 'PLATFORM'
   if (access.role === 'PLATFORM') return false
@@ -151,7 +157,7 @@ export default function App() {
 function SignedIn({ session, path, search, onLogout }: {
   session: Session; path: string; search: string; onLogout: () => void
 }) {
-  const [access, setAccess] = useState<EmployeeAccess>()
+  const [access, setAccess] = useState<CurrentAccess>()
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
 
@@ -164,8 +170,12 @@ function SignedIn({ session, path, search, onLogout }: {
       request = pending
       try {
         const current = await api<EmployeeAccess>('/employee/me', { signal: pending.signal })
+        // 骑手资格不授予订单管理权限。独立单店没有该接口时保留员工原有导航。
+        const rider = current.role === 'STAFF' && !current.mustChange &&
+          await api<{ profile?: unknown }>('/dispatch/mine?summary=true', { signal: pending.signal })
+            .then(data => !!data.profile).catch(() => false)
         if (!pending.signal.aborted) {
-          setAccess({ ...current, permissions: expanded(current.permissions) })
+          setAccess({ ...current, rider, permissions: expanded(current.permissions) })
           setError('')
         }
       } catch (error) {
@@ -316,7 +326,7 @@ function OrderAlerts({ token }: { token: string }) {
 }
 
 function Admin({ session, access, home, path, search, onLogout }: {
-  session: Session; access: EmployeeAccess; home: string; path: string; search: string; onLogout: () => void
+  session: Session; access: CurrentAccess; home: string; path: string; search: string; onLogout: () => void
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [dialog, setDialog] = useState<'password' | 'store' | 'changes'>()
@@ -366,6 +376,8 @@ function Admin({ session, access, home, path, search, onLogout }: {
       case '/dashboard': return <Dashboard name={userName} canManageOrders={canManageOrders}
         canManageCatalog={hasPermission(access, 'CATALOG_VIEW')} canViewReports={hasPermission(access, 'REPORTS')} admin={access.admin} />
       case '/appeals': return <Refunds platform />
+      case '/dispatch': return <Dispatch />
+      case '/rider': return <RiderDesk />
       case '/refunds': return <Refunds platform={false} />
       case '/campaigns': return <Campaigns />
       case '/reviews': return <OrderReviews canReply={hasPermission(access, 'ORDER_PROCESS')} />

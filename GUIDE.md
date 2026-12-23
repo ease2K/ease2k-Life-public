@@ -46,6 +46,7 @@ mysql -u root -p ease2k_life_takeout < database/life/order-reviews.sql
 mysql -u root -p ease2k_life_takeout < database/life/campaigns.sql
 mysql -u root -p ease2k_life_takeout < database/life/order-refunds.sql
 mysql -u root -p ease2k_life_takeout < database/life/merchant-applications.sql
+mysql -u root -p ease2k_life_takeout < database/life/rider-dispatch.sql
 python3 scripts/init_platform.py
 ```
 
@@ -65,6 +66,16 @@ python3 scripts/init_platform.py
 8. 从 P24 升级时备份 Life 外卖库，在 `ease2k_life_takeout` 执行一次 [order-refunds.sql](database/life/order-refunds.sql)，再启动新版服务。门店报表和平台业绩查询依赖新表，点评库无变化。
 
 9. 从 P26 升级时，备份 Life 外卖库，在 `ease2k_life_takeout` 执行一次 [merchant-applications.sql](database/life/merchant-applications.sql)。新增入驻申请表，沿用平台账号和操作日志，点评库无变化。
+
+10. 从 P28 升级时先备份 Life 外卖库，暂停写入，在 `ease2k_life_takeout` 执行一次 [rider-dispatch.sql](database/life/rider-dispatch.sql)，确认三张表及触发器创建成功后启动新版。历史订单继续由商家自送，脚本不回填旧地址。
+
+## P29 骑手配送与智能派单
+
+- 店长在「骑手与派单」选择本店员工，设置一个六位配送区县编码（留空不限）及 1 至 10 单容量。推荐为专职骑手创建无其他业务权限的员工账号。保存后账号离线，有任务时不能下线、移除或改配置。
+- 骑手使用员工账号登录管理端，完成首次改密后进入「骑手工作台」上线。页面可见时每 10 秒刷新，接单后才展示收件人、电话和地址。按「接单 → 确认取餐 → 确认送达」操作，取餐和送达分别推进原订单至派送中和已完成。顾客刷新订单详情可见当前配送进度与已接单骑手姓名。
+- 下单冻结区县，商家接单后进入待派。每 5 秒扫描最多 100 个到期任务。优先匹配同区骑手，其次是不限区县的骑手；同组优先负载率低、上次派单早、员工编号小的骑手。无编码只匹配不限区县者。派单即占用运力，接单等待上限 2 分钟。拒单或超时释放运力，自动重派跳过本单已拒单或超时的骑手，缺少候选时 30 秒后重试。
+- 店长在取餐前可手动指派或转派其他符合条件的在线骑手，沟通后也可重新指定曾拒单的骑手。已接单的骑手无法继续时，由店长转派或商家接管。订单管理中的「商家自送」会解除当前指派。商家取消、完成和原超时完成均同步释放运力。最近 30 条派单记录供店长核对。
+- `life_rider` 保存资格和负载，`life_delivery_task` 以订单为主键，`life_dispatch_log` 按订单和任务版本记录动作。派单依据门店、区县、运力和派单时间，未使用地图定位、路线规划或实时轨迹。
 
 ## Life 统一管理后台
 

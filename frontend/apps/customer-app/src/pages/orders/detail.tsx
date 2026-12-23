@@ -9,6 +9,7 @@ import {
   errorMessage,
   getOrder,
   getOrderTimeline,
+  getDeliveryProgress,
   orderStatuses,
   payOrder,
   remindOrder,
@@ -24,12 +25,18 @@ import { formatPrice } from '../../components/menu'
 import { reloadCart } from '../../components/order-state'
 import { useCustomerChange } from '../../api/useCustomerChange'
 
+const deliveryLabels: Record<string, string> = {
+  WAITING: '等待派单', OFFERED: '等待骑手接单', ACCEPTED: '骑手已接单，等待取餐', PICKED: '骑手配送中',
+  SELF: '商家自送', DONE: '已送达',
+}
+
 // 仅页面可见时更新支付倒计时。
 export default function OrderDetail() {
   useSignals()
 
   const id = useSignal(0)
   const order = useSignal<CustomerOrder>()
+  const delivery = useSignal<Awaited<ReturnType<typeof getDeliveryProgress>>>()
   const timeline = useSignal<OrderEvent[]>([])
   const loading = useSignal(false)
   // 同一时间只允许一项订单操作，仅正在执行的按钮切换文案。
@@ -88,6 +95,7 @@ export default function OrderDetail() {
   useDidHide(() => clearInterval(timer.current))
   useUnload(() => clearInterval(timer.current))
   useCustomerChange(() => {
+    delivery.value = undefined
     timeline.value = []
     order.value = undefined
   })
@@ -104,6 +112,13 @@ export default function OrderDetail() {
       // 时间线异步到达，加载失败不阻塞支付或取消。
       const current = order.value
       timeline.value = []
+      delivery.value = undefined
+      // 旧请求不得覆盖另一笔订单，配送信息暂不可用时仍展示原履约进度。
+      if ([3, 4, 5].includes(current.status)) {
+        void getDeliveryProgress(current.id).then(data => {
+          if (current === order.value) delivery.value = data
+        }).catch(() => undefined)
+      }
       void getOrderTimeline(current.id).then((events) => {
         if (current === order.value) timeline.value = events
       }).catch(() => undefined)
@@ -208,6 +223,9 @@ export default function OrderDetail() {
             {canPay.value && timeLeft.value !== null ? (
               <View className="order-note ui-p">剩余支付时间 {countdown.value}</View>
             ) : null}
+            {delivery.value && <View className="order-note ui-p">
+              {deliveryLabels[delivery.value.state]}{delivery.value.name ? ' · ' + delivery.value.name : ''}
+            </View>}
             {timeline.value.length ? <View className="order-fees">
               <View className="ui-h2">订单进度</View>
               {timeline.value.map((event) => (

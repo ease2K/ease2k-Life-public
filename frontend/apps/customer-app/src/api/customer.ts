@@ -287,6 +287,9 @@ export const quoteOrder = (input: Pick<OrderInput, 'addressBookId' | 'couponId' 
   request<Quote>(`${orderPath}/quote`, 'POST', input)
 export const submitOrder = (input: OrderInput) => request<SubmittedOrder>(`${orderPath}/submit`, 'POST', input)
 export const getOrder = (id: number) => request<CustomerOrder>(`${orderPath}/orderDetail/${id}`)
+// 进度仅包含公开状态和已接单骑手姓名。
+export const getDeliveryProgress = (id: number) =>
+  request<{ state: string; name?: string }>(orderPath + '/' + id + '/delivery')
 export const getOrderTimeline = (id: number) => request<OrderEvent[]>(`${orderPath}/timeline/${id}`)
 export const listOrders = (page: number, status?: number) => request<{ records: CustomerOrder[]; total: number }>(
   `${orderPath}/historyOrders?page=${page}&pageSize=10${status === undefined ? '' : `&status=${status}`}`,
