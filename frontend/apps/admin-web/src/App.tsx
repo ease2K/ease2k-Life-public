@@ -17,6 +17,7 @@ import { Orders } from './pages/Orders'
 import PlatformPerformance from './pages/Performance'
 import Reports from './pages/Reports'
 import Audit from './pages/Audit'
+import Applications from './pages/Applications'
 import PlatformShops from './pages/PlatformShops'
 import Notifications from './pages/Notifications'
 import newOrderSound from './assets/new-order.mp3'
@@ -34,6 +35,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     label: '平台管理',
     items: [
       { path: '/shops', label: '商铺管理', icon: House, permission: 'PLATFORM_SHOPS' },
+      { path: '/applications', label: '入驻审核', icon: ClipboardList, permission: 'PLATFORM_SHOPS' },
       { path: '/appeals', label: '售后申诉', icon: MessageSquare, permission: 'PLATFORM_SHOPS' },
       { path: '/performance', label: '经营看板', icon: TrendingUp, permission: 'PLATFORM_SHOPS' },
     ],
@@ -359,6 +361,7 @@ function Admin({ session, access, home, path, search, onLogout }: {
         : home === '/account' ? '当前账号暂无业务权限，请联系管理员。' : '请从导航选择要使用的功能。'}</p></div>
       case '/audit': return <Audit platform={platform} />
       case '/performance': return <PlatformPerformance />
+      case '/applications': return <Applications />
       case '/shops': return <PlatformShops />
       case '/dashboard': return <Dashboard name={userName} canManageOrders={canManageOrders}
         canManageCatalog={hasPermission(access, 'CATALOG_VIEW')} canViewReports={hasPermission(access, 'REPORTS')} admin={access.admin} />

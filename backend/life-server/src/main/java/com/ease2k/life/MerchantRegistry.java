@@ -5,6 +5,7 @@ import com.ease2k.authorization.AdminPermission;
 import com.ease2k.entity.Employee;
 import com.ease2k.interceptor.JwtTokenAdminInterceptor;
 import com.ease2k.controller.admin.PlatformShopController;
+import com.ease2k.controller.admin.PlatformApplicationController;
 import com.ease2k.controller.admin.PlatformRefundController;
 import com.ease2k.review.service.TakeoutStatusClient;
 import com.ease2k.context.BaseContext;
@@ -132,6 +133,7 @@ public class MerchantRegistry implements WebMvcConfigurer, HandlerInterceptor, M
             boolean self = employeeApi && List.of("currentAccess", "editPassword", "logout")
                     .contains(method.getMethod().getName());
             var target = type == PlatformShopController.class || type == PlatformRefundController.class
+                    || type == PlatformApplicationController.class
                     ? MerchantAccess.PLATFORM
                     : self ? MerchantAccess.SELF
                     : employeeApi || type == com.ease2k.controller.admin.AuditController.class

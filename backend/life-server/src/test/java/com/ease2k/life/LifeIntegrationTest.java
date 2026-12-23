@@ -1184,4 +1184,107 @@ class LifeIntegrationTest {
             return true;
         }));
     }
+
+    /**
+     * 用两个点评用户和真实平台会话验证申请隔离、审批回滚和并发开通。
+     * @throws Exception 请求或并发任务失败
+     */
+    @Test
+    @org.junit.jupiter.api.Order(Integer.MAX_VALUE - 3)
+    void onboarding() throws Exception {
+        String mine = "/merchant-applications";
+        String queue = "/admin/platform/applications";
+        String a = login("p27a@example.com");
+        String b = login("p27b@example.com");
+        String admin = employee("life_platform");
+        String owner = employee("shop2");
+        String form = """
+                {"contact":"测试申请人","phone":"13800000000","statement":"我是门店负责人"}
+                """;
+        mvc.perform(get(mine)).andExpect(status().isUnauthorized());
+        mvc.perform(post(mine + "/5").contentType("application/json").content(form)).andExpect(status().isUnauthorized());
+        mvc.perform(get(queue).header("token", owner)).andExpect(status().isForbidden());
+        mvc.perform(post(queue + "/1/decision").header("token", owner).contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(mine + "/2").header("authorization", a).contentType("application/json").content(form))
+                .andExpect(jsonPath("$.success").value(false));
+        mvc.perform(post(mine + "/5").header("authorization", a).contentType("application/json").content("{}"))
+                .andExpect(jsonPath("$.success").value(false));
+        for (boolean first : List.of(true, false)) {
+            mvc.perform(post(mine + "/5").header("authorization", a).contentType("application/json").content(form))
+                    .andExpect(jsonPath("$.success").value(first));
+        }
+        mvc.perform(get(mine).header("authorization", b)).andExpect(jsonPath("$.data.total").value(0));
+        mvc.perform(get(queue).header("token", admin)).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.total").value(1)).andExpect(jsonPath("$.data.records[0].phone").value("13800000000"));
+        String last = "SELECT MAX(id) FROM life_merchant_application WHERE shop_id=5";
+        String reject = queue + "/" + takeout.queryForObject(last, Long.class) + "/decision";
+        mvc.perform(post(reject).header("token", admin).contentType("application/json").content("""
+                {"decision":"REJECT","note":"请补充说明"}
+                """)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get(mine + "?shop=5").header("authorization", a))
+                .andExpect(jsonPath("$.data.records[0].note").value("请补充说明"))
+                .andExpect(jsonPath("$.data.records[0].phone").doesNotExist());
+        for (String user : List.of(b, a)) {
+            mvc.perform(post(mine + "/5").header("authorization", user).contentType("application/json").content(form))
+                    .andExpect(jsonPath("$.success").value(true));
+        }
+        String approve = queue + "/" + takeout.queryForObject(last, Long.class) + "/decision";
+        String decision = """
+                {"decision":"APPROVE","username":"owner27","note":"已核验经营权"}
+                """;
+        // 模拟审核时地址已变化，不能按过期快照开通。还原临时库资料后继续测试。
+        long pending = takeout.queryForObject(last, Long.class);
+        String address = shops.selectById(5L).getAddress();
+        takeout.update("UPDATE life_merchant_application SET address='历史地址' WHERE id=?", pending);
+        mvc.perform(post(approve).header("token", admin).contentType("application/json").content(decision))
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.msg").value(com.ease2k.life.constant.OnboardingMessageConstant.SNAPSHOT));
+        takeout.update("UPDATE life_merchant_application SET address=? WHERE id=?", address, pending);
+        // 店长账号冲突必须一并回滚审核、日志和商户创建。
+        mvc.perform(post(approve).header("token", admin).contentType("application/json")
+                .content(decision.replace("owner27", "shop2"))).andExpect(jsonPath("$.code").value(0));
+        assertThat(takeout.queryForObject("SELECT COUNT(*) FROM life_merchant WHERE shop_id=5", Long.class)).isZero();
+        mvc.perform(get(queue + "?pageSize=1").header("token", admin)).andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.records.length()").value(1));
+        // 两个请求同时审批同一条申请，仅一个能获得密码。
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var start = new java.util.concurrent.CyclicBarrier(2);
+            var tasks = List.of(1, 2).stream().map(i -> pool.submit(() -> {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                var response = mvc.perform(post(approve).header("token", admin).contentType("application/json")
+                        .content(decision)).andExpect(status().isOk()).andReturn().getResponse();
+                var result = new JsonMapper().readTree(response.getContentAsByteArray());
+                if (result.get("code").asInt() == 0) return "";
+                assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+                return result.get("data").get("initialPassword").asString();
+            })).toList();
+            var passwords = new java.util.ArrayList<String>();
+            for (var task : tasks) passwords.add(task.get(15, java.util.concurrent.TimeUnit.SECONDS));
+            assertThat(passwords).filteredOn(value -> !value.isEmpty()).hasSize(1);
+            String token = signInEmployee("owner27", String.join("", passwords));
+            mvc.perform(get("/admin/merchant/current").header("token", token)).andExpect(jsonPath("$.data.id").value(5));
+        }
+        mvc.perform(get(mine).header("authorization", a)).andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.records[0].state").value("APPROVED"))
+                .andExpect(jsonPath("$.data.records[0].username").value("owner27"))
+                .andExpect(jsonPath("$.data.records[0].initialPassword").doesNotExist());
+        mvc.perform(get(mine).header("authorization", b)).andExpect(jsonPath("$.data.records[0].state").value("CLOSED"))
+                .andExpect(jsonPath("$.data.records[0].username").doesNotExist());
+        mvc.perform(post(approve).header("token", admin).contentType("application/json").content(decision))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(get(queue).header("token", admin)).andExpect(jsonPath("$.data.total").value(0));
+        mvc.perform(get(queue + "?state=CLOSED").header("token", admin))
+                .andExpect(jsonPath("$.data.total").value(1));
+        // 停用不删除店长和历史审批，不允许借新申请重新开通。
+        mvc.perform(put("/admin/platform/shops/5/takeout").header("token", admin).contentType("application/json")
+                .content("{\"enabled\":false}")).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get(mine + "?shop=5").header("authorization", a))
+                .andExpect(jsonPath("$.data.registered").value(true));
+        mvc.perform(post(mine + "/5").header("authorization", b).contentType("application/json").content(form))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.errorMsg").value(com.ease2k.life.constant.OnboardingMessageConstant.SHOP));
+        assertThat(takeout.queryForObject("SELECT COUNT(*) FROM life_audit WHERE merchant_id=5 AND actor_id IS NOT NULL "
+                + "AND action='ONBOARD_APPROVE'", Long.class)).isOne();
+    }
 }

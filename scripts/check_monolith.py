@@ -139,7 +139,8 @@ def main():
                           ("p3_test", "database/life/account-security.sql"),
                           ("p3_test", "database/life/order-reviews.sql"),
                           ("p3_test", "database/life/campaigns.sql"),
-                          ("p3_test", "database/life/order-refunds.sql")]:
+                          ("p3_test", "database/life/order-refunds.sql"),
+                          ("p3_test", "database/life/merchant-applications.sql")]:
             with (ROOT / sql).open("rb") as source:
                 subprocess.run(client + [name], stdin=source, check=True)
 

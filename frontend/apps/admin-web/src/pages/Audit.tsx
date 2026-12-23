@@ -4,6 +4,7 @@ import { dateText, Field, PageState, Pagination, Table, usePage } from '../ui'
 
 // 只展示服务端定义的操作类型和数值变化，不渲染请求正文。
 const labels: Record<string, string> = {
+  ONBOARD_APPROVE: '通过入驻申请', ONBOARD_REJECT: '驳回入驻申请',
   REFUND_APPROVE: '商家同意退款', REFUND_REJECT: '商家拒绝退款',
   APPEAL_APPROVE: '平台同意退款', APPEAL_REJECT: '平台驳回申诉',
   CAMPAIGN_CREATE: '新建活动', CAMPAIGN_EDIT: '编辑活动', CAMPAIGN_PUBLISH: '发布活动',

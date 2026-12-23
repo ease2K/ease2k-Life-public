@@ -45,6 +45,7 @@ mysql -u root -p ease2k_life_takeout < database/life/account-security.sql
 mysql -u root -p ease2k_life_takeout < database/life/order-reviews.sql
 mysql -u root -p ease2k_life_takeout < database/life/campaigns.sql
 mysql -u root -p ease2k_life_takeout < database/life/order-refunds.sql
+mysql -u root -p ease2k_life_takeout < database/life/merchant-applications.sql
 python3 scripts/init_platform.py
 ```
 
@@ -63,19 +64,25 @@ python3 scripts/init_platform.py
 
 8. 从 P24 升级时备份 Life 外卖库，在 `ease2k_life_takeout` 执行一次 [order-refunds.sql](database/life/order-refunds.sql)，再启动新版服务。门店报表和平台业绩查询依赖新表，点评库无变化。
 
+9. 从 P26 升级时，备份 Life 外卖库，在 `ease2k_life_takeout` 执行一次 [merchant-applications.sql](database/life/merchant-applications.sql)。新增入驻申请表，沿用平台账号和操作日志，点评库无变化。
+
 ## Life 统一管理后台
 
-[life-merchant](backend/life-merchant/) 管理商铺目录、外卖开停、店长账号、登录保护、审计和消息的门店范围。商户中心沿用原有数据库和权限位，无需执行迁移 SQL。在根目录运行 `mvn -pl backend/life-merchant -am test` 可检查角色限制，运行 `python3 scripts/check_monolith.py` 可验证真实双库下的门店隔离和事务。
+[life-merchant](backend/life-merchant/) 管理商铺目录、外卖开停、店长账号、登录保护、审计和消息的门店范围。平台审核沿用原有权限位，需先完成上面的入驻申请表迁移。在根目录运行 `mvn -pl backend/life-merchant -am test` 可检查角色限制，运行 `python3 scripts/check_monolith.py` 可验证真实双库下的门店隔离和事务。
 
 [平台管理员、店长和员工共用 5175 登录页](http://127.0.0.1:5175/)。登录后根据服务端返回的角色显示菜单，权限按每次请求重新核验，平台账号不能切换为商户身份。
 
 | 角色 | 范围 | 默认首页 |
 | --- | --- | --- |
-| PLATFORM 平台管理员 | 跨店查询点评商铺、对比门店业绩、开通、停用及恢复外卖 | 商铺管理 |
+| PLATFORM 平台管理员 | 跨店查询点评商铺、审核入驻申请、对比门店业绩、开通、停用及恢复外卖 | 商铺管理 |
 | OWNER 店长 | 本店经营和员工管理 | 工作台 |
 | STAFF 员工 | 本店授予的业务权限 | 第一个获授权的页面 |
 
 - 已完成多商户初始化的本机只需首次执行 `python3 scripts/init_platform.py`，需要 mysql 和 htpasswd。账号与随机初始密码写入仅本人可读的 `.life/platform-admin.txt`，首次登录按提示修改密码。已有平台账号不会被覆盖。原 admin 仍是 25 号店店长，不持有平台权限。
+- **申请入驻** · 登录点评，在未开通外卖的商铺详情页展开「我是商家，申请开通外卖」，填写联系人、手机号和经营关系说明。在「我的 → 商家入驻申请」查看进度。每人每店最多一笔待审申请，驳回后可重新提交并保留历史记录。
+- **审核入驻** · 平台在「入驻审核」按状态筛选，核对商铺、联系人和经营关系。通过独立渠道核实经营权和账号接收人后，再填写店长账号及审核意见。驳回时须提供原因。意见对申请人可见，请勿填写密码。店名或地址已变化时，驳回并通知重新提交。
+- **交付账号** · 审批通过后，平台将一次性初始密码安全交付经核实的店长，店长首次登录需改密。遗失时从「商铺管理 → 店长账号」重置。申请人仅能查到自己的审核意见和获批账号。同店其他待审申请显示已关闭，原有直接开通入口继续可用，停用店只能恢复原服务。
+- 点评接口 `POST /merchant-applications/{shop}` 接收 contact、phone、statement，`GET /merchant-applications` 仅查本人，支持 shop 筛选。平台接口 `GET /admin/platform/applications` 默认 PENDING，可选 APPROVED、REJECTED、CLOSED、ALL。两端列表支持 page、pageSize，默认 1、10，最多 50 条。`POST /admin/platform/applications/{id}/decision` 接收 decision（APPROVE 或 REJECT）、note，通过时需 username。
 - 在「商铺管理」按名称、编号、地址、城市及服务状态筛选点评商铺。首次开通时填写全局唯一的店长账号，开通与创建账号在同一个外卖事务中完成。只在成功弹窗中显示一次初始密码。新店菜单为空、默认打烊，店长配置好菜单后自行营业。
 - 「停用服务」隐藏点评点餐入口并暂停该店的管理、点餐和查单。未完成订单会阻止停用。下单持有商户共享锁，停用持有排他锁，避免关停期间漏掉刚提交的订单。「恢复服务」保留原账号、菜单、库存和历史订单，并沿用原营业开关。日常打烊请使用店长后台的营业开关，打烊期间仍可查单。
 - 平台在「商铺管理 → 店长账号」查看、禁用、启用或重置指定店长。服务暂停时仍可管理店长。禁用店长只暂停该账号，店内员工仍可工作，顾客仍可下单。需要暂停全店时使用「停用服务」。

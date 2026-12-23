@@ -158,6 +158,18 @@ public class PlatformShops {
      * @throws PlatformShopException 商铺不存在、账号不合法或已开通
      */
     public String activate(long id, String username) {
+        return activate(id, username, shop -> {});
+    }
+
+    /**
+     * 门店写入后在同一事务中核对申请，审核失败或店长创建失败会撤销全部写入。
+     * @param id 点评商铺编号
+     * @param username 店长账号
+     * @param review 使用本次开通的商铺快照记录审核结果
+     * @return 一次性初始密码
+     * @throws PlatformShopException 商铺、账号不合法或已开通
+     */
+    String activate(long id, String username, java.util.function.Consumer<Shop> review) {
         if (username == null || !username.matches("[A-Za-z][A-Za-z0-9_]{3,19}")
                 || operations.reserved(username)) throw new PlatformShopException(ACCOUNT);
         Shop shop = shops.selectById(id);
@@ -168,6 +180,7 @@ public class PlatformShops {
             return operations.within(id, () -> transactions.execute(tx -> {
                 db.update("INSERT INTO life_merchant(shop_id,name,address) VALUES(?,?,?)",
                         id, shop.getName(), shop.getAddress());
+                review.accept(shop);
                 String password = operations.createOwner(username);
                 if (db.update("UPDATE life_employee SET permission_mask=? WHERE merchant_id=? AND username=?",
                         operations.ownerMask(), id, username) != 1) throw new PlatformShopException(CONFLICT);
