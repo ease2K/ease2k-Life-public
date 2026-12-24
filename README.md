@@ -11,7 +11,7 @@
 ![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.2-6DB33F)
 ![React](https://img.shields.io/badge/React-087EA4)
 ![Taro](https://img.shields.io/badge/Taro-4-2563EB)
-[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE.md)
 
 [Quick start](#quick-start) · [Place an order](#place-an-order) · [Architecture](#architecture) · [Developer guide](GUIDE.md) · [Changelog](CHANGELOG.md)
 
@@ -113,4 +113,4 @@ Anyone can filter updates by customer, merchant, platform or developer. The site
 
 ## License
 
-Original software and technical documentation that ease2k has the right to license are covered by [MITNC-1.0](LICENSE) (MIT + NO CLAUDE License). Third-party code, dependencies, course templates, contributions and assets retain their respective licenses. Personal writing, journal entries, images, certificates and other reserved content are excluded.
+Original software and technical documentation that ease2k has the right to license are covered by [MITNC-1.0](LICENSE.md) (MIT + NO CLAUDE License). Third-party code, dependencies, course templates, contributions and assets retain their respective licenses. Personal writing, journal entries, images, certificates and other reserved content are excluded.

@@ -1,22 +1,28 @@
-# 参与 ease2k-Life
+# Contributing to ease2k-Life
 
-欢迎用中文或英文交流。参与前请阅读[行为准则](CODE_OF_CONDUCT.md)。安全问题请按[安全策略](SECURITY.md)私下报告。
+**English** | [简体中文](CONTRIBUTING.zh-CN.md)
 
-## 从一个使用场景开始
+We welcome contributions in English and Chinese. Please read the [Code of Conduct](CODE_OF_CONDUCT.md) before participating. Report security concerns privately using the [Security Policy](SECURITY.md).
 
-先搜索[已有问题](https://github.com/ease2K/ease2k-Life-public/issues)。例如，反馈“取消订单后库存没有恢复”时，请说明订单状态、顾客操作和店长看到的库存变化。涉及数据库结构、接口兼容性或新增依赖时，请先开 Issue 讨论方案。
+## Start with a use case
 
-从公开仓库 fork，在最新的 main 上新建分支。前端三个入口位于 `frontend/apps/` 下的 `review-web`、`takeout-app` 和 `merchant-web`。后端从 `backend/life-server` 启动，业务逻辑按模块组织。需要本地体验时，按[运行指南](GUIDE.md)准备空库和测试账号。
+Search [existing issues](https://github.com/ease2K/ease2k-Life-public/issues) first. If cancelling an order failed to restore stock, for example, include the order status, what the customer did and the stock levels the store manager saw before and after cancellation. Open an issue to discuss changes to the database schema, API compatibility or dependencies before implementing them.
 
-## 提交前验证
+Fork the public repository and create a branch from the latest `main`. The four apps under `frontend/apps/` are `review-web`, `review-admin`, `takeout-app` and `merchant-web`. The backend starts in `backend/life-server`, with business logic organized by module. Follow the [setup guide](GUIDE.md) to prepare empty databases and test accounts for local development.
 
-在 macOS 或 Linux 上准备 JDK 21、Maven 3.9、Node.js 22.12+、npm 和 Python 3.9+。在仓库根目录运行与 [CI](.github/workflows/ci.yml) 相同的检查。
+## Check your changes
+
+On macOS or Linux, install JDK 21, Maven 3.9, Node.js 22.12+, npm and Python 3.9+. Run the same checks as [CI](.github/workflows/ci.yml) from the repository root.
 
 ```sh
 ./start.command check
 python3 scripts/check_monolith.py
 ```
 
-第一条命令安装依赖、运行常规测试并构建三端。第二条会创建临时 MySQL 和 Redis 实例，需要 PATH 中可用的 `mysqld`、`mysql`、`redis-server` 和 `htpasswd`。
+The first command installs dependencies, runs the standard tests and builds all four apps. The second starts temporary MySQL and Redis instances. It requires `mysqld`, `mysql`, `redis-server` and `htpasswd` on your `PATH`.
 
-向公开仓库的 main 提交 PR，每次聚焦一个问题。修复缺陷时附上能复现原问题的测试或步骤。涉及跨店权限时，分别验证本店允许和跨店拒绝的结果。说明已执行的检查及未执行的原因。请移除真实订单、地址、凭证和本机配置，并注明第三方素材的来源与许可。
+## Open a pull request
+
+Target `main` in the public repository and focus each pull request on one issue. For a bug fix, include a regression test or steps to reproduce the original problem. For store permissions, verify both access to the user's own store and denial of access to another store.
+
+List the checks you ran and explain any omissions. Remove real orders, addresses, credentials and local configuration. Credit third-party assets and include their license information.

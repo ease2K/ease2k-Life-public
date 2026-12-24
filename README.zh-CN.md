@@ -11,7 +11,7 @@
 ![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.2-6DB33F)
 ![React](https://img.shields.io/badge/React-087EA4)
 ![Taro](https://img.shields.io/badge/Taro-4-2563EB)
-[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE.md)
 
 [快速开始](#快速开始) · [体验一笔订单](#体验一笔订单) · [系统架构](#系统架构) · [开发指南](GUIDE.md) · [更新日志](CHANGELOG.md)
 
@@ -117,4 +117,4 @@ flowchart LR
 
 ## 许可证
 
-本仓库中 ease2k 有权授权的原创软件及相关技术文档采用 [MITNC-1.0](LICENSE)（MIT + NO CLAUDE License）。第三方代码、依赖、课程模板、他人贡献及素材适用各自原有许可；个人文章、日常、图片、证书及其他保留权利的内容不在本许可范围内。
+本仓库中 ease2k 有权授权的原创软件及相关技术文档采用 [MITNC-1.0](LICENSE.md)（MIT + NO CLAUDE License，[中文参考译文](docs/zh-CN/LICENSE.md)）。第三方代码、依赖、课程模板、他人贡献及素材适用各自原有许可；个人文章、日常、图片、证书及其他保留权利的内容不在本许可范围内。

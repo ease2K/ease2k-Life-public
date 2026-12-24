@@ -1,11 +1,13 @@
-# 安全策略
+# Security Policy
 
-维护者在[公开仓库 main 分支](https://github.com/ease2K/ease2k-Life-public/tree/main)上处理安全修复。旧快照暂无单独的补丁维护计划。
+**English** | [简体中文](SECURITY.zh-CN.md)
 
-## 私下报告
+The maintainer applies security fixes to the [public repository’s main branch](https://github.com/ease2K/ease2k-Life-public/tree/main). Older snapshots do not have a separate patch schedule.
 
-如果发现跨店访问订单、后台越权、登录凭证泄露等问题，请通过[维护者主页](https://ease2k.github.io/)的邮箱链接发送邮件，主题写「Life 安全报告」和受影响模块。请勿在公开 Issue、PR 或评论中披露漏洞细节。
+## Report a concern privately
 
-请提供提交 SHA、受影响的端和角色、预期权限、实际结果及影响范围。附上使用本地测试账号和虚构数据的最小复现步骤。请遮盖 Cookie、令牌、邮箱、电话和收货地址。
+If you discover a problem such as access to another store’s orders, unauthorized administrative actions or exposed login credentials, use the email link on the [maintainer’s website](https://ease2k.github.io/). Include “Life Security Report” and the affected module in the subject. You can also use the Chinese subject line in the [Chinese policy](SECURITY.zh-CN.md). Keep vulnerability details out of public issues, pull requests and comments.
 
-维护者会通过邮件与你核实影响范围、复现条件和修复进度，并协商披露时间。
+Include the commit SHA, affected app and user role, expected permissions, actual behavior and scope of impact. Provide minimal steps to reproduce the problem with local test accounts and fictional data. Redact cookies, tokens, email addresses, phone numbers and delivery addresses.
+
+The maintainer will follow up by email to confirm the impact and reproduction steps, share progress on the fix and agree on a disclosure date with you.

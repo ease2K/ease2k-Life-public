@@ -1,13 +1,15 @@
-# 无障碍说明
+# Accessibility
 
-我们希望用户能通过键盘、屏幕阅读器和页面缩放完成查找门店、提交订单和处理订单等操作。修复时优先处理阻断这些流程的问题。
+**English** | [简体中文](ACCESSIBILITY.zh-CN.md)
 
-## 使用环境与已知限制
+We want people to be able to find stores, place orders and manage orders using a keyboard, a screen reader or browser zoom. We prioritize problems that block these tasks.
 
-反馈范围包括手机和桌面浏览器中的点评网站、顾客点餐页及统一管理后台。各浏览器与辅助技术组合尚未经过系统验证。
+## Where we welcome feedback and what remains untested
 
-管理后台报表中的趋势图对屏幕阅读器隐藏。阅读报表时可先查看文字汇总。如果需要了解特定日期的变化，请在反馈中注明所需指标和日期范围。
+We welcome feedback on the review site, review admin, customer ordering app and merchant dashboard in mobile and desktop browsers. We have yet to systematically test combinations of browsers and assistive technologies.
 
-## 反馈障碍
+Screen readers skip the trend charts in merchant reports. Read the text summary first. If you need changes for specific dates, include the metric and date range in your report.
 
-请使用[问题反馈模板](https://github.com/ease2K/ease2k-Life-public/issues/new?template=bug_report.md)，标题以「无障碍」开头。说明所在页面、要完成的操作、浏览器和辅助技术版本，以及焦点停留位置或实际朗读内容。文字描述即可，涉及个人资料时请先脱敏。
+## Report a barrier
+
+Use the [bug report form](https://github.com/ease2K/ease2k-Life-public/issues/new?template=bug_report.md) and start the title with “Accessibility” or its Chinese equivalent. Include the page, the task you were trying to complete, your browser and assistive technology versions, and where focus stopped or what your screen reader announced. A written description is enough. Remove personal information before submitting.
