@@ -27,7 +27,7 @@ export function readSession(): Session | null {
 // 仅信任服务端本次返回的角色，必须改密时不提供业务路由。
 export function routes(access: Access) {
   if (access.role !== 'PLATFORM') return []
-  return access.mustChange ? ['password'] : ['shops', 'categories', 'regions', 'blogs', 'comments', 'applications', 'password']
+  return access.mustChange ? ['password'] : ['shops', 'categories', 'regions', 'blogs', 'comments', 'users', 'reports', 'applications', 'password']
 }
 
 export function listPath(resource: 'shops' | 'applications', page: number, filters: Filters) {
@@ -75,4 +75,19 @@ export async function api<T>({ path, method = 'GET', body, signal }: Request, to
   const result = await response.json().catch(() => null)
   if (!response.ok || result?.code !== 1) throw new Error(result?.msg || '管理请求失败，请稍后重试')
   return result.data
+}
+
+// 只查点评身份，避免混入商户员工和外卖账号。
+export function reviewUsersPath(keyword: string, reportedOnly: boolean, page: number, banned = '') {
+  const params = new URLSearchParams({ page: String(page) })
+  if (keyword.trim()) params.set('keyword', keyword.trim())
+  if (banned) params.set('banned', banned)
+  if (reportedOnly) params.set('reportedOnly', 'true')
+  return '/platform/review-users?' + params
+}
+
+export function reportsPath(state: string, author: string, page: number) {
+  const params = new URLSearchParams({ state, page: String(page) })
+  if (author.trim()) params.set('author', author.trim())
+  return '/platform/review-reports?' + params
 }

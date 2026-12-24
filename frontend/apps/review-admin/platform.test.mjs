@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { catalogRoot, cities, profileValue } from './src/catalog-data.ts'
-import { api, decisionRequest, listPath, readSession, routes, serviceRequest, sessionKey } from './src/platform.ts'
+import { api, decisionRequest, listPath, readSession, reportsPath, reviewUsersPath, routes, serviceRequest, sessionKey } from './src/platform.ts'
 
 test('未确认平台身份和必须改密时，禁止直接进入商铺和审核页面', () => {
   for (const role of [undefined, 'STAFF', 'OWNER']) assert.deepEqual(routes({ role }), [])
   assert.deepEqual(routes({ role: 'PLATFORM', mustChange: true }), ['password'])
-  assert.deepEqual(routes({ role: 'PLATFORM', mustChange: false }), ['shops', 'categories', 'regions', 'blogs', 'comments', 'applications', 'password'])
+  assert.deepEqual(routes({ role: 'PLATFORM', mustChange: false }), ['shops', 'categories', 'regions', 'blogs', 'comments', 'users', 'reports', 'applications', 'password'])
 })
 
 test('商铺关键词不改变分页和服务筛选，待审队列单独查询', () => {
@@ -82,4 +82,15 @@ test('目录模块的资源地址与平台控制器一致', () => {
   assert.deepEqual(['/shops/25', '/categories', '/regions'].map(path => catalogRoot + path), [
     '/platform/catalog/shops/25', '/platform/catalog/categories', '/platform/catalog/regions',
   ])
+})
+
+test('用户目录保留筛选与页码，昵称中的特殊字符不会覆盖举报条件', () => {
+  assert.equal(reviewUsersPath('', false, 2, 'false'), '/platform/review-users?page=2&banned=false')
+  assert.equal(reviewUsersPath(' ', false, 1), '/platform/review-users?page=1')
+  assert.equal(reviewUsersPath(' A&B ', true, 2), '/platform/review-users?page=2&keyword=A%26B&reportedOnly=true')
+})
+
+test('举报记录按作者和状态分页，空作者查询全体', () => {
+  assert.equal(reportsPath('PENDING', ' 4 ', 2), '/platform/review-reports?state=PENDING&page=2&author=4')
+  assert.equal(reportsPath('HIDDEN', '', 1), '/platform/review-reports?state=HIDDEN&page=1')
 })

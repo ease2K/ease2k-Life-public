@@ -19,6 +19,14 @@ public interface UserMapper extends BaseMapper<User> {
     Long lockUser(Long user);
 
     /**
+     * 从点评主库校验令牌版本，封禁或用户已不存在时不授权。
+     * @param id 点评用户编号
+     * @return 有效版本，封禁或不存在时为空
+     */
+    @Select("SELECT review_revision FROM tb_user WHERE id=#{id} AND review_banned=0")
+    Long activeRevision(long id);
+
+    /**
      * 只更新已验证邮箱的密码摘要，不覆盖头像等个人资料
      * @param email 已验证的邮箱
      * @param hash 新密码摘要

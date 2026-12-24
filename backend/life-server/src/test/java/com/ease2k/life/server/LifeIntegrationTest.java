@@ -1650,4 +1650,162 @@ class LifeIntegrationTest {
         assertThat(db.queryForObject("SELECT status+0 FROM tb_blog_comments WHERE id=4", Integer.class)).isEqualTo(3);
         db.update("UPDATE tb_blog_comments SET status=0 WHERE id=4");
     }
+
+    /**
+     * 在隔离库模拟被举报评论，验证平台权限、脱敏、分页和状态筛选。
+     * @param source 点评测试数据源
+     * @throws Exception 模拟请求失败
+     */
+    @Test
+    @org.junit.jupiter.api.Order(Integer.MAX_VALUE - 9)
+    void reviewUsers(@Autowired @Qualifier("dataSource") javax.sql.DataSource source) throws Exception {
+        String platform = employee("life_platform");
+        String path = "/admin/platform/review-users";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("token", employee("admin"))).andExpect(status().isForbidden());
+        mvc.perform(get(path).header("token", platform).param("page", "0")).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(get(path).header("token", platform).param("keyword", "x".repeat(65)))
+                .andExpect(jsonPath("$.code").value(0));
+        var db = new JdbcTemplate(source);
+        // 独立准备跨页数据，避免依赖其他测试注册的用户数量。
+        for (int i = 0; i < 11; i++) {
+            db.update("INSERT INTO tb_user(email,nick_name) VALUES(?,?)", "p35-" + i + "@example.com", "分页样例" + i);
+        }
+        mvc.perform(get(path).header("token", platform).param("keyword", "分页样例"))
+                .andExpect(jsonPath("$.data.items.length()").value(10))
+                .andExpect(jsonPath("$.data.hasMore").value(true));
+        mvc.perform(get(path).header("token", platform).param("keyword", "分页样例").param("page", "2"))
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].nickname").value("分页样例0"))
+                .andExpect(jsonPath("$.data.hasMore").value(false));
+        db.update("UPDATE tb_blog_comments SET status=1 WHERE id=4");
+        try {
+            var result = mvc.perform(get(path).header("token", platform).param("keyword", " 可爱多 ")
+                            .param("reportedOnly", "true"))
+                    .andExpect(jsonPath("$.data.items[0].id").value(5))
+                    .andExpect(jsonPath("$.data.items[0].reported").value(1))
+                    .andExpect(jsonPath("$.data.items[0].maskedEmail").value("u***@example.com"))
+                    .andExpect(jsonPath("$.data.items[0].password").doesNotExist())
+                    .andReturn().getResponse();
+            assertThat(result.getHeader("Cache-Control")).contains("no-store");
+            assertThat(result.getContentAsString()).doesNotContain("user5@example.com");
+        } finally {
+            db.update("UPDATE tb_blog_comments SET status=0 WHERE id=4");
+        }
+        mvc.perform(get(path).header("token", platform).param("keyword", "5").param("reportedOnly", "true"))
+                .andExpect(jsonPath("$.data.items.length()").value(0));
+    }
+
+    /**
+     * 模拟两人举报同一评论，验证越权、重复、驳回和隐藏的事务结果。
+     * @param source 隔离点评库
+     * @throws Exception 模拟请求失败
+     */
+    @Test
+    @org.junit.jupiter.api.Order(Integer.MAX_VALUE - 7)
+    void reviewReports(@Autowired @Qualifier("dataSource") javax.sql.DataSource source) throws Exception {
+        var db = new JdbcTemplate(source);
+        String reporter = login("reporter@example.com");
+        String other = login("other-reporter@example.com");
+        String platform = employee("life_platform");
+        String owner = employee("admin");
+        String path = "/admin/platform/review-reports";
+        String note = "/reports/24";
+        String reply = note + "/comments/5";
+        String json = "application/json";
+        String reason = "{\"reason\":\"重复发布\"}";
+        String hide = "{\"hide\":true,\"reason\":\"确认违规\"}";
+        String dismiss = "{\"hide\":false,\"reason\":\"核查后未发现违规\"}";
+        mvc.perform(post(note).contentType(json).content(reason)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("token", owner)).andExpect(status().isForbidden());
+        mvc.perform(post(note).header("authorization", login("user2@example.com")).contentType(json).content(reason))
+                .andExpect(jsonPath("$.success").value(false));
+        mvc.perform(post(note + "/comments/1").header("authorization", reporter).contentType(json).content(reason))
+                .andExpect(jsonPath("$.success").value(false));
+        mvc.perform(post(note).header("authorization", reporter).contentType(json).content(reason))
+                .andExpect(jsonPath("$.success").value(true));
+        mvc.perform(post(note).header("authorization", reporter).contentType(json).content(reason))
+                .andExpect(jsonPath("$.success").value(false));
+        mvc.perform(get(path).header("token", platform).param("author", "2"))
+                .andExpect(jsonPath("$.data.items[0].images").value("/tianjin.svg"));
+        long noteId = db.queryForObject("SELECT id FROM review_report WHERE kind='blogs' AND target_id=24", Long.class);
+        mvc.perform(put(path + "/" + noteId).header("token", owner).contentType(json).content(hide))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(path + "/" + noteId).header("token", platform).contentType(json).content(dismiss))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(put(path + "/" + noteId).header("token", platform).contentType(json).content(hide))
+                .andExpect(jsonPath("$.code").value(0));
+        assertThat(db.queryForObject("SELECT hidden+0 FROM tb_blog WHERE id=24", Integer.class)).isZero();
+        for (String token : java.util.List.of(reporter, other)) {
+            mvc.perform(post(reply).header("authorization", token).contentType(json).content(reason))
+                    .andExpect(jsonPath("$.success").value(true));
+        }
+        mvc.perform(get(path).header("token", platform).param("author", "4"))
+                .andExpect(jsonPath("$.data.items.length()").value(2));
+        mvc.perform(get("/admin/platform/review-users").header("token", platform).param("reportedOnly", "true"))
+                .andExpect(jsonPath("$.data.items[0].pending").value(2));
+        assertThat(db.queryForObject("SELECT status+0 FROM tb_blog_comments WHERE id=5", Integer.class)).isZero();
+        long reportId = db.queryForObject("SELECT MAX(id) FROM review_report WHERE kind='comments'", Long.class);
+        mvc.perform(put(path + "/" + reportId).header("token", platform).contentType(json).content(hide))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get(path).header("token", platform).param("state", "HIDDEN"))
+                .andExpect(jsonPath("$.data.items.length()").value(2))
+                .andExpect(jsonPath("$.data.items[0].decision").value("确认违规"));
+        assertThat(db.queryForObject("SELECT status+0 FROM tb_blog_comments WHERE id=5", Integer.class)).isEqualTo(2);
+        assertThat(db.queryForObject("SELECT comments FROM tb_blog WHERE id=24", Integer.class)).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM review_moderation_log WHERE kind='comments' AND target_id=5",
+                Integer.class)).isEqualTo(1);
+        // 普通笔记审核也应关闭相同目标的举报，不覆盖已驳回的记录。
+        mvc.perform(post(note).header("authorization", other).contentType(json).content(reason))
+                .andExpect(jsonPath("$.success").value(true));
+        mvc.perform(put("/admin/platform/moderation/blogs/24").header("token", platform).contentType(json).content("""
+                {"blogId":24,"state":0,"hide":true,"reason":"确认违规"}
+                """)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get(path).header("token", platform).param("state", "HIDDEN").param("author", "2"))
+                .andExpect(jsonPath("$.data.items.length()").value(1));
+        mvc.perform(get(path).header("token", platform).param("state", "DISMISSED").param("author", "2"))
+                .andExpect(jsonPath("$.data.items.length()").value(1));
+        mvc.perform(post(reply).header("authorization", login("late@example.com")).contentType(json).content(reason))
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    /**
+     * 模拟双设备封禁、过期操作和解封，旧会话必须保持失效。
+     * @param source 隔离点评库
+     * @throws Exception 模拟请求失败
+     */
+    @Test
+    void reviewBan(@Autowired @Qualifier("dataSource") javax.sql.DataSource source) throws Exception {
+        String email = "ban-test@example.com";
+        String first = login(email);
+        String second = login(email);
+        String platform = employee("life_platform");
+        long id = new JdbcTemplate(source).queryForObject("SELECT id FROM tb_user WHERE email=?", Long.class, email);
+        String path = "/admin/platform/review-users/" + id;
+        String json = "application/json";
+        String ban = "{\"banned\":true,\"revision\":0,\"reason\":\"持续刷屏\"}";
+        String release = "{\"banned\":false,\"revision\":1,\"reason\":\"申诉通过\"}";
+        mvc.perform(put(path).header("token", employee("admin")).contentType(json).content(ban))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(path).header("token", platform).contentType(json).content(ban.replace("持续刷屏", " ")))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(put(path).header("token", platform).contentType(json).content(ban))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/admin/platform/review-users").header("token", platform).param("banned", "true"))
+                .andExpect(jsonPath("$.data.items[0].id").value(id))
+                .andExpect(jsonPath("$.data.items[0].revision").value(1));
+        mvc.perform(get("/user/me").header("authorization", first)).andExpect(status().isUnauthorized());
+        redis.opsForValue().set(RedisConstants.EMAIL_CODE_KEY + emailHmac.digest(email), "123456",
+                RedisConstants.EMAIL_CODE_TTL);
+        mvc.perform(post("/user/login").contentType(json).content("{\"email\":\"" + email + "\",\"code\":\"123456\"}"))
+                .andExpect(jsonPath("$.success").value(false)).andExpect(jsonPath("$.errorMsg").value("该账号已被限制登录点评"));
+        mvc.perform(put(path).header("token", platform).contentType(json).content(release))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(put(path).header("token", platform).contentType(json).content(ban))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(get(path + "/history").header("token", platform))
+                .andExpect(jsonPath("$.data.length()").value(2)).andExpect(jsonPath("$.data[0].reason").value("申诉通过"));
+        mvc.perform(get("/user/me").header("authorization", second)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/user/me").header("authorization", login(email))).andExpect(jsonPath("$.data.id").value(id));
+    }
 }

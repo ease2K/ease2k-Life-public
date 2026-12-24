@@ -73,7 +73,7 @@ export default function Moderation({ kind }: { kind: Kind }) {
   </>
 }
 
-function Photo({ path, index }: { path: string; index: number }) {
+export function Photo({ path, index }: { path: string; index: number }) {
   const [open, toggle] = useState(false)
   const [failed, fail] = useState(false)
   const origin = import.meta.env.VITE_REVIEW_ORIGIN || (import.meta.env.DEV ? 'http://127.0.0.1:5173' : '')

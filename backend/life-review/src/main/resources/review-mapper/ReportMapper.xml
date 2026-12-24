@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.life.review.mapper.ReportMapper">
+    <!-- 不依赖当前可见性，作者删除后仍可核对举报时的内容。 -->
+    <select id="queue" resultType="map">
+        SELECT id,kind,target_id AS targetId,blog_id AS blogId,author_id AS authorId,reporter_id AS reporterId,
+               snapshot,images,reason,state,
+               CASE WHEN kind='comments' THEN
+                   (SELECT COUNT(*) FROM tb_blog_comments c WHERE c.id=review_report.target_id AND c.status=3)
+                   ELSE 0 END AS deleted,actor_id AS actorId,decision,
+               DATE_FORMAT(created_at,'%Y-%m-%d %H:%i') AS createdAt,
+               DATE_FORMAT(decided_at,'%Y-%m-%d %H:%i') AS decidedAt
+        FROM review_report WHERE state=#{state}
+        <if test="author > 0">AND author_id=#{author}</if>
+        ORDER BY id DESC LIMIT #{offset},11
+    </select>
+</mapper>

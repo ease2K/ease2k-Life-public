@@ -10,5 +10,6 @@ public final class LoginMessageConstant {
      */
     private LoginMessageConstant() {}
 
+    public static final String BANNED = "该账号已被限制登录点评";
     public static final String LOGIN_FORM_INVALID = "请填写邮箱并选择验证码或密码登录";
 }

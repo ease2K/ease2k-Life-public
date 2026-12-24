@@ -1,3 +1,4 @@
+import { ReportButton } from "./ReportButton";
 import { LoadError } from "../common/ui";
 import { useState } from "react";
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
@@ -148,6 +149,7 @@ function CommentRow({ blog, item }: { blog: number; item: Item }) {
                 <button aria-expanded={reply} onClick={() => setReply(!reply)}>
                   {reply ? "取消回复" : "回复"}
                 </button>
+                {!item.mine && <ReportButton blog={blog} comment={item.id} />}
                 {item.mine && (
                   <button
                     className="ml-auto"

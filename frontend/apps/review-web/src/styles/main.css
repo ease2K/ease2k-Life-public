@@ -936,3 +936,15 @@ body:has(dialog[open]) {
 .order-reviews p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .6rem; }
 .order-reviews blockquote { margin: 1rem 0 0; padding: .8rem 1rem; background: var(--soft); border-radius: var(--control-radius); }
 .order-reviews nav { margin-top: 1rem; }
+
+/* 举报表单独立于全屏图片预览，窄屏也保留取消和提交入口。 */
+dialog.report-dialog {
+  width: min(92vw, 430px);
+  height: auto;
+  padding: 24px;
+  background: white;
+  color: #191919;
+  border-radius: var(--panel-radius);
+}
+.report-dialog form { display: grid; gap: 16px; }
+.report-dialog [role="alert"] { color: #ab3028; }

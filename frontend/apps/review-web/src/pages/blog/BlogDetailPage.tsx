@@ -1,3 +1,4 @@
+import { ReportButton } from "../../components/blog/ReportButton";
 import { Comments } from "../../components/blog/Comments";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -96,6 +97,7 @@ export function PostDetail() {
                 <p className="whitespace-pre-line leading-8">
                   {p.content.replace(/<br\s*\/?>/gi, "\n")}
                 </p>
+                <ReportButton key={id} blog={id} author={p.userId} />
                 <LikeRanking id={id} />
                 {shop.data && (
                   <div className="related">

@@ -2,9 +2,9 @@ package com.ease2k.life.review.config;
 
 import com.ease2k.life.review.interceptor.LoginInterceptor;
 import com.ease2k.life.review.interceptor.RefreshTokenInterceptor;
+import com.ease2k.life.user.service.PlatformSessionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -15,7 +15,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @RequiredArgsConstructor
 public class MvcConfig implements WebMvcConfigurer {
 
-    private final StringRedisTemplate stringRedisTemplate;
+    private final PlatformSessionService sessions;
 
     /**
      * 先恢复登录状态，再检查需要登录的业务接口
@@ -23,7 +23,7 @@ public class MvcConfig implements WebMvcConfigurer {
      */
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new RefreshTokenInterceptor(stringRedisTemplate)).order(0);
+        registry.addInterceptor(new RefreshTokenInterceptor(sessions)).order(0);
         // 商铺写入使用 /shop，只有带具体路径的商铺查询允许匿名访问。
         registry.addInterceptor(new LoginInterceptor())
                 .excludePathPatterns("/uv", "/uv/shop/{id}", "/user/code", "/user/login", "/user/password", "/user/info/{id}",

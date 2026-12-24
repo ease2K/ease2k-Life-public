@@ -133,6 +133,7 @@ def main():
         for name, sql in [("review_sale_test", "database/review/ease2k_review.sql"),
                           ("review_sale_test", "database/review/shop-library.sql"),
                           ("review_sale_test", "database/review/content-moderation.sql"),
+                          ("review_sale_test", "database/review/user-governance.sql"),
                           ("p3_test", "database/takeout/schema.sql"), ("p3_test", "database/takeout/seed.sql"),
                           ("p3_test", "database/life/merchants.sql"),
                           ("p3_test", "database/life/demo.sql"),

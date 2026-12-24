@@ -2,6 +2,8 @@ package com.ease2k.life.review;
 
 import com.ease2k.life.review.interceptor.LoginInterceptor;
 import com.ease2k.life.review.interceptor.RefreshTokenInterceptor;
+import com.ease2k.life.user.service.PlatformSessionService;
+import com.ease2k.life.user.mapper.UserMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -23,7 +25,8 @@ class PublicImageTest {
     @Test
     void publicImageDoesNotRefreshSession() {
         var redis = mock(StringRedisTemplate.class);
-        var refresh = new RefreshTokenInterceptor(redis);
+        var refresh = new RefreshTokenInterceptor(
+                    new PlatformSessionService(redis, org.mockito.Mockito.mock(UserMapper.class)));
         var handler = new ResourceHttpRequestHandler();
         for (String method : new String[]{"GET", "HEAD"}) {
             var request = new MockHttpServletRequest(method, "/uploads/item.png");

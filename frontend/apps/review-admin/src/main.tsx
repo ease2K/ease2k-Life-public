@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ClipboardCheck, BookOpen, MessagesSquare, MapPinned, Tags, KeyRound, LogOut, Store } from 'lucide-react'
+import { ClipboardCheck, BookOpen, Flag, Users, MessagesSquare, MapPinned, Tags, KeyRound, LogOut, Store } from 'lucide-react'
 import { api, message, readSession, routes, sessionKey, type Access, type Session } from './platform'
 import Directory from './Directory'
+import Reports from './Reports'
+import ReviewUsers from './ReviewUsers'
 import Moderation from './Moderation'
 import { Categories, Regions } from './Catalog'
 import '@life/shared-theme'
@@ -14,6 +16,8 @@ const menu = [
   { id: 'regions', title: '城市与区域', icon: MapPinned },
   { id: 'blogs', title: '笔记审核', icon: BookOpen },
   { id: 'comments', title: '评论审核', icon: MessagesSquare },
+  { id: 'users', title: '用户管理', icon: Users },
+  { id: 'reports', title: '举报处理', icon: Flag },
   { id: 'applications', title: '入驻审核', icon: ClipboardCheck },
   { id: 'password', title: '修改密码', icon: KeyRound },
 ]
@@ -114,7 +118,8 @@ function App() {
   </main>
 
   const allowed = menu.filter(item => routes(access).includes(item.id))
-  const current = allowed.find(item => hash === '#/' + item.id) ?? allowed[0]
+  const [route, query] = hash.split('?')
+  const current = allowed.find(item => route === '#/' + item.id) ?? allowed[0]
   return <div className="shell">
     <aside>
       <Brand />
@@ -132,6 +137,8 @@ function App() {
         ? <Password session={session} required={!!access.mustChange} done={() => logout('密码已更新，请重新登录')} />
         : current.id === 'categories' ? <Categories />
         : current.id === 'regions' ? <Regions />
+        : current.id === 'reports' ? <Reports key={hash} author={new URLSearchParams(query).get('author') || ''} />
+        : current.id === 'users' ? <ReviewUsers />
         : current.id === 'blogs' || current.id === 'comments' ? <Moderation key={current.id} kind={current.id} />
         : <Directory key={current.id} resource={current.id === 'shops' ? 'shops' : 'applications'} />}
     </main>

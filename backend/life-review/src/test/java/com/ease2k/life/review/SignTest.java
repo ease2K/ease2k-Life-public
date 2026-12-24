@@ -3,6 +3,8 @@ package com.ease2k.life.review;
 import com.ease2k.life.review.controller.SignController;
 import com.ease2k.life.review.interceptor.LoginInterceptor;
 import com.ease2k.life.review.interceptor.RefreshTokenInterceptor;
+import com.ease2k.life.user.service.PlatformSessionService;
+import com.ease2k.life.user.mapper.UserMapper;
 import com.ease2k.life.review.service.SignService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -65,14 +67,21 @@ class SignTest {
             // 模拟有效令牌，客户端伪造的用户参数不能改变签到归属。
             String token = UUID.randomUUID().toString();
             redis.opsForValue().set(LOGIN_USER_KEY + token, "{\"id\":" + (id + 1) + "}");
+            // 升级前的令牌缺少版本，仅在账号尚未经历封禁时兼容。
+            var users = org.mockito.Mockito.mock(UserMapper.class);
+            org.mockito.Mockito.when(users.activeRevision(id + 1)).thenReturn(0L);
+            var sessions = new PlatformSessionService(redis, users);
             var mvc = MockMvcBuilders.standaloneSetup(new SignController(service))
-                    .addInterceptors(new RefreshTokenInterceptor(redis), new LoginInterceptor()).build();
+                    .addInterceptors(new RefreshTokenInterceptor(sessions), new LoginInterceptor()).build();
             for (int i = 0; i < 2; i++) {
                 mvc.perform(post("/user/sign").header("authorization", token).param("userId", "1"))
                         .andExpect(jsonPath("$.success").value(true));
             }
             mvc.perform(get("/user/sign/count").header("authorization", token))
                     .andExpect(jsonPath("$.data").value(1));
+            org.mockito.Mockito.when(users.activeRevision(id + 1)).thenReturn(2L);
+            mvc.perform(get("/user/sign/count").header("authorization", token))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized());
         } finally {
             factory.destroy();
         }

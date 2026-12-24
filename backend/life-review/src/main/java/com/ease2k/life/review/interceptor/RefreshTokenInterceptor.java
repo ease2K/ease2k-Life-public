@@ -7,7 +7,6 @@ import com.ease2k.life.user.utils.UserHolder;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.dao.DataAccessException;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -19,11 +18,11 @@ public class RefreshTokenInterceptor implements HandlerInterceptor {
     private final PlatformSessionService sessions;
 
     /**
-     * 保留手动装配入口，使用与平台登录一致的 Redis 存储。
-     * @param redis 点评会话存储
+     * 复用登录服务的令牌版本校验。
+     * @param sessions 点评会话存储
      */
-    public RefreshTokenInterceptor(StringRedisTemplate redis) {
-        this.sessions = new PlatformSessionService(redis);
+    public RefreshTokenInterceptor(PlatformSessionService sessions) {
+        this.sessions = sessions;
     }
 
     /**

@@ -9,7 +9,7 @@
 
 在密码登录页或账户设置中选择「设置或重置密码」，通过 `POST /user/password` 提交已注册的 `email`、`code` 和新 `password`。新密码必须同时包含大写字母 A–Z、小写字母 a–z、数字 0–9 和特殊符号（Unicode 标点或符号，空格不计）。至少 8 个字符，UTF-8 编码最多 72 字节。已有密码登录不受新规则影响。数据库只保存 BCrypt 摘要。设置密码不会自动登录或注销已有会话。
 
-登录和设置密码共用 6 位一次性验证码，有效期 5 分钟，同一邮箱发送间隔为 60 秒。登录状态有效期为 24 小时，每次携带有效 Token 访问时重新计时。
+登录和设置密码共用 6 位一次性验证码，有效期 5 分钟，同一邮箱发送间隔为 60 秒。登录状态有效期为 24 小时，每次携带有效 Token 访问时重新计时。封禁或解封后旧令牌无法继续恢复点评身份。
 
 ### 邮箱摘要密钥
 
@@ -84,7 +84,7 @@ mvn -f ../../pom.xml -pl backend/life-review -am -Dsurefire.failIfNoSpecifiedTes
 
 以下命令均在 `backend/life-review/` 执行。当前目录存放 Spring Boot 后端和 API 契约，`../../database/review/` 存放 SQL，`../../frontend/apps/review-web/` 存放 React 前端及其设计规范。使用 JDK 21 和 Maven 3.9。IDEA 打开 Life 根目录的 `../../pom.xml` 以加载 life-common、life-user、life-merchant 和 life-marketing，将项目 SDK 和 Maven 运行 JDK 都设为 21。
 
-1. 准备 MySQL 空库 `ease2k_review`，使用 utf8mb4 字符集。确认目标库为空后再导入 `../../database/review/ease2k_review.sql`，脚本会删除并重建同名表。再执行 `../../database/review/shop-library.sql` 创建收藏和浏览历史表。随后执行 `../../database/review/content-moderation.sql`。已有 P33 点评库备份后仅执行内容审核迁移一次。
+1. 准备 MySQL 空库 `ease2k_review`，使用 utf8mb4 字符集。确认目标库为空后再导入 `../../database/review/ease2k_review.sql`，脚本会删除并重建同名表。再执行 `../../database/review/shop-library.sql` 创建收藏和浏览历史表。随后按顺序执行 `../../database/review/content-moderation.sql` 和 `../../database/review/user-governance.sql`。已有 P34 点评库备份后只需在隔离副本执行最后一个迁移。
 2. 在终端或 IDEA 运行配置中设置 `MYSQL_USER`（默认 root）、`MYSQL_PASSWORD`、`REDIS_PASSWORD` 和上述 `EMAIL_HMAC_SECRET`。MySQL 默认连接 127.0.0.1 的 3306 端口，Redis 默认连接 127.0.0.1 的 6379 端口。
 3. 在 `backend/life-review/` 执行 `mvn -f ../../pom.xml -pl backend/life-review -am package` 并在当前目录运行 `java -jar target/life-review-1.0-SNAPSHOT.jar`（保留默认图片目录），或启动 `com.ease2k.life.review.Ease2kReviewApplication`，后端监听 8081。
 4. 使用 Node.js 22.12+ 和 npm 安装 [React 前端](../../frontend/apps/review-web/) 依赖。
@@ -131,6 +131,7 @@ Vite 开发和预览默认读取同一图片目录。自定义上传目录时，
 
 笔记详情页对游客开放评论和回复。登录后可以发表、回复、点赞或删除自己的评论。一级评论可按最新或热门排序，同一楼层的回复默认按最新排序，每页 10 条。
 
+- `POST /reports/{blogId}` 举报笔记，`POST /reports/{blogId}/comments/{commentId}` 举报评论或回复。登录后提交 `{"reason":"具体问题"}`，限 1 至 300 字。只允许举报他人的可见内容，同一用户对同一目标限一次。提交后由平台审核。
 - `GET /blog-comments/of/{blogId}?current=1&sort=latest&parent=0` 返回 `items`、`hasMore` 和整篇可见评论总数 `total`。传 `sort=hot` 按点赞数降序，再按发布时间、ID 降序。传根评论 ID 作为 `parent` 查询二级回复。
 - `POST /blog-comments/{blogId}` 提交 `{"content":"这家店周末需要预约吗？"}`。回复时增加 `answerId` 指向直接被回复的评论。服务端从登录态和目标评论推导作者和所属楼层，正文最多 255 个 UTF-16 代码单元。
 - `PUT /blog-comments/{blogId}/item/{id}/like?liked=true` 设置点赞，传 false 取消。Redis 有序集合 `review:comment:liked:{id}` 保存用户明细，MySQL 按集合基数更新热门排序用的点赞数。两者不共享事务，提交异常时再次设置目标状态可重新同步。Redis 明细丢失后无法从总数还原。

@@ -3,6 +3,7 @@ package com.ease2k.life.review.service;
 import com.ease2k.life.review.exception.ModerationException;
 import com.ease2k.life.review.mapper.BlogCommentsMapper;
 import com.ease2k.life.review.mapper.ModerationMapper;
+import com.ease2k.life.review.mapper.ReportMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +19,7 @@ import static com.ease2k.life.review.constant.ModerationMessageConstant.*;
 @RequiredArgsConstructor
 public class ModerationService {
     private final ModerationMapper mapper;
+    private final ReportMapper reports;
     private final BlogCommentsMapper comments;
 
     /**
@@ -94,6 +96,8 @@ public class ModerationService {
         int changed = comment ? mapper.comment(blog, id, input.state(), next) : mapper.blog(id, input.state(), next);
         if (changed != 1) throw new ModerationException(STALE);
         if (comment) comments.setCount(blog, comments.visibleCount(blog));
+        // 从普通审核入口隐藏时也要关闭关联举报，恢复内容不重开历史工单。
+        if (input.hide()) reports.close(kind, id, actor, input.reason().strip());
         mapper.log(kind, id, actor, input.state(), next, input.reason().strip());
     }
 }

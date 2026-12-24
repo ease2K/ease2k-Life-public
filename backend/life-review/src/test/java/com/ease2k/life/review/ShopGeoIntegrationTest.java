@@ -3,6 +3,8 @@ package com.ease2k.life.review;
 import com.ease2k.life.merchant.entity.Shop;
 import com.ease2k.life.merchant.mapper.ShopMapper;
 import com.ease2k.life.review.interceptor.RefreshTokenInterceptor;
+import com.ease2k.life.user.service.PlatformSessionService;
+import com.ease2k.life.user.mapper.UserMapper;
 import org.springframework.mock.web.MockHttpServletRequest;
 import com.ease2k.life.merchant.service.ShopGeoService;
 import com.ease2k.life.merchant.service.ShopService;
@@ -92,7 +94,8 @@ class ShopGeoIntegrationTest {
         var unavailable = mock(StringRedisTemplate.class);
         when(unavailable.opsForValue()).thenThrow(new RedisConnectionFailureException("测试断连"));
         // 携带令牌时也能访问公开查询，写操作仍须经过原登录校验。
-        var interceptor = new RefreshTokenInterceptor(unavailable);
+        var interceptor = new RefreshTokenInterceptor(
+                    new PlatformSessionService(unavailable, org.mockito.Mockito.mock(UserMapper.class)));
         var request = new MockHttpServletRequest("GET", "/shop/of/type");
         request.setServletPath("/shop/of/type");
         request.addHeader("authorization", "test");

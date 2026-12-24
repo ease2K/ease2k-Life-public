@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: |
     根据项目当前 Spring MVC Controller 和实体类整理。
-    登录成功后在 authorization 请求头中直接传入 Token。登录状态有效期 24 小时，携带有效 Token 访问时重新计时。
+    登录成功后在 authorization 请求头中直接传入 Token。登录状态有效期 24 小时，携带有效 Token 访问时重新计时。封禁后不再恢复点评身份，解封后需重新登录。
     秒杀订单号以字符串传输。活动起止时间使用北京时间，包含开始时刻，不含结束时刻。
 servers:
   - url: http://localhost:8081
@@ -20,7 +20,66 @@ tags:
   - name: 优惠券订单
   - name: 访客统计
   - name: 笔记评论
+  - name: 内容举报
 paths:
+  /reports/{blogId}:
+    post:
+      tags: [内容举报]
+      summary: 举报探店笔记
+      description: 仅限他人当前可见的内容，同一用户对同一目标只能提交一次。提交后由平台审核。
+      security: [{ LoginToken: [] }]
+      parameters:
+        - name: blogId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 300 }
+      responses:
+        '200':
+          description: 统一业务响应
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
+  /reports/{blogId}/comments/{commentId}:
+    post:
+      tags: [内容举报]
+      summary: 举报评论或回复
+      description: 仅限他人当前可见的内容，同一用户对同一目标只能提交一次。提交后由平台审核。
+      security: [{ LoginToken: [] }]
+      parameters:
+        - name: blogId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 300 }
+      responses:
+        '200':
+          description: 统一业务响应
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
   /blog-comments/of/{blogId}:
     get:
       tags: [笔记评论]
