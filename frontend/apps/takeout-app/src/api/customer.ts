@@ -107,18 +107,6 @@ async function send<T>(path: string, method: Method, body?: object, current?: Cu
   throw new Error(customerServiceUnavailable)
 }
 
-export async function logoutLifeSession() {
-  const current = session.value
-  if (current?.kind !== 'life') return
-  try {
-    await send<void>('/user/user/logout', 'POST', undefined, current)
-  } catch {
-    // 即使令牌已过期或网络失败，也可以结束本地的 Life 点餐会话。
-  } finally {
-    if (session.value === current) setCustomerSession(null)
-  }
-}
-
 let guestLookup: Promise<CustomerSession | null> | undefined
 
 function lookupGuest(create: boolean) {

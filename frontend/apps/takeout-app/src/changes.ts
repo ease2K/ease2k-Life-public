@@ -1,6 +1,16 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-24",
+    "items": [
+      {
+        "kind": "修复",
+        "tone": "fixed",
+        "text": "点餐页点击「返回 Life」即可回到首页并保持登录。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-23",
     "items": [
       {

@@ -54,3 +54,11 @@ export function endpoint(path: string) {
   if (!shopId) throw new Error('门店链接无效，请重新选择门店。')
   return path + (path.includes('?') ? '&' : '?') + 'shopId=' + shopId
 }
+
+// 同一标签页返回首页，保留两端会话，不转发点餐链接中的身份参数。
+export function returnToLife(location: Pick<Location, 'origin' | 'assign'> = window.location) {
+  const home = new URL('/', location.origin)
+  // 本地开发时点评和点餐分别运行在 5173、5174。
+  if (home.port === '5174' && ['localhost', '127.0.0.1'].includes(home.hostname)) home.port = '5173'
+  location.assign(home.href)
+}

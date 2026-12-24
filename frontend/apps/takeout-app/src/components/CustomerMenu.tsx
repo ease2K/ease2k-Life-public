@@ -3,7 +3,8 @@ import { View, Button, Text, Image } from '@tarojs/components'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useComputed, useSignal } from '@preact/signals-react'
 import { useEffect } from 'react'
-import { customerSession, logoutLifeSession } from '../api/customer'
+import { customerSession } from '../api/customer'
+import { returnToLife } from '../api/platform'
 import logo from '../assets/e-code.png'
 import kitchen from '../assets/customer-kitchen.webp'
 import CartLines from './CartLines'
@@ -37,7 +38,6 @@ export default function CustomerMenu() {
   const busy = useSignal(true)
   const loadError = useSignal(false)
   const checkingCheckout = useSignal(false)
-  const returningToGuest = useSignal(false)
   const moreOpen = useSignal(false)
   const selectedItem = useSignal<MenuItem | null>(null)
   const missingImages = useSignal(new Set<string>())
@@ -163,17 +163,6 @@ export default function CustomerMenu() {
     Taro.navigateTo({ url: '/pages/address/index' })
   }
 
-  async function returnToGuest() {
-    if (returningToGuest.value || cartBusy.value) return
-    returningToGuest.value = true
-    try {
-      await logoutLifeSession()
-      await reloadCart(true)
-    } finally {
-      returningToGuest.value = false
-    }
-  }
-
   function confirmClearCart() {
     Taro.showModal({
       title: '清空购物袋',
@@ -247,13 +236,9 @@ export default function CustomerMenu() {
                 <Button className="quiet control" onClick={showAddresses}>
                   地址簿
                 </Button>
-                {customerSession.value?.kind === 'life' || returningToGuest.value ? (
-                  <Button
-                    className="quiet control"
-                    disabled={cartBusy.value || returningToGuest.value}
-                    onClick={returnToGuest}
-                  >
-                    {returningToGuest.value ? '正在退出…' : '退出 Life 点餐'}
+                {customerSession.value?.kind === 'life' ? (
+                  <Button className="quiet control" disabled={cartBusy.value} onClick={() => returnToLife()}>
+                    返回 Life
                   </Button>
                 ) : null}
               </View>

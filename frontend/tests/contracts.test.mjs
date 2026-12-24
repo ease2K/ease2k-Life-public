@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { couponPaths } from '@life/shared-api'
 import { customerOrderLabels, merchantOrderLabels, orderEventLabels, orderStatus } from '@life/shared-types'
+import { returnToLife } from '../apps/takeout-app/src/api/platform.ts'
 import { menuState } from '../apps/takeout-app/src/components/menu-state.ts'
 import { yuanFromFen } from '@life/shared-utils'
 
@@ -40,4 +41,16 @@ test('仅营业且菜单读取成功后才展示空分类或菜品', () => {
   assert.equal(menuState(true, false, true, 0), 'failed')
   assert.equal(menuState(true, false, false, 0), 'empty')
   assert.equal(menuState(true, false, false, 2), 'ready')
+})
+
+test('返回 Life 仅导航至同源首页，本地开发保留主机名并切回点评端口', () => {
+  for (const [origin, expected] of [
+    ['https://life.example.test', 'https://life.example.test/'],
+    ['http://localhost:5174', 'http://localhost:5173/'],
+    ['http://127.0.0.1:5174', 'http://127.0.0.1:5173/'],
+  ]) {
+    const targets = []
+    returnToLife({ origin, assign: url => targets.push(url) })
+    assert.deepEqual(targets, [expected])
+  }
 })
