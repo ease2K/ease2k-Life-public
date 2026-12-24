@@ -42,7 +42,7 @@ export function Home() {
   const posts = following ? feed : hot;
   return (
     <>
-      <Categories />
+      <Categories home />
       <section>
         <div className="between shopHeading">
           <h2>
