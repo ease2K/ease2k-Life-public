@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Plus, RefreshCw } from 'lucide-react'
 import { api, message } from './platform'
-import { cities, profileValue, type Category, type Profile, type Region } from './catalog-data'
+import { catalogRoot as root, cities, profileValue, type Category, type Profile, type Region } from './catalog-data'
 
-const root = '/platfor./catalog-data'
 const categories = (signal: AbortSignal) => api<Category[]>({ path: root + '/categories', signal })
 const regions = (signal: AbortSignal) => api<Region[]>({ path: root + '/regions', signal })
 

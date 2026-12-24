@@ -1,3 +1,6 @@
+// 开发代理将 /api 映射到后端 /admin，目录请求保留平台前缀。
+export const catalogRoot = '/platform/catalog'
+
 export type Category = { id: number; name: string; sort: number; count: number }
 export type Region = { city: string; area: string; count: number }
 export type Profile = {

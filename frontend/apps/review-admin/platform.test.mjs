@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cities, profileValue } from './src/catalog-data.ts'
+import { catalogRoot, cities, profileValue } from './src/catalog-data.ts'
 import { api, decisionRequest, listPath, readSession, routes, serviceRequest, sessionKey } from './src/platform.ts'
 
 test('未确认平台身份和必须改密时，禁止直接进入商铺和审核页面', () => {
@@ -76,4 +76,10 @@ test('同名商圈按城市隔离，整市操作包含未标注商圈的店铺',
     { city: '武汉', area: '', count: 4 },
   ])
   assert.deepEqual(result.map(group => [group.city, group.count, group.areas.length]), [['武汉', 7, 2], ['天津', 2, 1]])
+})
+
+test('目录模块的资源地址与平台控制器一致', () => {
+  assert.deepEqual(['/shops/25', '/categories', '/regions'].map(path => catalogRoot + path), [
+    '/platform/catalog/shops/25', '/platform/catalog/categories', '/platform/catalog/regions',
+  ])
 })
