@@ -92,7 +92,8 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
      */
     @Override
     public Blog detail(Long id) {
-        Blog blog = getById(id);
+        // 与列表使用相同的可见性条件，直达链接也不返回隐藏内容。
+        Blog blog = query().eq("id", id).eq("hidden", 0).one();
         if (blog == null) throw new BlogException(NOT_FOUND);
         return blog;
     }
@@ -164,7 +165,7 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
      */
     @Override
     public List<UserDTO> firstLikes(Long id) {
-        if (!lambdaQuery().eq(Blog::getId, id).exists()) throw new BlogException(NOT_FOUND);
+        if (!query().eq("id", id).eq("hidden", 0).exists()) throw new BlogException(NOT_FOUND);
         var members = redis.opsForZSet().range(BLOG_LIKED_KEY + id, 0, 4);
         if (members == null || members.isEmpty()) return List.of();
         List<Long> ids = members.stream().map(Long::valueOf).toList();

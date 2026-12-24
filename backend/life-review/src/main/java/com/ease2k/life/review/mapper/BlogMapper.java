@@ -17,7 +17,7 @@ public interface BlogMapper extends BaseMapper<Blog> {
      * @param id 笔记 ID
      * @return 当前点赞数，笔记不存在时返回 null
      */
-    @Select("SELECT COALESCE(liked, 0) FROM tb_blog WHERE id = #{id} FOR UPDATE")
+    @Select("SELECT COALESCE(liked, 0) FROM tb_blog WHERE id = #{id} AND hidden=0 FOR UPDATE")
     Integer lockLikes(Long id);
 
     /**

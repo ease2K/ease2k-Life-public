@@ -10,6 +10,7 @@ import com.ease2k.life.takeout.entity.Employee;
 import com.ease2k.life.takeout.interceptor.JwtTokenAdminInterceptor;
 import com.ease2k.life.server.controller.admin.PlatformShopController;
 import com.ease2k.life.server.controller.admin.ReviewCatalogController;
+import com.ease2k.life.server.controller.admin.ModerationController;
 import com.ease2k.life.server.controller.admin.PlatformApplicationController;
 import com.ease2k.life.server.controller.admin.PlatformRefundController;
 import com.ease2k.life.review.service.TakeoutStatusClient;
@@ -139,6 +140,7 @@ public class MerchantRegistry implements WebMvcConfigurer, HandlerInterceptor, M
                     .contains(method.getMethod().getName());
             var target = type == PlatformShopController.class || type == PlatformRefundController.class
                     || type == PlatformApplicationController.class || type == ReviewCatalogController.class
+                    || type == ModerationController.class
                     ? MerchantAccess.PLATFORM
                     : self ? MerchantAccess.SELF
                     : employeeApi || type == com.ease2k.life.server.controller.admin.AuditController.class

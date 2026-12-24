@@ -18,7 +18,7 @@ public interface BlogCommentsMapper extends BaseMapper<BlogComments> {
      * @param blogId 笔记 ID
      * @return 已锁定的笔记 ID
      */
-    @Select("SELECT id FROM tb_blog WHERE id=#{blogId} FOR UPDATE")
+    @Select("SELECT id FROM tb_blog WHERE id=#{blogId} AND hidden=0 FOR UPDATE")
     Long lockBlog(long blogId);
 
     /**

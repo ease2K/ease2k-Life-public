@@ -105,7 +105,7 @@ public class BlogController {
     public Result queryMyBlog(@RequestParam(value = "current", defaultValue = "1") Integer current) {
         log.debug("查询我的笔记");
         UserDTO user = UserHolder.getUser();
-        List<Blog> records = blogService.query()
+        List<Blog> records = blogService.query().eq("hidden", 0)
                 .eq("user_id", user.getId()).orderByDesc("id")
                 .last(SystemConstants.pageLimit(current, SystemConstants.MAX_PAGE_SIZE)).list();
         blogService.fillLikes(records);
@@ -121,7 +121,7 @@ public class BlogController {
     @Operation(summary = "查询热门笔记", description = "按点赞数降序分页返回笔记及发布者的昵称和头像")
     public Result queryHotBlog(@RequestParam(value = "current", defaultValue = "1") Integer current) {
         log.debug("查询热门笔记");
-        List<Blog> records = blogService.query()
+        List<Blog> records = blogService.query().eq("hidden", 0)
                 .orderByDesc("liked")
                 // 响应只返回本页记录，无需统计总数。
                 .last(SystemConstants.pageLimit(current, SystemConstants.MAX_PAGE_SIZE)).list();

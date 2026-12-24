@@ -1573,4 +1573,81 @@ class LifeIntegrationTest {
         mvc.perform(delete(types + "/" + type).header("token", platform).contentType(json).content(current))
                 .andExpect(jsonPath("$.code").value(1));
     }
+
+    /**
+     * 在隔离库隐藏示例楼层和笔记，核对权限、可见计数、恢复和审核人。
+     * @param source 点评测试库
+     * @throws Exception 模拟请求失败
+     */
+    @Test
+    @org.junit.jupiter.api.Order(Integer.MAX_VALUE - 8)
+    void moderation(@Autowired @Qualifier("dataSource") javax.sql.DataSource source) throws Exception {
+        var db = new JdbcTemplate(source);
+        // 即使旧笔记仍留在收件箱中，展示时也必须复核可见性。
+        String viewer = login("moderation@example.com");
+        var me = mvc.perform(get("/user/me").header("authorization", viewer)).andReturn().getResponse();
+        long user = new JsonMapper().readTree(me.getContentAsByteArray()).get("data").get("id").asLong();
+        db.update("INSERT INTO tb_follow(user_id,follow_user_id) VALUES(?,1)", user);
+        redis.opsForZSet().add(RedisConstants.FEED_KEY + user, "23", System.currentTimeMillis());
+        mvc.perform(get("/blog/of/follow").header("authorization", viewer)).andExpect(jsonPath("$.data.list[0].id").value(23));
+        String platform = employee("life_platform");
+        String owner = employee("admin");
+        String blogs = "/admin/platform/moderation/blogs";
+        String replies = "/admin/platform/moderation/comments";
+        String json = "application/json";
+        String hide = """
+                {"blogId":23,"state":0,"hide":true,"reason":"重复推广"}
+                """;
+        mvc.perform(get(blogs)).andExpect(status().isUnauthorized());
+        mvc.perform(put(replies + "/1").header("token", owner).contentType(json).content(hide))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(blogs).header("token", platform)).andExpect(jsonPath("$.data.items.length()").value(10))
+                .andExpect(jsonPath("$.data.hasMore").value(true));
+        mvc.perform(get(replies).param("keyword", "粉藕").header("token", platform))
+                .andExpect(jsonPath("$.data.items[0].blogId").value(23));
+        mvc.perform(put(replies + "/1").header("token", platform).contentType(json).content(hide.replace("重复推广"," ")))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(put(replies + "/1").header("token", platform).contentType(json).content(hide))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(put(replies + "/1").header("token", platform).contentType(json).content(hide))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(get("/blog-comments/of/23")).andExpect(jsonPath("$.data.total").value(1));
+        mvc.perform(get(replies).param("state","2").header("token", platform))
+                .andExpect(jsonPath("$.data.items[0].state").value(2));
+        mvc.perform(put(blogs + "/23").header("token", platform).contentType(json).content(hide))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/blog/of/follow").header("authorization", viewer)).andExpect(jsonPath("$.data.list.length()").value(0));
+        mvc.perform(put("/blog/like/23").header("authorization", viewer)).andExpect(jsonPath("$.success").value(false));
+        mvc.perform(put("/blog-comments/23/item/4/like?liked=true").header("authorization", viewer))
+                .andExpect(jsonPath("$.success").value(false));
+        for (String path : List.of("/blog/23", "/blog/likes/23", "/blog-comments/of/23")) {
+            mvc.perform(get(path)).andExpect(jsonPath("$.success").value(false));
+        }
+        mvc.perform(get(blogs).param("state","1").header("token", platform))
+                .andExpect(jsonPath("$.data.items[0].id").value(23));
+        mvc.perform(put(blogs + "/23").header("token", platform).contentType(json).content("""
+                {"blogId":23,"state":1,"hide":false,"reason":"复核通过"}
+                """)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/blog/23")).andExpect(jsonPath("$.data.comments").value(1));
+        mvc.perform(put(replies + "/1").header("token", platform).contentType(json).content("""
+                {"blogId":23,"state":2,"hide":false,"reason":"复核通过"}
+                """)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/blog-comments/of/23")).andExpect(jsonPath("$.data.total").value(4));
+        mvc.perform(get(replies + "/1/history").header("token", platform))
+                .andExpect(jsonPath("$.data.length()").value(2)).andExpect(jsonPath("$.data[0].reason").value("复核通过"))
+                .andExpect(jsonPath("$.data[0].reviewerId").value(takeout.queryForObject(
+                        "SELECT id FROM life_employee WHERE username='life_platform'", Integer.class)));
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM review_moderation_log", Integer.class)).isEqualTo(4);
+        // 已举报可通过，作者已删除不可被平台恢复。
+        db.update("UPDATE tb_blog_comments SET status=1 WHERE id=4");
+        mvc.perform(put(replies + "/4").header("token", platform).contentType(json).content("""
+                {"blogId":23,"state":1,"hide":false,"reason":"举报不成立"}
+                """)).andExpect(jsonPath("$.code").value(1));
+        db.update("UPDATE tb_blog_comments SET status=3 WHERE id=4");
+        mvc.perform(put(replies + "/4").header("token", platform).contentType(json).content("""
+                {"blogId":23,"state":3,"hide":false,"reason":"已删除"}
+                """)).andExpect(jsonPath("$.code").value(0));
+        assertThat(db.queryForObject("SELECT status+0 FROM tb_blog_comments WHERE id=4", Integer.class)).isEqualTo(3);
+        db.update("UPDATE tb_blog_comments SET status=0 WHERE id=4");
+    }
 }

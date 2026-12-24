@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ClipboardCheck, MapPinned, Tags, KeyRound, LogOut, Store } from 'lucide-react'
+import { ClipboardCheck, BookOpen, MessagesSquare, MapPinned, Tags, KeyRound, LogOut, Store } from 'lucide-react'
 import { api, message, readSession, routes, sessionKey, type Access, type Session } from './platform'
 import Directory from './Directory'
+import Moderation from './Moderation'
 import { Categories, Regions } from './Catalog'
 import '@life/shared-theme'
 import './style.css'
@@ -11,6 +12,8 @@ const menu = [
   { id: 'shops', title: '商铺管理', icon: Store },
   { id: 'categories', title: '分类管理', icon: Tags },
   { id: 'regions', title: '城市与区域', icon: MapPinned },
+  { id: 'blogs', title: '笔记审核', icon: BookOpen },
+  { id: 'comments', title: '评论审核', icon: MessagesSquare },
   { id: 'applications', title: '入驻审核', icon: ClipboardCheck },
   { id: 'password', title: '修改密码', icon: KeyRound },
 ]
@@ -129,6 +132,7 @@ function App() {
         ? <Password session={session} required={!!access.mustChange} done={() => logout('密码已更新，请重新登录')} />
         : current.id === 'categories' ? <Categories />
         : current.id === 'regions' ? <Regions />
+        : current.id === 'blogs' || current.id === 'comments' ? <Moderation key={current.id} kind={current.id} />
         : <Directory key={current.id} resource={current.id === 'shops' ? 'shops' : 'applications'} />}
     </main>
   </div>

@@ -27,7 +27,7 @@ export function readSession(): Session | null {
 // 仅信任服务端本次返回的角色，必须改密时不提供业务路由。
 export function routes(access: Access) {
   if (access.role !== 'PLATFORM') return []
-  return access.mustChange ? ['password'] : ['shops', 'categories', 'regions', 'applications', 'password']
+  return access.mustChange ? ['password'] : ['shops', 'categories', 'regions', 'blogs', 'comments', 'applications', 'password']
 }
 
 export function listPath(resource: 'shops' | 'applications', page: number, filters: Filters) {

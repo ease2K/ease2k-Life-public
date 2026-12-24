@@ -50,6 +50,7 @@ cp .env.example .env
 mysql -u root -p -e 'CREATE DATABASE ease2k_life_review CHARACTER SET utf8mb4; CREATE DATABASE ease2k_life_takeout CHARACTER SET utf8mb4'
 mysql -u root -p ease2k_life_review < database/review/ease2k_review.sql
 mysql -u root -p ease2k_life_review < database/review/shop-library.sql
+mysql -u root -p ease2k_life_review < database/review/content-moderation.sql
 mysql -u root -p ease2k_life_takeout < database/takeout/schema.sql
 mysql -u root -p ease2k_life_takeout < database/takeout/seed.sql
 mysql -u root -p ease2k_life_takeout < database/life/merchants.sql
@@ -66,7 +67,7 @@ python3 scripts/init_platform.py
 
 下列说明对应上述步骤，已经导入的脚本请勿重复运行。模块目录的 README 介绍独立运行方式，联合运行以本文的库名和顺序为准。
 
-1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评依次导入 `database/review/ease2k_review.sql`、`database/review/shop-library.sql`，外卖按 `database/takeout/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
+1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评依次导入 `database/review/ease2k_review.sql`、`database/review/shop-library.sql`、`database/review/content-moderation.sql`，外卖按 `database/takeout/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
 2. 只在 Life 外卖副本执行一次 [merchants.sql](database/life/merchants.sql)，需要建视图、函数、存储过程和触发器权限。原业务记录归入 25 号店，库存初始不限量。DDL 会隐式提交，中途失败须从备份恢复新副本后重试。后续备份需包含存储例程、视图和触发器。
 3. 开发环境可在同一个 MySQL 会话中设定 `@shop2_hash` 为店长 BCrypt 哈希，再执行 [demo.sql](database/life/demo.sql) 初始化 2 号店。未设置哈希时账号禁用。营业状态在各自后台设置。已经初始化的本机无需重复执行。
 4. 首次安装或从 6.3 升级时，先备份 Life 外卖库，再仅执行一次 [account-security.sql](database/life/account-security.sql)。已完成多商户初始化的库无需重跑前面步骤。脚本为已有账号生成安全状态，新增触发器和审计表，不修改原密码。完成后重启 Life 后端，旧令牌需要重新登录。
@@ -98,6 +99,14 @@ python3 scripts/init_platform.py
 - 使用已有平台账号。登录、刷新和重新聚焦时通过 `/employee/me` 核验角色。首次登录若要求改密，保存后重新登录。店长、员工仍使用 5175。
 - 商铺管理支持按名称、编号、地址、城市和服务状态筛选，开通、停用或恢复外卖。入驻审核默认只看待审核，审核意见对申请人可见。开通时核实经营权，初始密码仅展示一次。
 - 5176 与 5175 的浏览器会话独立。店长账号维护、经营报表和审计记录仍在原后台。
+
+### 笔记与评论审核
+
+从 P33 升级时先备份点评库，在隔离副本验证 [content-moderation.sql](database/review/content-moderation.sql)。已有库只需在点评库执行该脚本一次，勿重放基础建库脚本。新增笔记默认展示，审核记录与内容变更在同一点评事务内提交。
+
+平台账号登录 5176，进入「笔记审核」或「评论审核」，可按编号、标题、正文和状态筛选。打开内容后选择审核决定并填写原因。笔记图片需主动点击加载，开发时站内图片来自 5173，分站部署时可用 `VITE_REVIEW_ORIGIN` 指定点评站点源。隐藏笔记会同时屏蔽其评论入口，恢复时保留原评论状态。隐藏一级评论会连同回复一起从可见计数中移除。作者已删除的评论不提供恢复操作。
+
+平台接口前缀为 `/admin/platform/moderation/{kind}`，其中 `blogs` 为笔记，`comments` 为评论。列表 GET 支持 `state`、`keyword`、`page`，每页 10 条。状态 -1 为全部，0 为正常，笔记 1 为隐藏，评论 1 为被举报、2 为隐藏。PUT `/{id}` 提交 `blogId`、原状态 `state`、目标 `hide` 和 1 至 300 字的 `reason`。GET `/{id}/history` 返回最近 50 条审核记录。审核人从平台会话取得。
 
 ### 点评商铺目录
 

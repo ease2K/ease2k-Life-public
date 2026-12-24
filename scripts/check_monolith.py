@@ -132,6 +132,7 @@ def main():
         # 先建外卖基础表，再安装依赖这些表的 Life 视图与触发器。
         for name, sql in [("review_sale_test", "database/review/ease2k_review.sql"),
                           ("review_sale_test", "database/review/shop-library.sql"),
+                          ("review_sale_test", "database/review/content-moderation.sql"),
                           ("p3_test", "database/takeout/schema.sql"), ("p3_test", "database/takeout/seed.sql"),
                           ("p3_test", "database/life/merchants.sql"),
                           ("p3_test", "database/life/demo.sql"),

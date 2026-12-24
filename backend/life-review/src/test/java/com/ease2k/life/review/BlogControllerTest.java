@@ -34,6 +34,8 @@ class BlogControllerTest {
      */
     private void mockPage(List<Blog> records, int offset) {
         when(blogs.query()).thenReturn(query);
+        // 隐藏笔记在分页前过滤。
+        when(query.eq("hidden", 0)).thenReturn(query);
         when(query.orderByDesc("liked")).thenReturn(query);
         when(query.last("LIMIT " + offset + ", 10")).thenReturn(query);
         when(query.list()).thenReturn(records);

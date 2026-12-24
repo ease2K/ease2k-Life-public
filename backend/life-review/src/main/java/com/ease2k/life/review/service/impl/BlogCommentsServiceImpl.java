@@ -52,7 +52,7 @@ public class BlogCommentsServiceImpl extends ServiceImpl<BlogCommentsMapper, Blo
         if (parent < 0 || current < 1 || !List.of("latest", "hot").contains(sort)) {
             throw new CommentException(PAGE);
         }
-        if (!blogs.exists(Wrappers.<Blog>lambdaQuery().eq(Blog::getId, blogId))) {
+        if (!blogs.exists(Wrappers.<Blog>lambdaQuery().eq(Blog::getId, blogId).apply("hidden=0"))) {
             throw new BlogException(BlogMessageConstant.NOT_FOUND);
         }
         var rows = baseMapper.comments(blogId, parent, "hot".equals(sort), (current - 1L) * SIZE, SIZE + 1);
@@ -135,6 +135,8 @@ public class BlogCommentsServiceImpl extends ServiceImpl<BlogCommentsMapper, Blo
     @Override
     @Transactional("reviewTransactionManager")
     public long like(long blogId, long id, boolean liked) {
+        // 与下架操作按笔记、评论顺序加锁。
+        lockBlog(blogId);
         // 同一条评论串行更新，按集合基数写回，重复提交不会累计点赞。
         var row = active(blogId, id);
         String key = LIKES + id;
