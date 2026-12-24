@@ -6,7 +6,7 @@ import { api, decisionRequest, listPath, readSession, reportsPath, reviewUsersPa
 test('未确认平台身份和必须改密时，禁止直接进入商铺和审核页面', () => {
   for (const role of [undefined, 'STAFF', 'OWNER']) assert.deepEqual(routes({ role }), [])
   assert.deepEqual(routes({ role: 'PLATFORM', mustChange: true }), ['password'])
-  assert.deepEqual(routes({ role: 'PLATFORM', mustChange: false }), ['shops', 'categories', 'regions', 'blogs', 'comments', 'users', 'reports', 'applications', 'password'])
+  assert.deepEqual(routes({ role: 'PLATFORM', mustChange: false }), ['shops', 'categories', 'regions', 'blogs', 'comments', 'users', 'reports', 'vouchers', 'applications', 'password'])
 })
 
 test('商铺关键词不改变分页和服务筛选，待审队列单独查询', () => {

@@ -1808,4 +1808,71 @@ class LifeIntegrationTest {
         mvc.perform(get("/user/me").header("authorization", second)).andExpect(status().isUnauthorized());
         mvc.perform(get("/user/me").header("authorization", login(email))).andExpect(jsonPath("$.data.id").value(id));
     }
+
+    /**
+     * 在隔离库发布两种到店券，验证平台权限、公开展示、秒杀边界和核销明细。
+     * @param source 点评测试数据源
+     * @throws Exception 模拟请求失败
+     */
+    @Test
+    @org.junit.jupiter.api.Order(Integer.MAX_VALUE - 10)
+    void reviewVouchers(@Autowired @Qualifier("dataSource") javax.sql.DataSource source) throws Exception {
+        var db = new JdbcTemplate(source);
+        String platform = employee("life_platform");
+        String owner = employee("admin");
+        String path = "/admin/platform/review-vouchers";
+        String json = "application/json";
+        String ordinary = """
+                {"shopId":2,"title":"P36到店券","rules":"限堂食","type":0,"payValue":880,"actualValue":1000}
+                """;
+        mvc.perform(get(path).param("type", "0")).andExpect(status().isUnauthorized());
+        mvc.perform(post(path).header("token", owner).contentType(json).content(ordinary))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(path).header("token", platform).param("type", "9")).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(post(path).header("token", platform).contentType(json).content(ordinary.replace("880", "1001")))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(post(path).header("token", platform).contentType(json).content(ordinary.replace(":2,", ":999999,")))
+                .andExpect(jsonPath("$.code").value(0));
+        var result = mvc.perform(post(path).header("token", platform).contentType(json).content(ordinary))
+                .andExpect(jsonPath("$.code").value(1)).andReturn();
+        long id = new JsonMapper().readTree(result.getResponse().getContentAsByteArray()).get("data").asLong();
+        mvc.perform(get(path).header("token", platform).param("type", "0").param("keyword", " P36 "))
+                .andExpect(jsonPath("$.data.items[0].id").value(id))
+                .andExpect(jsonPath("$.data.items[0].payValue").value(880));
+        mvc.perform(get("/voucher/list/2")).andExpect(jsonPath("$.data[0].id").value(id));
+        mvc.perform(put(path + "/" + id).header("token", platform).param("listed", "false"))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/voucher/list/2")).andExpect(jsonPath("$.data").isEmpty());
+        mvc.perform(put(path + "/" + id).header("token", platform).param("listed", "false"))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(put(path + "/" + id).header("token", platform).param("listed", "true"))
+                .andExpect(jsonPath("$.code").value(1));
+        String sale = """
+                {"shopId":2,"title":"P36秒杀","rules":"一人一张","type":1,"payValue":500,"actualValue":1000,
+                 "stock":12,"beginTime":"2037-01-01 10:00","endTime":"2037-01-01 11:00"}
+                """;
+        for (String invalid : java.util.List.of(sale.replace("11:00", "10:00"), sale.replace(":12,", ":0,"),
+                sale.replace("2037", "2020"))) {
+            mvc.perform(post(path).header("token", platform).contentType(json).content(invalid))
+                    .andExpect(jsonPath("$.code").value(0));
+        }
+        var published = mvc.perform(post(path).header("token", platform).contentType(json).content(sale))
+                .andExpect(jsonPath("$.code").value(1)).andReturn();
+        long flash = new JsonMapper().readTree(published.getResponse().getContentAsByteArray()).get("data").asLong();
+        mvc.perform(put(path + "/" + flash).header("token", platform).param("listed", "false"))
+                .andExpect(jsonPath("$.code").value(0));
+        // 模拟超过前端安全整数范围的已核销记录，保留完整订单号。
+        db.update("INSERT INTO tb_voucher_order(id,user_id,voucher_id,status,use_time) VALUES(9007199254740993,1,?,3,NOW())", flash);
+        mvc.perform(get(path).header("token", platform).param("type", "1").param("keyword", "P36"))
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].stock").value(12))
+                .andExpect(jsonPath("$.data.items[0].beginTime").value("2037-01-01 10:00:00"))
+                .andExpect(jsonPath("$.data.items[0].usedCount").value(1));
+        String records = path + "/" + flash + "/records";
+        mvc.perform(get(records).header("token", owner)).andExpect(status().isForbidden());
+        mvc.perform(get(records).header("token", platform))
+                .andExpect(jsonPath("$.data.items[0].id").value("9007199254740993"))
+                .andExpect(jsonPath("$.data.items[0].status").value(3))
+                .andExpect(jsonPath("$.data.items[0].usedAt").exists());
+    }
 }

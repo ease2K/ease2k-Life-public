@@ -109,6 +109,14 @@ python3 scripts/init_platform.py
 
 平台接口前缀为 `/admin/platform/moderation/{kind}`，其中 `blogs` 为笔记，`comments` 为评论。列表 GET 支持 `state`、`keyword`、`page`，每页 10 条。状态 -1 为全部，0 为正常，笔记 1 为隐藏，评论 1 为被举报、2 为隐藏。PUT `/{id}` 提交 `blogId`、原状态 `state`、目标 `hide` 和 1 至 300 字的 `reason`。GET `/{id}/history` 返回最近 50 条审核记录。审核人从平台会话取得。
 
+### 到店券管理
+
+平台账号登录 5176，进入「到店券管理」，可按券名、商铺名称或编号检索普通券与秒杀活动。新建时先搜索并选定商铺，再填写售价、面值和规则。页面以元输入，接口用整数分。普通券支持上下架，已下架的券不再出现在用户端商铺详情。
+
+秒杀活动另需填写正整数库存和北京时间，开始时刻可抢，结束时刻不可抢。发布后沿用现有 Redis 预扣流程，管理端不直接修改秒杀库存和时段。列表展示刷新时的活动状态与数据库剩余库存，尚在排队的预扣请求可能造成短暂差异。「查看记录」只展示已经入库的订单与核销时间，不执行支付或核销。
+
+平台接口为 `/admin/platform/review-vouchers`。GET 按 `type`（0 普通券、1 秒杀券）、`keyword`、`page` 查询。POST 发布新券，秒杀的 `beginTime`、`endTime` 使用 `yyyy-MM-dd HH:mm`。PUT `/{id}?listed=true` 上架普通券，传 false 下架。GET `/{id}/records?page=1` 读取记录，订单号按字符串传输。两种列表每页 10 条。
+
 ### 点评用户管理和举报
 
 从 P34 升级时，先备份点评库，在独立副本中执行一次 [user-governance.sql](database/review/user-governance.sql)，再启动新版后端。脚本变更 `tb_user` 并创建两张记录表，不重放初始数据。DDL 会隐式提交，失败时从备份恢复新副本后再试。

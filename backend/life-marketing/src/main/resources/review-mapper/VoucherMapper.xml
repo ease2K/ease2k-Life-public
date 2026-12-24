@@ -14,4 +14,30 @@
         LEFT JOIN  tb_seckill_voucher sv ON v.id = sv.voucher_id
         WHERE v.shop_id = #{shopId} AND v.status = 1
     </select>
+
+    <!-- 余量以落库值为准，不把 Redis 中的预扣当作已完成订单。 -->
+    <select id="campaigns" resultType="map">
+        SELECT v.id,v.shop_id AS shopId,s.name AS shopName,v.title,v.sub_title AS subTitle,v.rules,
+               v.pay_value AS payValue,v.actual_value AS actualValue,v.status+0 AS status,sv.stock,
+               DATE_FORMAT(sv.begin_time,'%Y-%m-%d %H:%i:%s') AS beginTime,
+               DATE_FORMAT(sv.end_time,'%Y-%m-%d %H:%i:%s') AS endTime,
+               (SELECT COUNT(*) FROM tb_voucher_order o WHERE o.voucher_id=v.id) AS orderCount,
+               (SELECT COUNT(*) FROM tb_voucher_order o WHERE o.voucher_id=v.id AND o.status=3) AS usedCount
+        FROM tb_voucher v LEFT JOIN tb_shop s ON s.id=v.shop_id
+        LEFT JOIN tb_seckill_voucher sv ON sv.voucher_id=v.id
+        WHERE v.type=#{type}
+        <if test="keyword != ''">
+            AND (LOCATE(#{keyword},v.title)>0 OR LOCATE(#{keyword},s.name)>0
+                 OR CAST(v.id AS CHAR)=#{keyword} OR CAST(v.shop_id AS CHAR)=#{keyword})
+        </if>
+        ORDER BY v.id DESC LIMIT #{offset},11
+    </select>
+
+    <!-- 保留完整的长订单号和多值状态，避免前端丢失精度或 JDBC 将状态映射为布尔值。 -->
+    <select id="records" resultType="map">
+        SELECT CAST(id AS CHAR) AS id,user_id AS userId,status+0 AS status,
+               DATE_FORMAT(create_time,'%Y-%m-%d %H:%i:%s') AS createdAt,
+               DATE_FORMAT(use_time,'%Y-%m-%d %H:%i:%s') AS usedAt
+        FROM tb_voucher_order WHERE voucher_id=#{id} ORDER BY id DESC LIMIT #{offset},11
+    </select>
 </mapper>

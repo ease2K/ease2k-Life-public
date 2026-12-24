@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ClipboardCheck, BookOpen, Flag, Users, MessagesSquare, MapPinned, Tags, KeyRound, LogOut, Store } from 'lucide-react'
+import { ClipboardCheck, BookOpen, Flag, Ticket, Users, MessagesSquare, MapPinned, Tags, KeyRound, LogOut, Store } from 'lucide-react'
 import { api, message, readSession, routes, sessionKey, type Access, type Session } from './platform'
 import Directory from './Directory'
+import Vouchers from './Vouchers'
 import Reports from './Reports'
 import ReviewUsers from './ReviewUsers'
 import Moderation from './Moderation'
@@ -18,6 +19,7 @@ const menu = [
   { id: 'comments', title: '评论审核', icon: MessagesSquare },
   { id: 'users', title: '用户管理', icon: Users },
   { id: 'reports', title: '举报处理', icon: Flag },
+  { id: 'vouchers', title: '到店券管理', icon: Ticket },
   { id: 'applications', title: '入驻审核', icon: ClipboardCheck },
   { id: 'password', title: '修改密码', icon: KeyRound },
 ]
@@ -137,6 +139,7 @@ function App() {
         ? <Password session={session} required={!!access.mustChange} done={() => logout('密码已更新，请重新登录')} />
         : current.id === 'categories' ? <Categories />
         : current.id === 'regions' ? <Regions />
+        : current.id === 'vouchers' ? <Vouchers />
         : current.id === 'reports' ? <Reports key={hash} author={new URLSearchParams(query).get('author') || ''} />
         : current.id === 'users' ? <ReviewUsers />
         : current.id === 'blogs' || current.id === 'comments' ? <Moderation key={current.id} kind={current.id} />
