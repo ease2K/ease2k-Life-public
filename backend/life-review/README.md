@@ -84,7 +84,7 @@ mvn -f ../../pom.xml -pl backend/life-review -am -Dsurefire.failIfNoSpecifiedTes
 
 以下命令均在 `backend/life-review/` 执行。当前目录存放 Spring Boot 后端和 API 契约，`../../database/review/` 存放 SQL，`../../frontend/apps/review-web/` 存放 React 前端及其设计规范。使用 JDK 21 和 Maven 3.9。IDEA 打开 Life 根目录的 `../../pom.xml` 以加载 life-common、life-user、life-merchant 和 life-marketing，将项目 SDK 和 Maven 运行 JDK 都设为 21。
 
-1. 准备 MySQL 空库 `ease2k_review`，使用 utf8mb4 字符集。确认目标库为空后再导入 `../../database/review/ease2k_review.sql`，脚本会删除并重建同名表。再执行 `../../database/review/shop-library.sql` 创建收藏和浏览历史表。随后按顺序执行 `../../database/review/content-moderation.sql` 和 `../../database/review/user-governance.sql`。已有 P34 点评库备份后只需在隔离副本执行最后一个迁移。
+1. 准备 MySQL 空库 `ease2k_review`，使用 utf8mb4 字符集。确认目标库为空后再导入 `../../database/review/ease2k_review.sql`，脚本会删除并重建同名表。再执行 `../../database/review/shop-library.sql` 创建收藏和浏览历史表。随后按顺序执行 `../../database/review/content-moderation.sql` 和 `../../database/review/user-governance.sql`。最后执行 `../../database/review/blog-likes.sql`。已有 P34 库先在隔离副本执行用户治理迁移，再执行点赞迁移。
 2. 在终端或 IDEA 运行配置中设置 `MYSQL_USER`（默认 root）、`MYSQL_PASSWORD`、`REDIS_PASSWORD` 和上述 `EMAIL_HMAC_SECRET`。MySQL 默认连接 127.0.0.1 的 3306 端口，Redis 默认连接 127.0.0.1 的 6379 端口。
 3. 在 `backend/life-review/` 执行 `mvn -f ../../pom.xml -pl backend/life-review -am package` 并在当前目录运行 `java -jar target/life-review-1.0-SNAPSHOT.jar`（保留默认图片目录），或启动 `com.ease2k.life.review.Ease2kReviewApplication`，后端监听 8081。
 4. 使用 Node.js 22.12+ 和 npm 安装 [React 前端](../../frontend/apps/review-web/) 依赖。
@@ -143,4 +143,16 @@ Vite 开发和预览默认读取同一图片目录。自定义上传目录时，
 
 笔记发布成功后直接进入详情。游客可通过 `GET /blog/{id}` 查看图文和作者，通过 `GET /blog/likes/{id}` 查看最早仍保留点赞的五位用户。作者页仍按热门笔记筛选。
 
-登录后调用 `PUT /blog/like/{id}?liked=true` 点赞，传 `false` 取消，省略参数则切换。前端显式指定目标状态，重复请求不会重复计数。MySQL 保留历史总数，Redis 有序集合 `blog:liked:{笔记ID}` 记录用户和点赞时间。旧数据缺少用户明细，无法补入排行榜。Redis 与 MySQL 分别提交，Redis 数据丢失或数据库提交异常可能导致明细与总数不一致。
+升级时停旧版写入，备份并恢复到隔离副本，执行 `database/review/blog-likes.sql`。如有旧点赞集合，从仓库根目录用 Python 3.10+ 执行 `python3 scripts/export_blog_likes.py --port "$REDIS_PORT" --db "$REDIS_DB" > likes.sql`，指向本机旧 Redis 副本。只在导出成功后将文件导入同一快照的点评库副本，核对各笔记明细数与源 ZCARD 相等且不超过历史总数。若不符，先停止切换并核查快照。文件含用户关系，按备份保护。仅有总数的部分保留原值，无法恢复身份。新版开始写入后不得重放旧快照。
+
+登录后调用 `PUT /blog/like/{id}?liked=true` 点赞，传 `false` 取消，省略参数则切换。前端显式指定目标状态，重复请求不会重复计数。MySQL 的 `tb_blog_like` 唯一键保证同一用户只保留一条有效关系。计数在原历史值上原子增减，每次有效变更同事务更新 `blog_like_outbox`。个人点赞状态按页批量读明细。旧接口通过 MySQL REPLACE 的影响行数区分新增和替换，替换后在事务内删除临时行，因此明细 ID 不应被其他表引用。
+
+榜单缓存键为 `blog:rank:{笔记ID}:{版本}`，只保存最早五位有效用户及人数标记，十分钟到期。先查笔记可见性和版本，再读对应 ZSet。缺失或人数不符时按明细重建，缓存连接异常时回源。后台每秒轮询至多 100 个任务，同篇合并，按最新快照发布，失败后退避 1 至 60 秒。旧任务不能确认新版本。需强制刷新时可在点评库对指定笔记执行以下语句，将绑定参数替换为目标笔记 ID。
+
+```sql
+UPDATE blog_like_outbox
+SET version=UUID(), pending=1, retry_count=0, next_retry_time=UTC_TIMESTAMP(6)
+WHERE blog_id=?;
+```
+
+在仓库根目录执行 `python3 scripts/check_monolith.py --blog-likes`，使用临时 MySQL、Redis 和本机 redis-cli 验证旧榜重复迁移、并发、重试、缓存重建，并停掉临时 Redis 复测。测试以 UserHolder 模拟已登录身份，真实令牌恢复仍依赖会话服务。

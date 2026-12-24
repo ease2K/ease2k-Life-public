@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.life.review.mapper.BlogLikeMapper">
+    <!-- 批量读取当前用户的点赞明细，避免按笔记逐条查询。 -->
+    <select id="likedBlogIds" resultType="long">
+        SELECT blog_id FROM tb_blog_like
+        WHERE user_id = #{userId} AND blog_id IN
+        <foreach collection="blogIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+    <!-- 即使已有缓存，隐藏的笔记也不能返回点赞用户。 -->
+    <select id="visibleVersion" resultType="string">
+        SELECT COALESCE(o.version, '') FROM tb_blog b
+        LEFT JOIN blog_like_outbox o ON o.blog_id = b.id
+        WHERE b.id = #{blog} AND b.hidden = 0
+    </select>
+</mapper>

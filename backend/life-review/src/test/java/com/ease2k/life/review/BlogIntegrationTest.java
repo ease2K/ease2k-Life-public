@@ -2,6 +2,11 @@ package com.ease2k.life.review;
 
 import com.ease2k.life.user.dto.UserDTO;
 import com.ease2k.life.review.service.BlogService;
+import com.ease2k.life.review.service.impl.BlogLikeRanking;
+import com.ease2k.life.review.mapper.BlogLikeMapper;
+import com.ease2k.life.review.mapper.BlogLikeOutboxMapper;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import static org.mockito.Mockito.mock;
 import com.ease2k.life.review.service.BlogCommentsService;
 import com.ease2k.life.user.utils.UserHolder;
 import tools.jackson.databind.ObjectMapper;
@@ -29,7 +34,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
- * 使用独立测试库的示例商户和用户验证笔记读写及 Redis 点赞榜
+ * 使用独立测试库的示例商户和用户验证笔记读写及点赞榜
  */
 @EnabledIfSystemProperty(named = "sale.test.port", matches = "[0-9]+")
 @EnabledIfSystemProperty(named = "cache.test.port", matches = "[0-9]+")
@@ -38,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.url=jdbc:mysql://127.0.0.1:${sale.test.port}/review_sale_test?serverTimezone=UTC",
         "spring.datasource.username=root", "spring.datasource.password=",
         "spring.data.redis.host=127.0.0.1", "spring.data.redis.port=${cache.test.port}", "spring.data.redis.password=",
+        "review.blog-likes.initial-ms=3600000",
         "review.seckill.consumer=false", "review.email-hmac-secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "logging.level.com.ease2k.life.review=INFO"
 })
@@ -48,6 +54,9 @@ class BlogIntegrationTest {
     @Autowired FollowService follows;
     @Autowired BlogService blogs;
     @Autowired JdbcTemplate sql;
+    @Autowired BlogLikeMapper likes;
+    @Autowired BlogLikeOutboxMapper outbox;
+    @Autowired BlogLikeRanking ranking;
 
     /**
      * 模拟已通过登录拦截器的用户，请求结束后由拦截器清理
@@ -170,6 +179,160 @@ class BlogIntegrationTest {
         mvc.perform(get("/blog/" + id)).andExpect(jsonPath("$.data.isLike").value(false))
                 .andExpect(jsonPath("$.data.liked").value(51));
     }
+    /**
+     * 分别并发提交同一账号与不同账号，核对明细、计数和合并任务。
+     * @throws Exception 并发请求或等待失败
+     */
+    @Test
+    void concurrentLikes() throws Exception {
+        long id = publish();
+        sql.update("UPDATE tb_blog SET liked=50 WHERE id=?", id);
+        try (var pool = Executors.newFixedThreadPool(16)) {
+            for (boolean same : List.of(true, false)) {
+                List<Future<?>> tasks = new ArrayList<>();
+                for (int i = 0; i < 100; i++) {
+                    long user = same ? 1 : 10000 + i;
+                    tasks.add(pool.submit(() -> {
+                        login(user);
+                        try {
+                            assertThat(blogs.like(id, true)).containsEntry("isLike", true);
+                        } finally {
+                            UserHolder.removeUser();
+                        }
+                    }));
+                }
+                for (var task : tasks) task.get(20, TimeUnit.SECONDS);
+                int expected = same ? 1 : 101;
+                assertThat(sql.queryForObject("SELECT COUNT(*) FROM tb_blog_like WHERE blog_id=?", Integer.class, id))
+                        .isEqualTo(expected);
+                assertThat(sql.queryForObject("SELECT liked FROM tb_blog WHERE id=?", Integer.class, id))
+                        .isEqualTo(50 + expected);
+                assertThat(sql.queryForObject("SELECT COUNT(*) FROM blog_like_outbox WHERE blog_id=?", Integer.class, id))
+                        .isOne();
+            }
+        }
+    }
+
+    /**
+     * 旧客户端未传目标状态时，偶数次并发切换应恢复初始状态。
+     * @throws Exception 请求或并发等待失败
+     */
+    @Test
+    void concurrentToggles() throws Exception {
+        long id = publish();
+        try (var pool = Executors.newFixedThreadPool(8)) {
+            List<Future<?>> tasks = new ArrayList<>();
+            for (int i = 0; i < 40; i++) {
+                tasks.add(pool.submit(() -> {
+                    login(1);
+                    try {
+                        blogs.like(id, null);
+                    } finally {
+                        UserHolder.removeUser();
+                    }
+                }));
+            }
+            for (var task : tasks) task.get(20, TimeUnit.SECONDS);
+        }
+        assertThat(blogs.detail(id).getLiked()).isZero();
+        assertThat(blogs.firstLikes(id)).isEmpty();
+    }
+
+    /**
+     * 隐藏笔记拒绝点赞，已插入的明细也必须回滚。
+     * @throws Exception 请求失败
+     */
+    @Test
+    void hiddenLikeRollsBack() throws Exception {
+        long id = publish();
+        sql.update("UPDATE tb_blog SET hidden=1 WHERE id=?", id);
+        login(1);
+        mvc.perform(put("/blog/like/" + id).param("liked", "true")).andExpect(jsonPath("$.errorMsg").value(NOT_FOUND));
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM tb_blog_like WHERE blog_id=?", Integer.class, id)).isZero();
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM blog_like_outbox WHERE blog_id=?", Integer.class, id)).isZero();
+    }
+
+    /**
+     * 模拟缓存断连、恢复及旧任务迟到，验证失败退避和版本确认条件。
+     * @throws Exception 请求失败
+     */
+    @Test
+    void retryRanking() throws Exception {
+        ranking.process();
+        long id = publish();
+        login(1);
+        mvc.perform(put("/blog/like/" + id).param("liked", "true")).andExpect(jsonPath("$.data.liked").value(1));
+        var old = outbox.pending().stream().filter(task -> task.blogId() == id).findFirst().orElseThrow();
+        StringRedisTemplate unavailable = mock(StringRedisTemplate.class, invocation -> {
+            throw new RedisConnectionFailureException("模拟点赞缓存断连");
+        });
+        new BlogLikeRanking(likes, outbox, unavailable).process();
+        assertThat(sql.queryForObject("SELECT retry_count FROM blog_like_outbox WHERE blog_id=? AND pending=1",
+                Integer.class, id)).isOne();
+        assertThat(likes.firstUserIds(id)).containsExactly(1L);
+        sql.update("UPDATE blog_like_outbox SET next_retry_time=UTC_TIMESTAMP(6) WHERE blog_id=?", id);
+        ranking.process();
+        String key = "blog:rank:" + id + ":" + old.version();
+        assertThat(redis.opsForZSet().range(key, 0, -1)).containsExactly("#1", "1");
+        assertThat(outbox.retry(old)).isZero();
+        login(1);
+        mvc.perform(put("/blog/like/" + id).param("liked", "false")).andExpect(jsonPath("$.data.liked").value(0));
+        assertThat(outbox.complete(old)).isZero();
+        assertThat(outbox.retry(old)).isZero();
+        var current = outbox.pending().stream().filter(task -> task.blogId() == id).findFirst().orElseThrow();
+        ranking.process();
+        assertThat(redis.opsForZSet().range("blog:rank:" + id + ":" + current.version(), 0, -1))
+                .containsExactly("#0");
+        assertThat(outbox.pending()).doesNotContain(current);
+    }
+
+    /**
+     * 模拟榜单丢失、部分丢失和旧版本迟到，验证按明细重建及隐藏后的可见性。
+     * @throws Exception 请求失败
+     */
+    @Test
+    void rebuildRanking() throws Exception {
+        long id = publish();
+        for (long user : List.of(6L, 1L, 2L)) {
+            login(user);
+            mvc.perform(put("/blog/like/" + id).param("liked", "true")).andExpect(jsonPath("$.success").value(true));
+        }
+        // 同分时按明细 ID 排序，不能让 Redis 按用户编号打破平局。
+        sql.update("UPDATE tb_blog_like SET create_time='2026-01-01' WHERE blog_id=?", id);
+        ranking.process();
+        String key = "blog:rank:" + id + ":" + likes.visibleVersion(id);
+        assertThat(redis.delete(key)).isTrue();
+        assertThat(blogs.firstLikes(id)).extracting(UserDTO::getId).containsExactly(6L, 1L, 2L);
+        assertThat(redis.opsForZSet().range(key, 0, -1)).containsExactly("#3", "6", "1", "2");
+        assertThat(redis.getExpire(key)).isPositive();
+        redis.opsForZSet().remove(key, "1");
+        assertThat(blogs.firstLikes(id)).extracting(UserDTO::getId).containsExactly(6L, 1L, 2L);
+        assertThat(redis.opsForZSet().zCard(key)).isEqualTo(4);
+        login(6);
+        mvc.perform(put("/blog/like/" + id).param("liked", "false")).andExpect(jsonPath("$.data.liked").value(2));
+        redis.opsForZSet().add(key, "6", 1);
+        assertThat(blogs.firstLikes(id)).extracting(UserDTO::getId).containsExactly(1L, 2L);
+        sql.update("UPDATE tb_blog SET hidden=1 WHERE id=?", id);
+        mvc.perform(get("/blog/likes/" + id)).andExpect(jsonPath("$.errorMsg").value(NOT_FOUND));
+    }
+
+    /**
+     * 已有用户身份时，点赞和榜单均可在缓存服务停止的独立环境中运行。
+     * @throws Exception 请求失败
+     */
+    @Test
+    void databaseFallback() throws Exception {
+        long id = publish();
+        login(1);
+        mvc.perform(put("/blog/like/" + id).param("liked", "true")).andExpect(jsonPath("$.data.liked").value(1));
+        login(1);
+        mvc.perform(get("/blog/" + id)).andExpect(jsonPath("$.data.isLike").value(true));
+        assertThat(blogs.firstLikes(id)).extracting(UserDTO::getId).containsExactly(1L);
+        login(1);
+        mvc.perform(put("/blog/like/" + id).param("liked", "false")).andExpect(jsonPath("$.data.liked").value(0));
+        assertThat(blogs.firstLikes(id)).isEmpty();
+    }
+
     /**
      * 并发关注只写入一行，验证共同关注、粉丝投递、取关与登录边界
      * @throws Exception 接口调用或并发任务失败

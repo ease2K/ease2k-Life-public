@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, ImageOff, Star, Heart, UserRound } from "lucide-react";
 import { motion } from "motion/react";
+import NumberFlow from "@number-flow/react";
 import {
   useMutation,
   useQuery,
@@ -325,7 +326,7 @@ export function Like({ post }: { post: Post }) {
       }
     >
       <Heart size={17} fill={post.isLike ? "currentColor" : "none"} />
-      {post.liked || 0}
+      <NumberFlow value={post.liked || 0} format={{ useGrouping: false }} />
     </motion.button>
   );
 }

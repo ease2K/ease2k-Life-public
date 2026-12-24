@@ -1,6 +1,7 @@
 import axios from "axios";
 import { create } from "zustand";
 import { QueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 
 export const client = new QueryClient({
   defaultOptions: {
@@ -14,13 +15,9 @@ export const useCity = create(() => ({
 export const useSession = create(() => ({
   signed: !!sessionStorage.getItem("token"),
   personal: true,
-  notice: "",
 }));
-let timer: number;
 export function notify(notice: string) {
-  clearTimeout(timer);
-  useSession.setState({ notice });
-  timer = window.setTimeout(() => useSession.setState({ notice: "" }), 3500);
+  toast(notice, { duration: 3500 });
 }
 // 切换账户时清除上一个用户的查询结果。
 export function session(token = "") {

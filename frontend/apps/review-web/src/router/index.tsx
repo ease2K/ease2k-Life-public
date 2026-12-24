@@ -11,6 +11,7 @@ import {
 } from "react-router-dom";
 import { Compass, Store, Plus, UserRound, Search, History } from "lucide-react";
 import { motion } from "motion/react";
+import { Toaster } from "sonner";
 import { CityPicker } from "../components/shop/CityPicker";
 import { Home } from "../pages/home/HomePage";
 import { Shops } from "../pages/shop/ShopListPage";
@@ -37,7 +38,7 @@ const Publish = lazy(async () => ({
   default: (await import("../pages/blog/PublishPage")).Publish,
 }));
 function Shell() {
-  const { signed, notice } = useSession();
+  const signed = useSession((state) => state.signed);
   const { pathname } = useLocation();
   return (
     <>
@@ -94,11 +95,7 @@ function Shell() {
           <Outlet />
         </Suspense>
       </motion.main>
-      {notice && (
-        <div role="status" className="toast">
-          {notice}
-        </div>
-      )}
+      <Toaster position="bottom-center" offset={92} closeButton={false} />
       <footer className="wrap">
         <Visitors />
       </footer>

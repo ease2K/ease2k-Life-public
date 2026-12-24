@@ -29,8 +29,8 @@ public class RedisConstants {
 
     // 秒杀库存键前缀
     public static final String SECKILL_STOCK_KEY = "seckill:stock:";
-    // 笔记点赞记录键前缀
-    public static final String BLOG_LIKED_KEY = "blog:liked:";
+    // 笔记点赞榜键前缀，后接笔记 ID 与同步版本
+    public static final String BLOG_LIKED_KEY = "blog:rank:";
     // 关注动态键前缀
     public static final String FEED_KEY = "feed:";
     // 商铺地理位置键前缀

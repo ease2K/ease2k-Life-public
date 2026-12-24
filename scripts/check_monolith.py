@@ -4,6 +4,7 @@ from contextlib import ExitStack
 from pathlib import Path
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from xml.etree import ElementTree
@@ -90,11 +91,46 @@ def check_reconciliation(query):
     print("消息与业务对账、单条重排验证通过")
 
 
+def check_blog_likes(mysql_port, redis_port, redis, query):
+    """只使用本轮临时实例，验证旧榜导入、正常读写及缓存离线降级。"""
+    query({}, "UPDATE tb_blog SET liked=99 WHERE id=23", True)
+    subprocess.run(["redis-cli", "-e", "-p", str(redis_port), "ZADD", "blog:liked:23",
+                    "1700000000000001", "6", "1700000000000002", "1"], check=True)
+    script = subprocess.check_output([sys.executable, str(ROOT / "scripts/export_blog_likes.py"),
+                                      "--port", str(redis_port), "--db", "0"], text=True)
+    for _ in range(2):
+        query({}, script, True)
+    if (query({}, "SELECT liked FROM tb_blog WHERE id=23", True) != "99" or
+            query({}, "SELECT GROUP_CONCAT(user_id ORDER BY create_time,id) FROM tb_blog_like WHERE blog_id=23",
+                  True) != "6,1" or
+            query({}, "SELECT COUNT(*) FROM blog_like_outbox WHERE blog_id=23 AND pending=1", True) != "1"):
+        raise RuntimeError("旧点赞迁移破坏了计数、榜单顺序或预热任务")
+
+    reports = ROOT / "backend/life-review/target/surefire-reports"
+    for selection, expected in [("BlogControllerTest,BlogIntegrationTest", {"BlogControllerTest": 2, "BlogIntegrationTest": 15}),
+                                ("BlogIntegrationTest#databaseFallback", {"BlogIntegrationTest": 1})]:
+        if "#" in selection:
+            # 只停止本轮启动的缓存，测试通过 UserHolder 模拟已确认的身份。
+            shutdown(redis)
+        files = {reports / f"TEST-com.ease2k.life.review.{name}.xml": count for name, count in expected.items()}
+        previous = {file: file.stat().st_mtime_ns if file.exists() else None for file in files}
+        subprocess.run([maven(), "-B", "-ntp", "-pl", "backend/life-review", "-am", "test",
+                        f"-Dtest={selection}", "-Dsurefire.failIfNoSpecifiedTests=false",
+                        f"-Dsale.test.port={mysql_port}", f"-Dcache.test.port={redis_port}"],
+                       cwd=ROOT, env=environment(), check=True)
+        for file, minimum in files.items():
+            suite = ElementTree.parse(file).getroot()
+            if (file.stat().st_mtime_ns == previous[file] or int(suite.get("tests", 0)) < minimum
+                    or any(int(suite.get(key, 0)) for key in ("errors", "failures", "skipped"))):
+                raise RuntimeError(f"点赞检查未完整执行：{selection}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--load", nargs="?", const="local", choices=("local", "redis"),
                        help="独立运行 HTTP 压测，默认开启本地菜单缓存，redis 组关闭本地缓存")
+    modes.add_argument("--blog-likes", action="store_true", help="在临时库验证点赞迁移、并发与 Redis 停机降级")
     modes.add_argument("--mq", action="store_true", help="用临时 Docker 容器联调 RabbitMQ 与 Kafka")
     parser.add_argument("--diagnose", action="store_true", help="配合 --load 采样慢请求、连接池及行锁")
     parser.add_argument("--pool-size", type=int, choices=(10, 32), help="仅在诊断时对照外卖连接池大小")
@@ -134,6 +170,7 @@ def main():
                           ("review_sale_test", "database/review/shop-library.sql"),
                           ("review_sale_test", "database/review/content-moderation.sql"),
                           ("review_sale_test", "database/review/user-governance.sql"),
+                          ("review_sale_test", "database/review/blog-likes.sql"),
                           ("p3_test", "database/takeout/schema.sql"), ("p3_test", "database/takeout/seed.sql"),
                           ("p3_test", "database/life/merchants.sql"),
                           ("p3_test", "database/life/demo.sql"),
@@ -182,6 +219,9 @@ def main():
             time.sleep(0.1)
         if database.poll() is not None or redis.poll() is not None:
             raise RuntimeError("临时服务已退出，取消测试")
+        if args.blog_likes:
+            check_blog_likes(mysql_port, redis_port, redis, isolated_sql)
+            return
         # 压测使用全新数据，避免其他场景的订单、库存或缓存干扰计数。
         test = "LifeLoadTest" if args.load else "LifeIntegrationTest"
         report = ROOT / f"backend/life-server/target/surefire-reports/TEST-com.ease2k.life.server.{test}.xml"

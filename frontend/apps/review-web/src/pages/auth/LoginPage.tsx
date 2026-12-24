@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
+import { useRef } from "react";
 import { session, openTakeout, notify, request } from "../../api";
 
 // 与后端按 Unicode 码点和 UTF-8 字节分别检查长度，只记录各项是否满足。
@@ -24,7 +25,10 @@ export function Login() {
   const ready = rules.every(([, met]) => met);
   const resetting = mode === "reset";
   const [email, edit] = useState(""),
-    [left, count] = useState(0);
+    [left, count] = useState(0),
+    [verificationCode, setVerificationCode] = useState(""),
+    [codeFocused, setCodeFocused] = useState(false);
+  const codeField = useRef<HTMLInputElement>(null);
   const go = useNavigate(),
     from = state?.from;
   // 邮箱验证码限频与后端保持一致。
@@ -86,7 +90,7 @@ export function Login() {
     },
     onError: (e) => notify(e.message),
   });
-  const busy = login.isPending || savePassword.isPending;
+  const busy = login.isPending || savePassword.isPending || code.isPending;
   return (
     <form
       className="form login"
@@ -130,15 +134,30 @@ export function Login() {
       {mode !== "password" && (
         <label>
           验证码
-          <span className="row">
-            <input
-              name="code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              required
-              placeholder="6 位数字"
-            />
+          <span className="row otp-row">
+            <span className={"otp-input" + (codeFocused ? " focused" : "")} onClick={() => codeField.current?.focus()}>
+              <span className="otp-slots" aria-hidden="true">
+                {Array.from({ length: 6 }, (_, index) => <span className="otp-slot" key={index}>
+                  {verificationCode[index] || (codeFocused && index === verificationCode.length ? <i /> : "")}
+                </span>)}
+              </span>
+              {/* 保留单个原生输入框，兼容系统验证码自动填充和整段粘贴。 */}
+              <input
+                ref={codeField}
+                className="otp-native-input"
+                name="code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                required
+                aria-label="六位邮箱验证码"
+                value={verificationCode}
+                onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                onFocus={() => setCodeFocused(true)}
+                onBlur={() => setCodeFocused(false)}
+              />
+            </span>
             <button
               className="link shrink-0"
               type="button"

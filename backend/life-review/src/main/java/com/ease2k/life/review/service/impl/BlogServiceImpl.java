@@ -6,6 +6,7 @@ import com.ease2k.life.user.dto.UserDTO;
 import com.ease2k.life.review.entity.Blog;
 import com.ease2k.life.review.exception.BlogException;
 import com.ease2k.life.review.mapper.BlogMapper;
+import com.ease2k.life.review.mapper.BlogLikeMapper;
 import com.ease2k.life.review.mapper.FollowMapper;
 import com.ease2k.life.merchant.service.ShopService;
 import com.ease2k.life.user.service.UserDirectory;
@@ -17,17 +18,16 @@ import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.ease2k.life.review.constant.BlogMessageConstant.*;
-import static com.ease2k.life.review.utils.RedisConstants.BLOG_LIKED_KEY;
 import static com.ease2k.life.review.utils.RedisConstants.FEED_KEY;
 
 /**
@@ -37,6 +37,8 @@ import static com.ease2k.life.review.utils.RedisConstants.FEED_KEY;
 @Qualifier("reviewTransactionManager")
 @RequiredArgsConstructor
 public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements BlogService {
+    private final BlogLikeMapper likes;
+    private final BlogLikeRanking ranking;
     private final FollowMapper follows;
     private final ShopService shops;
     private final UserDirectory users;
@@ -99,7 +101,7 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
     }
 
     /**
-     * 匿名请求跳过 Redis，登录后通过管道一次查询整页点赞状态
+     * 匿名请求无需查询，登录后一次读取整页点赞关系
      * @param records 当前页或单篇笔记
      */
     @Override
@@ -110,65 +112,57 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
             records.forEach(blog -> blog.setIsLike(false));
             return;
         }
-        byte[] member = user.getId().toString().getBytes(StandardCharsets.UTF_8);
-        List<Object> scores = redis.executePipelined((RedisCallback<Object>) connection -> {
-            for (Blog blog : records) {
-                byte[] key = (BLOG_LIKED_KEY + blog.getId()).getBytes(StandardCharsets.UTF_8);
-                connection.zSetCommands().zScore(key, member);
-            }
-            return null;
-        });
-        for (int i = 0; i < records.size(); i++) {
-            records.get(i).setIsLike(scores.get(i) != null);
-        }
+        List<Long> ids = records.stream().map(Blog::getId).toList();
+        Set<Long> liked = new HashSet<>(likes.likedBlogIds(ids, user.getId()));
+        records.forEach(blog -> blog.setIsLike(liked.contains(blog.getId())));
     }
 
     /**
-     * 在同一笔记的行锁内判断旧状态，避免并发请求重复计数
+     * 按明细影响行数调整历史总数，写入路径不访问缓存
      * @param id 笔记 ID
      * @param liked 目标状态，为空时切换
      * @return 最新点赞状态和总数
      * @throws BlogException 笔记不存在或更新失败
      */
     @Override
-    @Transactional("reviewTransactionManager")
+    @Transactional(transactionManager = "reviewTransactionManager", isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> like(Long id, Boolean liked) {
-        Integer count = baseMapper.lockLikes(id);
-        if (count == null) throw new BlogException(NOT_FOUND);
-        String key = BLOG_LIKED_KEY + id;
-        String member = UserHolder.getUser().getId().toString();
-        var ranking = redis.opsForZSet();
-        boolean previous = ranking.score(key, member) != null;
-        boolean target = liked == null ? !previous : liked;
-        // 重试相同目标时保留原排名。历史点赞只有总数，不能用有序集合大小覆盖。
-        if (previous != target) {
-            count = target ? count + 1 : Math.max(0, count - 1);
-            if (!lambdaUpdate().eq(Blog::getId, id).set(Blog::getLiked, count).update()) {
-                throw new BlogException(SAVE_FAILED);
-            }
-            // Redis 写入失败时让异常触发数据库回滚。微秒分值减少并发点赞时的同分。
-            if (target) {
-                Instant now = Instant.now();
-                ranking.add(key, member, now.getEpochSecond() * 1_000_000L + now.getNano() / 1000);
-            } else {
-                ranking.remove(key, member);
-            }
+        if (id == null || id <= 0) throw new BlogException(NOT_FOUND);
+        long user = UserHolder.getUser().getId();
+        boolean target = Boolean.TRUE.equals(liked);
+        int changed;
+        if (liked == null) {
+            // 替换已有关系意味着取消，在同一事务内移除临时行，避免并发切换时共享锁升级。
+            target = likes.toggleRelation(id, user) == 1;
+            changed = target ? 1 : likes.remove(id, user);
+            if (changed != 1) throw new BlogException(SAVE_FAILED);
+        } else {
+            changed = target ? likes.add(id, user) : likes.remove(id, user);
         }
+        if (changed == 1) {
+            if (likes.adjust(id, target ? 1 : -1) != 1) {
+                throw new BlogException(likes.count(id) == null ? NOT_FOUND : SAVE_FAILED);
+            }
+            likes.enqueue(id, UUID.randomUUID().toString());
+        }
+        // 读已提交避免并发重试沿用旧快照，隐藏笔记上的试写随异常回滚。
+        Integer count = likes.count(id);
+        if (count == null) throw new BlogException(NOT_FOUND);
         return Map.of("isLike", target, "liked", count);
     }
 
     /**
-     * 按有序集合的原始顺序返回公开资料，避免数据库批量查询打乱排名
+     * 按点赞榜的原始顺序返回公开资料，避免数据库批量查询打乱排名
      * @param id 笔记 ID
      * @return 最早点赞且尚未取消的前五位用户
      * @throws BlogException 笔记不存在
      */
     @Override
     public List<UserDTO> firstLikes(Long id) {
-        if (!query().eq("id", id).eq("hidden", 0).exists()) throw new BlogException(NOT_FOUND);
-        var members = redis.opsForZSet().range(BLOG_LIKED_KEY + id, 0, 4);
-        if (members == null || members.isEmpty()) return List.of();
-        List<Long> ids = members.stream().map(Long::valueOf).toList();
+        String version = likes.visibleVersion(id);
+        if (version == null) throw new BlogException(NOT_FOUND);
+        List<Long> ids = ranking.first(id, version);
+        if (ids.isEmpty()) return List.of();
         Map<Long, UserDTO> profiles = users.profiles(ids).stream()
                 .collect(Collectors.toMap(UserDTO::getId, Function.identity()));
         return ids.stream().map(profiles::get).filter(Objects::nonNull).toList();

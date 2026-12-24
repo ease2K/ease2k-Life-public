@@ -2,11 +2,13 @@ package com.ease2k.life.review;
 
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 /**
  * 独立点评只装配社区服务和关联业务的点评组件，排除依赖外卖库的门店配置。
  */
+@EnableScheduling
 @MapperScan({"com.ease2k.life.review.mapper",
         "com.ease2k.life.user.mapper",
         "com.ease2k.life.merchant.mapper",

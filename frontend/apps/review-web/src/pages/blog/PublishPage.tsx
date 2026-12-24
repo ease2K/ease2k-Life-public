@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ImagePlus, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, GripVertical, ImagePlus, X } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { client, notify, request, useShops, type Shop } from "../../api";
 import { More, Status } from "../../components/common/ui";
@@ -14,11 +14,27 @@ function Preview({ file }: { file: File }) {
   }, [file]);
   return <img src={src} alt={file.name} />;
 }
+function SortablePhoto({ id, file, index, total, cover, onCover, onRemove, onMove, onDrop }: { id: string; file: File; index: number; total: number; cover: boolean; onCover: () => void; onRemove: () => void; onMove: (direction: number) => void; onDrop: (source: string, target: string) => void }) {
+  return <div onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); onDrop(event.dataTransfer.getData("text/plain"), id); }}>
+    <Preview file={file} />
+    <button type="button" draggable className="upload-handle" aria-label={`拖动第 ${index + 1} 张图片排序`} onDragStart={event => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", id); }}><GripVertical size={17} /></button>
+    <button type="button" className="upload-move upload-move-left" disabled={!index} aria-label={`第 ${index + 1} 张图片左移`} onClick={() => onMove(-1)}><ArrowLeft size={14} /></button>
+    <button type="button" className="upload-move upload-move-right" disabled={index === total - 1} aria-label={`第 ${index + 1} 张图片右移`} onClick={() => onMove(1)}><ArrowRight size={14} /></button>
+    {cover ? <span className="coverTag">封面</span> : <button type="button" className="coverTag" aria-label={`将第 ${index + 1} 张设为封面`} onClick={(event) => { event.stopPropagation(); onCover(); }}>设为封面</button>}
+    <button type="button" aria-label={`移除第 ${index + 1} 张图片`} onClick={(event) => { event.stopPropagation(); onRemove(); }}><X size={17} /></button>
+  </div>;
+}
 export function Publish() {
   const [name, edit] = useState(""),
     [term, search] = useState(""),
     [shop, choose] = useState<Shop>();
   const [files, set] = useState<File[]>([]);
+  const fileIds = useRef(new WeakMap<File, string>());
+  const idFor = (file: File) => {
+    let id = fileIds.current.get(file);
+    if (!id) { id = crypto.randomUUID(); fileIds.current.set(file, id); }
+    return id;
+  };
   const go = useNavigate();
   useEffect(() => {
     const t = setTimeout(() => search(name.trim()), 300);
@@ -61,6 +77,18 @@ export function Publish() {
       go("/posts/" + id, { replace: true });
     },
   });
+  function finishDrag(source: string, target: string) {
+    const from = files.findIndex(file => idFor(file) === source);
+    const to = files.findIndex(file => idFor(file) === target);
+    movePhoto(from, to);
+  }
+  function movePhoto(from: number, to: number) {
+    if (from < 0 || to < 0 || from === to) return;
+    const reordered = [...files];
+    const [file] = reordered.splice(from, 1);
+    reordered.splice(to, 0, file);
+    set(reordered);
+  }
   return (
     <form
       className="editor"
@@ -80,31 +108,11 @@ export function Publish() {
             </span>
           </div>
           <div className="uploads">
-            {files.map((f, i) => (
-              <div key={i}>
-                <Preview file={f} />
-                {/* 接口按图片顺序识别封面，置顶时保留其余照片的相对顺序。 */}
-                {i === 0 ? (
-                  <span className="coverTag">封面</span>
-                ) : (
-                  <button
-                    type="button"
-                    className="coverTag"
-                    aria-label={`将第 ${i + 1} 张设为封面`}
-                    onClick={() => set([f, ...files.filter((x) => x !== f)])}
-                  >
-                    设为封面
-                  </button>
-                )}
-                <button
-                  type="button"
-                  aria-label={`移除第 ${i + 1} 张图片`}
-                  onClick={() => set(files.filter((x) => x !== f))}
-                >
-                  <X size={17} />
-                </button>
-              </div>
-            ))}
+            {files.map((file, index) => <SortablePhoto key={idFor(file)} id={idFor(file)} file={file} index={index} total={files.length} cover={!index}
+              onCover={() => set([file, ...files.filter(item => item !== file)])}
+              onRemove={() => set(files.filter(item => item !== file))}
+              onMove={direction => movePhoto(index, index + direction)}
+              onDrop={finishDrag} />)}
             {files.length < 9 && (
               <label>
                 <ImagePlus />
@@ -127,6 +135,7 @@ export function Publish() {
                       )
                     )
                       return notify("最多 9 张，请选择 JPG、PNG 或 WebP");
+                    next.forEach(idFor);
                     set([...files, ...next]);
                   }}
                 />
