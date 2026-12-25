@@ -22,15 +22,6 @@ public interface BlogLikeMapper {
     int add(@Param("blog") long blog, @Param("user") long user);
 
     /**
-     * 仅旧接口以替换行数判断切换前的状态，冲突时直接取得排他锁。
-     * @param blog 笔记 ID
-     * @param user 用户 ID
-     * @return 新增为 1，替换原关系为 2
-     */
-    @Insert("REPLACE INTO tb_blog_like(blog_id,user_id,create_time) VALUES(#{blog},#{user},UTC_TIMESTAMP(6))")
-    int toggleRelation(@Param("blog") long blog, @Param("user") long user);
-
-    /**
      * 取消有效点赞
      * @param blog 笔记 ID
      * @param user 用户 ID
@@ -52,12 +43,12 @@ public interface BlogLikeMapper {
     int adjust(@Param("blog") long blog, @Param("delta") int delta);
 
     /**
-     * 查询当前可见计数
+     * 锁定可见笔记并读取历史总数，同篇笔记的点赞事务按此行排队
      * @param blog 笔记 ID
      * @return 隐藏或不存在时返回空
      */
-    @Select("SELECT COALESCE(liked,0) FROM tb_blog WHERE id=#{blog} AND hidden=0")
-    Integer count(long blog);
+    @Select("SELECT COALESCE(liked,0) FROM tb_blog WHERE id=#{blog} AND hidden=0 FOR UPDATE")
+    Integer lockCount(long blog);
 
     /**
      * 合并同一笔记的待同步任务，新变更不继承失败退避

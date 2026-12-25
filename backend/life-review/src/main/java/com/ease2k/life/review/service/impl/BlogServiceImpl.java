@@ -129,25 +129,24 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
     public Map<String, Object> like(Long id, Boolean liked) {
         if (id == null || id <= 0) throw new BlogException(NOT_FOUND);
         long user = UserHolder.getUser().getId();
+        // 新旧客户端统一按笔记、点赞明细、同步任务的顺序加锁，避免同一唯一键并发替换。
+        Integer count = likes.lockCount(id);
+        if (count == null) throw new BlogException(NOT_FOUND);
+
         boolean target = Boolean.TRUE.equals(liked);
-        int changed;
-        if (liked == null) {
-            // 替换已有关系意味着取消，在同一事务内移除临时行，避免并发切换时共享锁升级。
-            target = likes.toggleRelation(id, user) == 1;
-            changed = target ? 1 : likes.remove(id, user);
+        int changed = target ? likes.add(id, user) : likes.remove(id, user);
+        if (liked == null && changed == 0) {
+            // 旧客户端切换时，未删到明细说明原来未点赞。笔记行锁保护这两次写入。
+            target = true;
+            changed = likes.add(id, user);
             if (changed != 1) throw new BlogException(SAVE_FAILED);
-        } else {
-            changed = target ? likes.add(id, user) : likes.remove(id, user);
         }
         if (changed == 1) {
-            if (likes.adjust(id, target ? 1 : -1) != 1) {
-                throw new BlogException(likes.count(id) == null ? NOT_FOUND : SAVE_FAILED);
-            }
+            int delta = target ? 1 : -1;
+            if (likes.adjust(id, delta) != 1) throw new BlogException(SAVE_FAILED);
             likes.enqueue(id, UUID.randomUUID().toString());
+            count += delta;
         }
-        // 读已提交避免并发重试沿用旧快照，隐藏笔记上的试写随异常回滚。
-        Integer count = likes.count(id);
-        if (count == null) throw new BlogException(NOT_FOUND);
         return Map.of("isLike", target, "liked", count);
     }
 

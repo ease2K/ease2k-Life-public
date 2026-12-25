@@ -214,19 +214,63 @@ class BlogIntegrationTest {
     }
 
     /**
-     * 旧客户端未传目标状态时，偶数次并发切换应恢复初始状态。
+     * 同一账号分批并发切换，每批点赞与取消次数应相等，最终明细和榜单均为空。
      * @throws Exception 请求或并发等待失败
      */
     @Test
     void concurrentToggles() throws Exception {
+        try (var pool = Executors.newFixedThreadPool(8)) {
+            for (int round = 0; round < 40; round++) {
+                long id = publish();
+                // 每批先让八个线程同时起跑，增加同一唯一键的竞争。
+                var start = new CyclicBarrier(8);
+                List<Future<Boolean>> tasks = new ArrayList<>();
+                for (int i = 0; i < 40; i++) {
+                    boolean first = i < 8;
+                    tasks.add(pool.submit(() -> {
+                        login(1);
+                        try {
+                            if (first) start.await(10, TimeUnit.SECONDS);
+                            var result = blogs.like(id, null);
+                            boolean liked = (boolean) result.get("isLike");
+                            assertThat(result.get("liked")).isEqualTo(liked ? 1 : 0);
+                            return liked;
+                        } finally {
+                            UserHolder.removeUser();
+                        }
+                    }));
+                }
+                int added = 0;
+                for (var task : tasks) {
+                    if (task.get(20, TimeUnit.SECONDS)) added++;
+                }
+                assertThat(added).isEqualTo(20);
+                assertThat(blogs.detail(id).getLiked()).isZero();
+                assertThat(likes.firstUserIds(id)).isEmpty();
+                assertThat(blogs.firstLikes(id)).isEmpty();
+            }
+        }
+    }
+
+    /**
+     * 同一账号混用新旧客户端，验证每次响应的状态、历史基数和最终关系一致。
+     * @throws Exception 并发请求或等待失败
+     */
+    @Test
+    void mixedLikeRequests() throws Exception {
         long id = publish();
+        sql.update("UPDATE tb_blog SET liked=50 WHERE id=?", id);
         try (var pool = Executors.newFixedThreadPool(8)) {
             List<Future<?>> tasks = new ArrayList<>();
-            for (int i = 0; i < 40; i++) {
+            Boolean[] targets = {true, null, false, null};
+            for (int i = 0; i < 200; i++) {
+                Boolean target = targets[i % targets.length];
                 tasks.add(pool.submit(() -> {
                     login(1);
                     try {
-                        blogs.like(id, null);
+                        var result = blogs.like(id, target);
+                        if (target != null) assertThat(result).containsEntry("isLike", target);
+                        assertThat(result.get("liked")).isEqualTo((boolean) result.get("isLike") ? 51 : 50);
                     } finally {
                         UserHolder.removeUser();
                     }
@@ -234,12 +278,15 @@ class BlogIntegrationTest {
             }
             for (var task : tasks) task.get(20, TimeUnit.SECONDS);
         }
-        assertThat(blogs.detail(id).getLiked()).isZero();
-        assertThat(blogs.firstLikes(id)).isEmpty();
+        var users = likes.firstUserIds(id);
+        assertThat(users).isSubsetOf(1L).doesNotHaveDuplicates();
+        assertThat(blogs.detail(id).getLiked()).isEqualTo(50 + users.size());
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM blog_like_outbox WHERE blog_id=?", Integer.class, id))
+                .isOne();
     }
 
     /**
-     * 隐藏笔记拒绝点赞，已插入的明细也必须回滚。
+     * 隐藏笔记在写入前拒绝点赞，不产生明细和同步任务。
      * @throws Exception 请求失败
      */
     @Test
@@ -250,6 +297,25 @@ class BlogIntegrationTest {
         mvc.perform(put("/blog/like/" + id).param("liked", "true")).andExpect(jsonPath("$.errorMsg").value(NOT_FOUND));
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM tb_blog_like WHERE blog_id=?", Integer.class, id)).isZero();
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM blog_like_outbox WHERE blog_id=?", Integer.class, id)).isZero();
+    }
+
+    /**
+     * 模拟存量明细与零计数不一致，扣减失败必须回滚删除并保留原同步版本。
+     * @throws Exception 接口调用失败
+     */
+    @Test
+    void failedAdjustmentRollsBackRemoval() throws Exception {
+        long id = publish();
+        login(1);
+        mvc.perform(put("/blog/like/" + id).param("liked", "true")).andExpect(jsonPath("$.success").value(true));
+        String version = likes.visibleVersion(id);
+        assertThat(version).isNotEmpty();
+        sql.update("UPDATE tb_blog SET liked=0 WHERE id=?", id);
+        login(1);
+        mvc.perform(put("/blog/like/" + id)).andExpect(jsonPath("$.errorMsg").value(SAVE_FAILED));
+        assertThat(likes.firstUserIds(id)).containsExactly(1L);
+        assertThat(likes.visibleVersion(id)).isEqualTo(version);
+        assertThat(blogs.detail(id).getLiked()).isZero();
     }
 
     /**
