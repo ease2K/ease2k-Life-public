@@ -67,8 +67,8 @@ public class NotificationServiceImpl implements NotificationService {
         }
         // 通知按当前员工隔离。
         Long employeeId = BaseContext.requireCurrentId(MessageConstant.EMPLOYEE_NOT_LOGIN);
-        try (Page<Notification> page = PageHelper.startPage(pageNum, pageSize)) {
-            notificationMapper.page(employeeId, status == READ);
+        try (var scope = PageHelper.startPage(pageNum, pageSize);
+             Page<Notification> page = notificationMapper.page(employeeId, status == READ)) {
             return new PageResult(page.getTotal(), page.getResult());
         }
     }

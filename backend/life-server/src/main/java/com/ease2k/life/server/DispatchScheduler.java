@@ -1,5 +1,6 @@
 package com.ease2k.life.server;
 
+import java.util.Objects;
 import com.ease2k.life.takeout.authorization.MerchantScope;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,8 +28,8 @@ public class DispatchScheduler {
                 ORDER BY due_at,order_id LIMIT 100
                 """);
         for (var row : due) {
-            long id = ((Number) row.get("order_id")).longValue();
-            long shop = ((Number) row.get("merchant_id")).longValue();
+            long id = ((Number) Objects.requireNonNull(row.get("order_id"))).longValue();
+            long shop = ((Number) Objects.requireNonNull(row.get("merchant_id"))).longValue();
             try {
                 MerchantScope.within(shop, () -> {
                     dispatch.retry(id);

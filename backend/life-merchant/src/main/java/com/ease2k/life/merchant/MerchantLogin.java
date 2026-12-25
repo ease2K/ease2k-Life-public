@@ -1,5 +1,6 @@
 package com.ease2k.life.merchant;
 
+import java.util.Objects;
 import com.ease2k.life.merchant.constant.MerchantAccountMessageConstant;
 import com.ease2k.life.merchant.exception.MerchantAccountException;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +28,7 @@ public class MerchantLogin {
         var ids = db.queryForList("SELECT id FROM life_employee WHERE username=? FOR UPDATE",
                 Long.class, username);
         if (ids.isEmpty()) return null;
-        long id = ids.getFirst();
+        long id = Objects.requireNonNull(ids.getFirst());
         Boolean locked = db.queryForObject("SELECT COALESCE(locked_until>NOW(),0) FROM life_account_security "
                 + "WHERE employee_id=? FOR UPDATE", Boolean.class, id);
         if (Boolean.TRUE.equals(locked)) throw new MerchantAccountException(MerchantAccountMessageConstant.LOCKED);

@@ -40,7 +40,7 @@ public class ShopController {
     public Result<Integer> getStatus(HttpServletResponse response) {
         // 营业状态直接影响下单，避免浏览器复用旧结果。
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        Integer status = shopStatusService.getStatus();
+        int status = shopStatusService.getStatus();
         // 高频操作仅在调试时记录。
         log.debug("获取商店状态: {}", status == 1 ? "营业中" : "打烊中");
         return Result.success(status);

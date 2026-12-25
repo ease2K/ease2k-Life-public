@@ -59,7 +59,7 @@ class OrderQuoteTest {
         var orderMapper = mock(OrderMapper.class);
         var detailMapper = mock(OrderDetailMapper.class);
         orders = new OrderServiceImpl(orderMapper, detailMapper, addresses, carts,
-                new OrderMessages(event -> {}, java.util.Optional.empty()), mock(OrderEventService.class),
+                new OrderMessages(event -> {}), mock(OrderEventService.class),
                 null, new OrderPricingService(menu), new OrderQueryService(orderMapper, detailMapper), null);
         BaseContext.setCurrentId(USER_ID);
         MerchantScope.bind(null);

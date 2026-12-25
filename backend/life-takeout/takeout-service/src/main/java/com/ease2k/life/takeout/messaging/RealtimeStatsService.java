@@ -10,6 +10,7 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.Objects;
 import java.time.ZoneId;
 import java.util.List;
 
@@ -67,10 +68,10 @@ public class RealtimeStatsService {
         var items = new java.util.ArrayList<RealtimeStatsVO.SalesItem>();
         if (rankings != null && !rankings.isEmpty()) {
             var names = redis.<String, String>opsForHash().multiGet(keys.get(3),
-                    rankings.stream().map(row -> row.getValue()).toList());
+                    rankings.stream().map(row -> Objects.requireNonNull(row.getValue())).toList());
             for (var row : rankings) {
                 items.add(new RealtimeStatsVO.SalesItem(row.getValue(), names.get(items.size()),
-                        row.getScore().longValue()));
+                        Objects.requireNonNull(row.getScore()).longValue()));
             }
         }
         return RealtimeStatsVO.from(day, values, items);

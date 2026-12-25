@@ -1,5 +1,6 @@
 package com.ease2k.life.user;
 
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,6 @@ public class CustomerIdentityService {
         String identity = OPENID_PREFIX + userId;
         takeout.update("INSERT INTO user(openid, name, create_time) VALUES (?, ?, NOW()) "
                 + "ON DUPLICATE KEY UPDATE name = ?", identity, nickname, nickname);
-        return takeout.queryForObject("SELECT id FROM user WHERE openid = ?", Long.class, identity);
+        return Objects.requireNonNull(takeout.queryForObject("SELECT id FROM user WHERE openid = ?", Long.class, identity));
     }
 }

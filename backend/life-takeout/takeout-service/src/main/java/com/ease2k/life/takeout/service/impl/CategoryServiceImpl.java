@@ -15,7 +15,6 @@ import com.ease2k.life.takeout.mapper.SetmealMapper;
 import com.ease2k.life.takeout.result.PageResult;
 import com.ease2k.life.takeout.service.CategoryCache;
 import com.ease2k.life.takeout.service.CategoryService;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
@@ -28,7 +27,6 @@ import java.util.List;
  * 分类业务层
  */
 @Service
-@Slf4j
 @RequiredArgsConstructor
 public class CategoryServiceImpl implements CategoryService {
 
@@ -73,10 +71,11 @@ public class CategoryServiceImpl implements CategoryService {
                     + " && (#p0.name == null || #p0.name == '') && #p0.type == null")
     public PageResult pageQuery(CategoryPageQueryDTO categoryPageQueryDTO) {
         PageQuerySupport.validate(categoryPageQueryDTO.getPage(), categoryPageQueryDTO.getPageSize());
-        PageHelper.startPage(categoryPageQueryDTO.getPage(),categoryPageQueryDTO.getPageSize());
-        //下一条sql进行分页，自动加入limit关键字分页
-        Page<Category> page = categoryMapper.pageQuery(categoryPageQueryDTO);
-        return new PageResult(page.getTotal(), page.getResult());
+        // Mapper 抛异常时也要清除当前线程的分页上下文。
+        try (var scope = PageHelper.startPage(categoryPageQueryDTO.getPage(),categoryPageQueryDTO.getPageSize());
+             Page<Category> page = categoryMapper.pageQuery(categoryPageQueryDTO)) {
+            return new PageResult(page.getTotal(), page.getResult());
+        }
     }
 
     /**

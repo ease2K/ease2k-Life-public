@@ -1,5 +1,6 @@
 package com.ease2k.life.review.config;
 
+import java.util.Objects;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;
@@ -21,7 +22,7 @@ public class RedissonConfig {
      */
     @Bean(destroyMethod = "shutdown")
     public RedissonClient redissonClient(DataRedisConnectionDetails details) {
-        var server = details.getStandalone();
+        var server = Objects.requireNonNull(details.getStandalone());
         var config = new Config();
         config.setLazyInitialization(true);
         // Boot 4 将 TLS 配置移到连接详情，仍按实际连接选择协议。

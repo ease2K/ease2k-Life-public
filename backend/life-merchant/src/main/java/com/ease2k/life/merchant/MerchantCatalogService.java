@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.OptionalLong;
 
 /**
@@ -66,7 +67,7 @@ public class MerchantCatalogService {
      */
     public OptionalLong employeeShop(Long employee) {
         return db.queryForList("SELECT merchant_id FROM life_employee WHERE id=? AND status=1",
-                Long.class, employee).stream().mapToLong(Long::longValue).findFirst();
+                Long.class, employee).stream().filter(Objects::nonNull).mapToLong(Long::longValue).findFirst();
     }
 
     /**

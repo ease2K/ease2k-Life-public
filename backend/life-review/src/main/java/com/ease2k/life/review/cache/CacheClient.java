@@ -212,7 +212,10 @@ public class CacheClient implements ShopCache {
      */
     private void waitForCache(CountDownLatch signal) {
         try {
-            signal.await(ThreadLocalRandom.current().nextInt(20, 41), TimeUnit.MILLISECONDS);
+            // 跨实例重建没有本地通知，短暂超时后由外层重读缓存。
+            if (!signal.await(ThreadLocalRandom.current().nextInt(20, 41), TimeUnit.MILLISECONDS)) {
+                log.trace("等待缓存回填超时，重新检查缓存");
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(SystemMessageConstant.CACHE_WAIT_INTERRUPTED, e);

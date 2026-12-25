@@ -3,11 +3,10 @@ package com.ease2k.life.takeout.messaging;
 import com.ease2k.life.takeout.entity.Orders;
 import com.ease2k.life.takeout.mapper.OrderDetailMapper;
 import com.ease2k.life.takeout.message.MessageEnvelope;
-import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Optional;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -18,14 +17,25 @@ import java.util.UUID;
  * 将订单状态变化记入 Kafka Outbox，与业务状态在同一数据库事务提交。
  */
 @Service
-@RequiredArgsConstructor
 public class OrderEventService {
     static final String TOPIC = "order-events";
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
 
     private final MessagingProperties settings;
-    private final Optional<OutboxService> outbox;
+    private final @Nullable OutboxService outbox;
     private final OrderDetailMapper details;
+
+    /**
+     * 未启用消息组件时仍允许本地下单。
+     * @param settings 消息开关
+     * @param outbox 启用消息组件时提供的事务发件箱
+     * @param details 订单明细查询
+     */
+    public OrderEventService(MessagingProperties settings, @Nullable OutboxService outbox, OrderDetailMapper details) {
+        this.settings = settings;
+        this.outbox = outbox;
+        this.details = details;
+    }
 
     /**
      * 关闭时允许定时任务继续沿用原批量 SQL。
@@ -58,6 +68,6 @@ public class OrderEventService {
         String id = UUID.randomUUID().toString();
         var event = new MessageEnvelope(id, id, type, "ORDER", order.getId().toString(), 0, 1,
                 occurredAt.atZone(BUSINESS_ZONE).toInstant(), payload);
-        outbox.orElseThrow().save(event, MessageEnvelope.Destination.KAFKA, TOPIC, order.getId().toString());
+        java.util.Objects.requireNonNull(outbox).save(event, MessageEnvelope.Destination.KAFKA, TOPIC, order.getId().toString());
     }
 }

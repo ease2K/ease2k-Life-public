@@ -93,9 +93,11 @@ public class SetmealServiceImpl implements SetmealService {
                     + " && (#p0.name == null || #p0.name == '') && #p0.categoryId == null && #p0.status == null")
     public PageResult pageQuery(SetmealPageQueryDTO setmealPageQueryDTO) {
         PageQuerySupport.validate(setmealPageQueryDTO.getPage(), setmealPageQueryDTO.getPageSize());
-        PageHelper.startPage(setmealPageQueryDTO.getPage(), setmealPageQueryDTO.getPageSize());
-        Page<SetmealVO> page = setmealMapper.pageQuery(setmealPageQueryDTO);
-        return new PageResult(page.getTotal(), page.getResult());
+        // Mapper 抛异常时也要清除当前线程的分页上下文。
+        try (var scope = PageHelper.startPage(setmealPageQueryDTO.getPage(), setmealPageQueryDTO.getPageSize());
+             Page<SetmealVO> page = setmealMapper.pageQuery(setmealPageQueryDTO)) {
+            return new PageResult(page.getTotal(), page.getResult());
+        }
     }
 
     /**
@@ -228,7 +230,7 @@ public class SetmealServiceImpl implements SetmealService {
     public List<Setmeal> list(Setmeal setmeal) {
         List<Setmeal> setmeals = setmealMapper.list(setmeal);
         // 高频操作仅在调试时记录。
-        log.debug("来源=数据库 缓存={} 键={}", SetmealCache.LIST, setmeal == null ? null : setmeal.getCategoryId());
+        log.debug("套餐列表 来源=数据库 缓存={} 键={}", SetmealCache.LIST, setmeal == null ? null : setmeal.getCategoryId());
         return setmeals;
     }
 
@@ -252,7 +254,7 @@ public class SetmealServiceImpl implements SetmealService {
     @Cacheable(sync = true, cacheNames = SetmealCache.DETAIL, key = "#p0", condition = "#p0 != null")
     public List<DishItemVO> getDishItemById(Long id) {
         List<DishItemVO> dishes = setmealDishMapper.getDishItemBySetmealId(id);
-        log.debug("来源=数据库 缓存={} 键={}", SetmealCache.DETAIL, id);
+        log.debug("套餐详情 来源=数据库 缓存={} 键={}", SetmealCache.DETAIL, id);
         return dishes;
     }
 

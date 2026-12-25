@@ -40,8 +40,8 @@ public class MessagingConfig {
      * @return 当前应用的消息路由
      */
     @Bean
-    OrderRouting orderRouting(java.util.Optional<OrderRouting.Ownership> ownership) {
-        return new OrderRouting(ownership);
+    OrderRouting orderRouting(org.springframework.beans.factory.ObjectProvider<OrderRouting.Ownership> ownership) {
+        return new OrderRouting(java.util.Optional.ofNullable(ownership.getIfAvailable()));
     }
 
     /**

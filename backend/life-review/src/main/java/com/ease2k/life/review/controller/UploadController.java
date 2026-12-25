@@ -15,6 +15,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.UUID;
 
 /**
@@ -79,8 +80,9 @@ public class UploadController {
      * 为探店图片生成存储路径
      * @param originalFilename 原始文件名
      * @return 保留原文件后缀的相对路径
+     * @throws IOException 上传目录创建失败
      */
-    private String createNewFileName(String originalFilename) {
+    private String createNewFileName(String originalFilename) throws IOException {
         String suffix = StrUtil.subAfter(originalFilename, ".", true);
         String name = UUID.randomUUID().toString();
         int hash = name.hashCode();
@@ -88,9 +90,8 @@ public class UploadController {
         int d1 = hash & 0xF;
         int d2 = (hash >> 4) & 0xF;
         File dir = new File(imageUploadDir, StrUtil.format("/blogs/{}/{}", d1, d2));
-        if (!dir.exists()) {
-            dir.mkdirs();
-        }
+        // 允许并发创建同一目录，失败时沿用上传异常处理。
+        Files.createDirectories(dir.toPath());
         return StrUtil.format("/blogs/{}/{}/{}.{}", d1, d2, name, suffix);
     }
 }

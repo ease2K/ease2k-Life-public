@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -43,6 +44,7 @@ public class Orders implements Serializable {
     public static final Integer DELIVERY_IMMEDIATE = 1; // 立即配送
     public static final Integer DELIVERY_RESERVED = 0; // 预约配送
 
+    @Serial
     private static final long serialVersionUID = 1L;
 
     private Long id;

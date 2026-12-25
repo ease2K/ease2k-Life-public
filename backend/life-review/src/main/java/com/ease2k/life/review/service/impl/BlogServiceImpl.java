@@ -189,14 +189,14 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
                 page.setHasMore(false);
                 break;
             }
-            List<Long> ids = entries.stream().limit(size).map(entry -> Long.valueOf(entry.getValue())).toList();
+            List<Long> ids = entries.stream().limit(size).map(entry -> Long.valueOf(Objects.requireNonNull(entry.getValue()))).toList();
             Map<Long, Blog> visible = baseMapper.visibleFeed(user, ids).stream()
                     .collect(Collectors.toMap(Blog::getId, Function.identity()));
             int scanned = 0;
             for (var entry : entries) {
                 if (scanned == size || records.size() == size) break;
                 // 游标跟随已扫描的成员，同分跨页时累计偏移，时间变化后重新计数。
-                long time = entry.getScore().longValue();
+                long time = Objects.requireNonNull(entry.getScore()).longValue();
                 offset = time == last ? offset + 1 : 1;
                 last = time;
                 Blog blog = visible.get(ids.get(scanned++));

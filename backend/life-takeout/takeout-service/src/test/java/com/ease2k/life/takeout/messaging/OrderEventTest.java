@@ -14,7 +14,6 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -68,7 +67,7 @@ class OrderEventTest {
         var outbox = mock(OutboxService.class);
         var order = Orders.builder().id(1L).status(1).payStatus(0).phone("private")
                 .amount(new BigDecimal("10.01")).remark("private").build();
-        new OrderEventService(settings, Optional.of(outbox), null)
+        new OrderEventService(settings, outbox, null)
                 .record(order, "ORDER_CREATED", null, LocalDateTime.now());
         var event = ArgumentCaptor.forClass(MessageEnvelope.class);
         verify(outbox).save(event.capture(), eq(MessageEnvelope.Destination.KAFKA), eq("order-events"), eq("1"));

@@ -191,14 +191,16 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Override
     public PageResult pageQuery(EmployeePageQueryDTO employeePageQueryDTO) {
         PageQuerySupport.validate(employeePageQueryDTO.getPage(), employeePageQueryDTO.getPageSize());
-        PageHelper.startPage(employeePageQueryDTO.getPage(), employeePageQueryDTO.getPageSize());
-        Page<Employee> page = employeeMapper.pageQuery(employeePageQueryDTO);
-        // 列表和登录使用同一角色判断，拥有全部业务权限的员工仍不能管理员工。
-        page.forEach(employee -> {
-            employee.setRole(AdminPermission.owner(employee) ? "OWNER" : "STAFF");
-            employee.setPermissions(AdminPermission.businessPermissionsOf(employee));
-        });
-        return new PageResult(page.getTotal(), page.getResult());
+        // Mapper 抛异常时也要清除当前线程的分页上下文。
+        try (var scope = PageHelper.startPage(employeePageQueryDTO.getPage(), employeePageQueryDTO.getPageSize());
+             Page<Employee> page = employeeMapper.pageQuery(employeePageQueryDTO)) {
+            // 列表和登录使用同一角色判断，拥有全部业务权限的员工仍不能管理员工。
+            page.forEach(employee -> {
+                employee.setRole(AdminPermission.owner(employee) ? "OWNER" : "STAFF");
+                employee.setPermissions(AdminPermission.businessPermissionsOf(employee));
+            });
+            return new PageResult(page.getTotal(), page.getResult());
+        }
     }
 
     /**

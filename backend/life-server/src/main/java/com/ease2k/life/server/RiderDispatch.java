@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Objects;
 import java.util.List;
 import java.util.Map;
 
@@ -50,7 +51,7 @@ public class RiderDispatch {
                     """, Long.class, employee, shop, input.capacity()).isEmpty()) throw new DispatchException(PROFILE);
         var active = db.queryForList("SELECT active_count FROM life_rider WHERE employee_id=? AND merchant_id=? FOR UPDATE",
                 Integer.class, employee, shop);
-        if (!active.isEmpty() && active.getFirst() > 0) throw new DispatchException(BUSY);
+        if (!active.isEmpty() && Objects.requireNonNull(active.getFirst()) > 0) throw new DispatchException(BUSY);
         if (input.capacity() == 0) {
             db.update("DELETE FROM life_rider WHERE employee_id=? AND merchant_id=?", employee, shop);
         } else if (active.isEmpty()) {

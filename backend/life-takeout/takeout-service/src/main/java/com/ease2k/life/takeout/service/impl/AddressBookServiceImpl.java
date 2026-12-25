@@ -7,7 +7,6 @@ import com.ease2k.life.takeout.entity.AddressBook;
 import com.ease2k.life.takeout.exception.AddressBookBusinessException;
 import com.ease2k.life.takeout.mapper.AddressBookMapper;
 import com.ease2k.life.takeout.service.AddressBookService;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -15,7 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 @Service
-@Slf4j
 @RequiredArgsConstructor
 public class AddressBookServiceImpl implements AddressBookService {
     private static final String ADDRESS_NOT_FOUND = "地址不存在";

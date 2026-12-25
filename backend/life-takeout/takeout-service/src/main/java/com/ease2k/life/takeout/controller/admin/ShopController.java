@@ -45,7 +45,7 @@ public class ShopController {
     @GetMapping("/status")
     @RequiresAdminPermission(AdminPermission.ACCOUNT)
     public Result<Integer> getStatus() {
-        Integer status = shopStatusService.manualStatus();
+        int status = shopStatusService.manualStatus();
         // 高频操作仅在调试时记录。
         log.debug("获取商店状态: {}", status == 1 ? "营业中" : "打烊中");
         return Result.success(status);

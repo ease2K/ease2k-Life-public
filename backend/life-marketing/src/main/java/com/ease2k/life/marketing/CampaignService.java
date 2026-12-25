@@ -8,6 +8,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Objects;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Map;
@@ -60,7 +61,7 @@ public class CampaignService {
                        COALESCE(s.returnedCount,0) AS returnedCount,COALESCE(s.cost,0) AS cost
                 FROM current_page p LEFT JOIN stats s ON s.coupon_id=p.id ORDER BY p.id DESC
                 """, shop, page.size(), page.offset());
-        return Map.of("total", total, "records", rows);
+        return Map.of("total", Objects.requireNonNull(total), "records", rows);
     }
 
     /**
@@ -78,7 +79,7 @@ public class CampaignService {
                 VALUES(?,?,?,?,?,?,?,?,'DRAFT')
                 """, shop, input.title().strip(), input.minimum(), input.discount(), input.quantity(),
                 input.budget(), input.starts(), input.expires());
-        long id = db.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        long id = Objects.requireNonNull(db.queryForObject("SELECT LAST_INSERT_ID()", Long.class));
         audit(shop, id, "CREATE");
         return id;
     }
