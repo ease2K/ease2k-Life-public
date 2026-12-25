@@ -1,6 +1,16 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-25",
+    "items": [
+      {
+        "kind": "修复",
+        "tone": "fixed",
+        "text": "修复部分电脑浏览器进入确认订单或填写详细地址时页面卡死的问题。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-24",
     "items": [
       {

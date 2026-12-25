@@ -1,5 +1,5 @@
 import Taro, { useDidShow, useDidHide, useUnload } from '@tarojs/taro'
-import { View, Button, Text, Textarea } from '@tarojs/components'
+import { View, Button, Text } from '@tarojs/components'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useComputed, useSignal } from '@preact/signals-react'
 import { useEffect, useRef } from 'react'
@@ -367,16 +367,18 @@ export default function CheckoutPage() {
             </View>
             <View className="order-field">
               <Text>备注（选填）</Text>
-              <Textarea
+              {/* H5 使用原生文本框，避免高度受限时 Taro 反复测量行数阻塞页面。 */}
+              <textarea
+                aria-label="备注（选填）"
                 className="order-input order-remark"
                 placeholder="如少盐、不要葱"
-                maxlength={120}
+                maxLength={120}
                 value={remark.value}
                 disabled={submitting.value}
-                onInput={(event) => {
-                  remark.value = event.detail.value
+                onChange={(event) => {
+                  remark.value = event.currentTarget.value
                 }}
-              ></Textarea>
+              />
             </View>
           </View>
           <View className="order-panel" aria-labelledby="summary-title">

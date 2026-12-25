@@ -803,6 +803,7 @@ body {
 }
 
 .order-field .order-remark {
+  box-sizing: border-box;
   min-height: 98px;
   resize: vertical;
 }

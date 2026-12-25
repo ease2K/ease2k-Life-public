@@ -1,5 +1,5 @@
 import Taro, { useLoad, useDidShow } from '@tarojs/taro'
-import { View, Button, Text, Input, Textarea } from '@tarojs/components'
+import { View, Button, Text, Input } from '@tarojs/components'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useComputed, useSignal } from '@preact/signals-react'
 import {
@@ -295,15 +295,17 @@ export default function AddressPage() {
           </View>
           <View className="order-field">
             <Text>详细地址</Text>
-            <Textarea
+            {/* H5 使用原生文本框，避免高度受限时 Taro 反复测量行数阻塞页面。 */}
+            <textarea
+              aria-label="详细地址"
               className="order-input order-remark"
               placeholder="小区、楼栋和门牌号"
-              maxlength={120}
+              maxLength={120}
               value={form.value.detail}
-              onInput={(event) => {
-                form.value = { ...form.value, detail: event.detail.value }
+              onChange={(event) => {
+                form.value = { ...form.value, detail: event.currentTarget.value }
               }}
-            ></Textarea>
+            />
           </View>
           {error.value ? (
             <View className="life-error" role="alert">
