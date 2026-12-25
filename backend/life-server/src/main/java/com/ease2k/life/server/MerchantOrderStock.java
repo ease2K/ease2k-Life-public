@@ -2,6 +2,7 @@ package com.ease2k.life.server;
 
 import com.ease2k.life.takeout.entity.OrderDetail;
 import com.ease2k.life.takeout.service.OrderStock;
+import java.util.Objects;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -76,8 +77,8 @@ public class MerchantOrderStock implements OrderStock {
             var rows = db.queryForList(sql, args.toArray());
             if (rows.size() != batch.size()) throw new StockException(StockMessageConstant.SHORTAGE);
             for (var row : rows) {
-                long product = ((Number) row.get("product_id")).longValue();
-                long available = ((Number) row.get("available")).longValue();
+                long product = ((Number) Objects.requireNonNull(row.get("product_id"))).longValue();
+                long available = ((Number) Objects.requireNonNull(row.get("available"))).longValue();
                 if (available != -1 && available < demand.get(product)) {
                     throw new StockException(StockMessageConstant.SHORTAGE);
                 }
@@ -96,7 +97,9 @@ public class MerchantOrderStock implements OrderStock {
     private void checkItem(long shop, String kind, long id, long number) {
         var rows = db.queryForList("SELECT available FROM life_stock WHERE merchant_id=? AND kind=? AND product_id=? FOR UPDATE",
                 Long.class, shop, kind, id);
-        if (rows.isEmpty() || (rows.getFirst() != -1 && rows.getFirst() < number)) {
+        // 缺失库存不能按无限库存处理，只有 -1 表示不限量。
+        Long available = rows.isEmpty() ? null : rows.getFirst();
+        if (available == null || (available != -1 && available < number)) {
             throw new StockException(StockMessageConstant.SHORTAGE);
         }
     }

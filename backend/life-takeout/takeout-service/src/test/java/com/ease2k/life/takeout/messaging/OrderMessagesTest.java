@@ -12,7 +12,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.Optional;
 
 import static com.ease2k.life.takeout.messaging.OrderMessages.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -47,7 +46,7 @@ class OrderMessagesTest {
     void onlyEnqueueWhenEnabled() {
         var events = mock(ApplicationEventPublisher.class);
         var outbox = mock(OutboxService.class);
-        var messages = new OrderMessages(events, Optional.of(new RabbitOrders(outbox)));
+        var messages = new OrderMessages(events, new RabbitOrders(outbox));
         var order = Orders.builder().id(7L).orderTime(LocalDateTime.now()).number("order-test").build();
         messages.created(order);
         messages.notifyMerchant(OrderNotice.newOrder(order, order.getNumber()));

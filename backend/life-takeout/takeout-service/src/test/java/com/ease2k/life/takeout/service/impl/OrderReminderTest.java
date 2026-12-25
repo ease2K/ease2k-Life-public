@@ -63,7 +63,7 @@ class OrderReminderTest {
     void prepareOrderService() {
         OrderQueryService queries = new OrderQueryService(orderMapper, null);
         // MQ 关闭时只发布一次本地事件。
-        var messages = new OrderMessages(events, java.util.Optional.empty());
+        var messages = new OrderMessages(events);
         OrderReminderService reminders = new OrderReminderService(queries, redis, messages, notifications);
         // 使用真实事务拦截器读取催单方法上的注解，数据库连接由测试模拟。
         TransactionInterceptor tx = new TransactionInterceptor();

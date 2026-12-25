@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Objects;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -97,7 +98,8 @@ public class DeliveryCouponService {
         if (!"PUBLISHED".equals(row.get("issue_state"))) {
             throw new VoucherException(VoucherMessageConstant.DELIVERY_UNAVAILABLE);
         }
-        if (((Number) row.get("remaining")).intValue() == 0) {
+        // 库存或预算无法计算时也禁止继续发券。
+        if (!(row.get("remaining") instanceof Number remaining) || remaining.intValue() == 0) {
             throw new VoucherException(VoucherMessageConstant.SOLD_OUT);
         }
         db.update("INSERT INTO life_coupon_claim(coupon_id,review_user,minimum,discount) VALUES(?,?,?,?)",
@@ -147,11 +149,11 @@ public class DeliveryCouponService {
                 customer, shop, couponId);
         if (claims.size() != 1) return Rejection.UNAVAILABLE;
         var claim = claims.getFirst();
-        if (subtotal.movePointRight(2).compareTo(new BigDecimal(claim.get("minimum").toString())) < 0) {
+        if (subtotal.movePointRight(2).compareTo(new BigDecimal(Objects.requireNonNull(claim.get("minimum")).toString())) < 0) {
             return Rejection.MINIMUM;
         }
         db.update("UPDATE life_coupon_claim SET state='LOCKED',order_number=? WHERE coupon_id=? AND review_user=?",
                 number, couponId, claim.get("review_user"));
-        return new Discount(new BigDecimal(claim.get("discount").toString()).movePointLeft(2));
+        return new Discount(new BigDecimal(Objects.requireNonNull(claim.get("discount")).toString()).movePointLeft(2));
     }
 }

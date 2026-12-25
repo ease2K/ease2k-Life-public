@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.Objects;
 import java.util.List;
 import java.util.Map;
 
@@ -144,7 +145,7 @@ public class MerchantApplicationService {
      */
     private PageData<Map<String, Object>> list(String columns, String where, PageRequest page, Object... args) {
         if (!page.isValid(50)) throw new OnboardingException(QUERY);
-        long count = db.queryForObject("SELECT COUNT(*)" + SOURCE + where, Long.class, args);
+        long count = Objects.requireNonNull(db.queryForObject("SELECT COUNT(*)" + SOURCE + where, Long.class, args));
         var params = java.util.Arrays.copyOf(args, args.length + 2);
         params[args.length] = page.size();
         params[args.length + 1] = page.offset();
@@ -168,7 +169,7 @@ public class MerchantApplicationService {
                 + " WHERE a.id=? AND a.state='PENDING' AND m.shop_id IS NULL", id);
         if (rows.isEmpty()) throw new OnboardingException(CHANGED);
         var row = rows.getFirst();
-        long shop = ((Number) row.get("shop_id")).longValue();
+        long shop = ((Number) Objects.requireNonNull(row.get("shop_id"))).longValue();
         if (!approve) {
             tx.executeWithoutResult(status -> {
                 if (!db.queryForList("SELECT shop_id FROM life_merchant WHERE shop_id=? FOR SHARE", shop).isEmpty()) {

@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Objects;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -152,6 +153,6 @@ public class OrderReviews {
                 + " (SELECT o.number FROM life_orders o WHERE o.id=r.order_id AND o.merchant_id=r.merchant_id) AS number" : "";
         List<Map<String, Object>> records = db.queryForList("SELECT " + FIELDS + extra + scope
                 + " ORDER BY r.created_at DESC,r.order_id DESC LIMIT ? OFFSET ?", shop, page.size(), page.offset());
-        return Map.of("total", summary.get("total"), "average", summary.get("average"), "records", records);
+        return Map.of("total", Objects.requireNonNull(summary.get("total")), "average", Objects.requireNonNull(summary.get("average")), "records", records);
     }
 }

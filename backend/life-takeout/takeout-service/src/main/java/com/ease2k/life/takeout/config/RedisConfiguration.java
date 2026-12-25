@@ -27,7 +27,6 @@ import com.ease2k.life.takeout.vo.SetmealVO;
 import com.ease2k.life.takeout.vo.TurnoverReportVO;
 import com.ease2k.life.takeout.vo.UserReportVO;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -55,7 +54,6 @@ import static java.util.Map.entry;
 @Configuration
 @EnableCaching
 @EnableConfigurationProperties(LocalCachePolicy.class)
-@Slf4j
 public class RedisConfiguration {
 
     /**

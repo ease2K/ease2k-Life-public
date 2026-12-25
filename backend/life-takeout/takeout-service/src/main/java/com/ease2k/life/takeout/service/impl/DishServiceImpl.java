@@ -99,9 +99,11 @@ public class DishServiceImpl implements DishService {
                     + " && (#p0.name == null || #p0.name == '') && #p0.categoryId == null && #p0.status == null")
     public PageResult pageQuery(DishPageQueryDTO dishPageQueryDTO) {
         PageQuerySupport.validate(dishPageQueryDTO.getPage(), dishPageQueryDTO.getPageSize());
-        PageHelper.startPage(dishPageQueryDTO.getPage(), dishPageQueryDTO.getPageSize());
-        Page<DishVO> page = dishMapper.pageQuery(dishPageQueryDTO);
-        return new PageResult(page.getTotal(), page.getResult());
+        // Mapper 抛异常时也要清除当前线程的分页上下文。
+        try (var scope = PageHelper.startPage(dishPageQueryDTO.getPage(), dishPageQueryDTO.getPageSize());
+             Page<DishVO> page = dishMapper.pageQuery(dishPageQueryDTO)) {
+            return new PageResult(page.getTotal(), page.getResult());
+        }
     }
 
     /**
@@ -155,7 +157,7 @@ public class DishServiceImpl implements DishService {
         BeanUtils.copyProperties(dish, dishVO);
         dishVO.setFlavors(flavors);
         // 高频操作仅在调试时记录。
-        log.debug("来源=数据库 缓存={} 键={}", DishCache.DETAIL, id);
+        log.debug("菜品详情 来源=数据库 缓存={} 键={}", DishCache.DETAIL, id);
         return dishVO;
     }
 
@@ -286,7 +288,7 @@ public class DishServiceImpl implements DishService {
             condition = "#p0 != null && #p0.categoryId != null"
                     + " && #p0.status == T(com.ease2k.life.takeout.constant.StatusConstant).ENABLE")
     public List<DishVO> listWithFlavor(Dish dish) {
-        log.debug("来源=数据库 缓存={} 键={}", DishCache.LIST, dish == null ? null : dish.getCategoryId());
+        log.debug("菜品列表 来源=数据库 缓存={} 键={}", DishCache.LIST, dish == null ? null : dish.getCategoryId());
         return withFlavors(dishMapper.list(dish));
     }
 

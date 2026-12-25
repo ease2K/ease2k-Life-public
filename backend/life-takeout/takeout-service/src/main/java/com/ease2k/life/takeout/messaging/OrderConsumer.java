@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.listener.api.ChannelAwareMessageListener;
 
+import java.util.Objects;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -27,26 +28,33 @@ class OrderConsumer implements ChannelAwareMessageListener {
 
     /**
      * 每次消费独立提交，确认失败交由 Broker 重投，避免在已提交后再次执行业务。
+     * @param message 投递的订单消息
+     * @param channel 手动确认通道
+     * @throws Exception 确认失败或退避被中断
      */
     @Override
     public void onMessage(Message message, Channel channel) throws Exception {
+        // 手动确认依赖有效通道，缺失时不能提前执行消费事务。
+        Objects.requireNonNull(channel);
         var properties = message.getMessageProperties();
         long tag = properties.getDeliveryTag();
         String body = new String(message.getBody(), StandardCharsets.UTF_8);
         String route = properties.getReceivedRoutingKey();
-        for (int attempt = 1; ; attempt++) {
+        // 首次立即消费，临时失败分别退避 250 和 500 毫秒，避免反复轮询。
+        var retries = java.util.List.of(250L, 500L).iterator();
+        while (true) {
             try {
                 outbox.consume("ease.order." + route, body, event -> process(route, event));
                 break;
             } catch (RuntimeException failure) {
                 // 非法格式直接隔离，其他异常最多执行三次。
-                if (attempt >= 3 || failure instanceof IllegalArgumentException
+                if (!retries.hasNext() || failure instanceof IllegalArgumentException
                         || failure instanceof tools.jackson.core.JacksonException) {
                     log.warn("订单任务进入失败队列，路由 {}，异常类型 {}", route, failure.getClass().getSimpleName());
                     channel.basicReject(tag, false);
                     return;
                 }
-                Thread.sleep(250L * attempt);
+                java.util.concurrent.TimeUnit.MILLISECONDS.sleep(retries.next());
             }
         }
         channel.basicAck(tag, false);

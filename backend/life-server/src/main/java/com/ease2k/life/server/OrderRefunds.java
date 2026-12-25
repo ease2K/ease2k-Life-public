@@ -10,6 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Objects;
 import java.math.BigDecimal;
 import java.util.Map;
 
@@ -130,7 +131,7 @@ public class OrderRefunds {
         var rows = db.queryForList("SELECT CAST(r.order_id AS CHAR) AS orderId,r.merchant_id AS shopId,"
                 + "o.number,o.amount AS paid," + FIELDS + scope
                 + " ORDER BY (r.state=?) DESC,r.created_at DESC,r.order_id DESC LIMIT ? OFFSET ?", args.toArray());
-        return Map.of("records", rows, "total", total);
+        return Map.of("records", rows, "total", Objects.requireNonNull(total));
     }
 
     /**

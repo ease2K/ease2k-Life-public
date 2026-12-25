@@ -139,7 +139,7 @@ public class PlatformShopService {
                 where += unopened ? " AND id NOT IN (:ids)" : " AND id IN (:ids)";
             }
         }
-        long total = review.queryForObject("SELECT COUNT(*)" + where, params, Long.class);
+        long total = Objects.requireNonNull(review.queryForObject("SELECT COUNT(*)" + where, params, Long.class));
         var rows = review.query("SELECT id,name,city,address" + where + " ORDER BY id LIMIT :size OFFSET :offset",
                 params, (rs, index) -> {
                     long id = rs.getLong("id");

@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import java.util.Objects;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Map;
@@ -73,7 +74,7 @@ public class MerchantAuditService {
             sql += " AND a.occurred_at<DATE_ADD(?, INTERVAL 1 DAY)";
             args.add(to);
         }
-        long total = db.queryForObject("SELECT COUNT(*)" + sql, Long.class, args.toArray());
+        long total = Objects.requireNonNull(db.queryForObject("SELECT COUNT(*)" + sql, Long.class, args.toArray()));
         args.add(pageSize);
         args.add(pagination.offset());
         var rows = db.queryForList("SELECT a.id,a.merchant_id AS shopId,a.actor_id AS actorId,e.username,"

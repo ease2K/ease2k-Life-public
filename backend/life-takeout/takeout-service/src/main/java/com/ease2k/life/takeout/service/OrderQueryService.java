@@ -60,9 +60,11 @@ public class OrderQueryService {
         Long userId = BaseContext.requireCurrentId();
         validateOrderPage(page, pageSize);
 
-        PageHelper.startPage(page, pageSize);
-        Page<Orders> orders = orderMapper.pageByUser(userId, status);
-        return new PageResult(orders.getTotal(), loadOrderPageRecords(orders));
+        // Mapper 抛异常时也要清除当前线程的分页上下文。
+        try (var scope = PageHelper.startPage(page, pageSize);
+             Page<Orders> orders = orderMapper.pageByUser(userId, status)) {
+            return new PageResult(orders.getTotal(), loadOrderPageRecords(orders));
+        }
     }
 
     /**
@@ -82,16 +84,18 @@ public class OrderQueryService {
             throw new OrderBusinessException(MessageConstant.ORDER_SEARCH_TIME_RANGE_INVALID);
         }
 
-        PageHelper.startPage(query.getPage(), query.getPageSize());
-        Page<Orders> orders = orderMapper.pageForAdmin(query);
-        List<OrderVO> records = loadOrderPageRecords(orders);
-        for (OrderVO record : records) {
-            String orderDishes = record.getOrderDetailList().stream()
-                    .map(detail -> detail.getName() + " × " + detail.getNumber())
-                    .collect(Collectors.joining("，"));
-            record.setOrderDishes(orderDishes);
+        // Mapper 抛异常时也要清除当前线程的分页上下文。
+        try (var scope = PageHelper.startPage(query.getPage(), query.getPageSize());
+             Page<Orders> orders = orderMapper.pageForAdmin(query)) {
+            List<OrderVO> records = loadOrderPageRecords(orders);
+            for (OrderVO record : records) {
+                String orderDishes = record.getOrderDetailList().stream()
+                        .map(detail -> detail.getName() + " × " + detail.getNumber())
+                        .collect(Collectors.joining("，"));
+                record.setOrderDishes(orderDishes);
+            }
+            return new PageResult(orders.getTotal(), records);
         }
-        return new PageResult(orders.getTotal(), records);
     }
 
     /**

@@ -85,13 +85,25 @@ class ServiceExceptionHandlingTest {
     @BeforeEach
     void prepareOrderService() {
         orderService = new OrderServiceImpl(orderMapper, orderDetailMapper, addressBookMapper, shoppingCartMapper,
-                new OrderMessages(event -> {}, java.util.Optional.empty()), org.mockito.Mockito.mock(com.ease2k.life.takeout.messaging.OrderEventService.class), null, new OrderPricingService(checkoutMapper),
+                new OrderMessages(event -> {}), org.mockito.Mockito.mock(com.ease2k.life.takeout.messaging.OrderEventService.class), null, new OrderPricingService(checkoutMapper),
                 new OrderQueryService(orderMapper, orderDetailMapper), null);
     }
 
     @AfterEach
     void clearCurrentUser() {
         BaseContext.removeCurrentId();
+    }
+
+    /**
+     * 模拟 Mapper 在分页拦截器接管前失败，检查同一线程的后续查询不受影响。
+     */
+    @Test
+    void clearsPageWhenOrderLookupFails() {
+        BaseContext.setCurrentId(USER_ID);
+        var failure = new IllegalStateException();
+        when(orderMapper.pageByUser(USER_ID, null)).thenThrow(failure);
+        assertThatThrownBy(() -> orderService.historyOrders(1, 10, null)).isSameAs(failure);
+        assertThat(PageHelper.getLocalPage()).isNull();
     }
 
     /**
