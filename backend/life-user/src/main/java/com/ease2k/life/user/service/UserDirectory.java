@@ -9,14 +9,7 @@ import java.util.List;
  */
 public interface UserDirectory {
     /**
-     * 在调用方的点评事务内锁定当前用户。
-     * @param id 当前用户编号
-     * @return 是否锁定成功
-     */
-    boolean lockForFollow(Long id);
-
-    /**
-     * 判断关注目标是否存在。
+     * 判断关注操作涉及的用户是否存在。
      * @param id 目标用户编号
      * @return 用户是否存在
      */

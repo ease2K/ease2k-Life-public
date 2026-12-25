@@ -16,7 +16,7 @@ public interface FollowService extends IService<Follow> {
      * @param id 对方用户 ID
      * @param following 是否关注
      * @return 操作后的关注状态
-     * @throws com.ease2k.life.review.exception.FollowException 自关注、用户不存在或写入失败
+     * @throws com.ease2k.life.review.exception.FollowException 自关注或用户不存在
      */
     boolean change(Long id, boolean following);
 

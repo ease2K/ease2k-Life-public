@@ -11,5 +11,4 @@ public final class FollowMessageConstant {
 
     public static final String SELF = "不能关注自己";
     public static final String MISSING = "用户不存在";
-    public static final String FAILED = "关注操作失败，请稍后重试";
 }

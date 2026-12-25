@@ -11,14 +11,6 @@ import org.apache.ibatis.annotations.Update;
  */
 public interface UserMapper extends BaseMapper<User> {
     /**
-     * 通过用户主键串行化同一账号的关注写入，兼容关系表没有唯一键的旧库
-     * @param user 当前用户 ID
-     * @return 锁定的用户 ID，用户已删除时为空
-     */
-    @Select("SELECT id FROM tb_user WHERE id = #{user} FOR UPDATE")
-    Long lockUser(Long user);
-
-    /**
      * 从点评主库校验令牌版本，封禁或用户已不存在时不授权。
      * @param id 点评用户编号
      * @return 有效版本，封禁或不存在时为空

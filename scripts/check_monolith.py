@@ -144,10 +144,12 @@ def check_blog_likes(mysql_port, redis_port, redis, query):
 
     # 混合请求和计数回滚是点赞死锁修复的回归场景，不能只核对总数。
     required = ("concurrentLikes", "concurrentToggles", "mixedLikeRequests",
-                "failedAdjustmentRollsBackRemoval", "databaseFallback")
+                "failedAdjustmentRollsBackRemoval", "databaseFallback",
+                "followAndDeliver", "followWithoutUserLock", "followReplayPreservesRecord",
+                "mixedFollowRequests", "scrollTies")
     check_review(mysql_port, redis_port, "BlogControllerTest,BlogIntegrationTest",
                  {"review.BlogControllerTest": (2, ()),
-                  "review.BlogIntegrationTest": (17, required)})
+                  "review.BlogIntegrationTest": (20, required)})
     # 停止本轮缓存后重跑降级场景，不能复用在线阶段的同名报告。
     shutdown(redis)
     check_review(mysql_port, redis_port, "BlogIntegrationTest#databaseFallback",

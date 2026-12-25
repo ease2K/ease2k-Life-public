@@ -22,6 +22,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -52,6 +53,7 @@ class BlogIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired StringRedisTemplate redis;
     @Autowired FollowService follows;
+    @Autowired TransactionTemplate tx;
     @Autowired BlogService blogs;
     @Autowired JdbcTemplate sql;
     @Autowired BlogLikeMapper likes;
@@ -397,6 +399,93 @@ class BlogIntegrationTest {
         login(1);
         mvc.perform(put("/blog/like/" + id).param("liked", "false")).andExpect(jsonPath("$.data.liked").value(0));
         assertThat(blogs.firstLikes(id)).isEmpty();
+    }
+
+    /**
+     * 在另一事务持有发起人行锁时完成关注与取关，验证写入不再串行锁定账号。
+     */
+    @Test
+    void followWithoutUserLock() {
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            tx.executeWithoutResult(status -> {
+                assertThat(sql.queryForObject("SELECT id FROM tb_user WHERE id=2 FOR UPDATE", Long.class))
+                        .isEqualTo(2L);
+                var result = pool.submit(() -> {
+                    login(2);
+                    try {
+                        return follows.change(6L, true) && !follows.change(6L, false);
+                    } finally {
+                        UserHolder.removeUser();
+                    }
+                });
+                // 超时后先退出外层事务释放锁，再关闭线程池。
+                assertThat(result).succeedsWithin(5, TimeUnit.SECONDS).isEqualTo(true);
+            });
+        } finally {
+            sql.update("DELETE FROM tb_follow WHERE user_id=2 AND follow_user_id=6");
+        }
+    }
+
+    /**
+     * 重放关注请求保留历史关系，同时允许清理目标账号已消失的旧关系。
+     * @throws Exception 接口调用失败
+     */
+    @Test
+    void followReplayPreservesRecord() throws Exception {
+        try {
+            sql.update("INSERT INTO tb_follow(user_id,follow_user_id,create_time) VALUES(6,2,'2020-01-01'),(6,0,NOW())");
+            String relation = "SELECT id,create_time FROM tb_follow WHERE user_id=6 AND follow_user_id=2";
+            var before = sql.queryForMap(relation);
+            login(6);
+            mvc.perform(put("/follow/2/true")).andExpect(jsonPath("$.data").value(true));
+            assertThat(sql.queryForMap(relation)).isEqualTo(before);
+            login(6);
+            mvc.perform(put("/follow/0/false")).andExpect(jsonPath("$.data").value(false));
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM tb_follow WHERE user_id=6 AND follow_user_id=0",
+                    Integer.class)).isZero();
+            login(0);
+            mvc.perform(put("/follow/2/true")).andExpect(jsonPath("$.errorMsg").value(FollowMessageConstant.MISSING));
+        } finally {
+            sql.update("DELETE FROM tb_follow WHERE (user_id=6 AND follow_user_id IN (0,2)) OR (user_id=0 AND follow_user_id=2)");
+        }
+    }
+
+    /**
+     * 同一关系并发关注和取关时，以最后一次已完成的串行请求确定最终状态。
+     * @throws Exception 并发任务执行失败或超时
+     */
+    @Test
+    void mixedFollowRequests() throws Exception {
+        try (var pool = Executors.newFixedThreadPool(6)) {
+            var start = new CyclicBarrier(6);
+            var tasks = new ArrayList<Future<Boolean>>();
+            for (int i = 0; i < 6; i++) {
+                boolean target = i % 2 == 0;
+                tasks.add(pool.submit(() -> {
+                    login(2);
+                    try {
+                        start.await(5, TimeUnit.SECONDS);
+                        return follows.change(1L, target);
+                    } finally {
+                        UserHolder.removeUser();
+                    }
+                }));
+            }
+            for (int i = 0; i < tasks.size(); i++) {
+                assertThat(tasks.get(i).get(10, TimeUnit.SECONDS)).isEqualTo(i % 2 == 0);
+            }
+            // 并发提交次序不固定，先验证唯一性，再检查显式设置后的持久化状态。
+            String count = "SELECT COUNT(*) FROM tb_follow WHERE user_id=2 AND follow_user_id=1";
+            assertThat(sql.queryForObject(count, Integer.class)).isBetween(0, 1);
+            login(2);
+            assertThat(follows.change(1L, true)).isTrue();
+            assertThat(sql.queryForObject(count, Integer.class)).isOne();
+            assertThat(follows.change(1L, false)).isFalse();
+            assertThat(sql.queryForObject(count, Integer.class)).isZero();
+        } finally {
+            UserHolder.removeUser();
+            sql.update("DELETE FROM tb_follow WHERE user_id=2 AND follow_user_id=1");
+        }
     }
 
     /**

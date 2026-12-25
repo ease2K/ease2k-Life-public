@@ -31,23 +31,22 @@ public class FollowServiceImpl extends ServiceImpl<FollowMapper, Follow> impleme
      * @param id 对方用户 ID
      * @param following 是否关注
      * @return 操作后的关注状态
-     * @throws FollowException 自关注、用户不存在或写入失败
+     * @throws FollowException 自关注或用户不存在
      */
     @Override
     @Transactional("reviewTransactionManager")
     public boolean change(Long id, boolean following) {
         Long user = UserHolder.getUser().getId();
         if (user.equals(id)) throw new FollowException(SELF);
-        if (!users.lockForFollow(user)) throw new FollowException(MISSING);
+        if (!users.existsById(user)) throw new FollowException(MISSING);
         if (!following) {
-            // 一次清除旧库中可能重复的关系，也允许清理已注销账号。
+            // 取关只校验发起人，允许清理已注销账号的关系。
             lambdaUpdate().eq(Follow::getUserId, user).eq(Follow::getFollowUserId, id).remove();
             return false;
         }
         if (!users.existsById(id)) throw new FollowException(MISSING);
-        if (!isFollowing(id) && !save(new Follow().setUserId(user).setFollowUserId(id))) {
-            throw new FollowException(FAILED);
-        }
+        // 唯一键处理并发重复关注，无变化时影响行数可能为零，仍视为已关注。
+        baseMapper.ensureFollowing(user, id);
         return true;
     }
 

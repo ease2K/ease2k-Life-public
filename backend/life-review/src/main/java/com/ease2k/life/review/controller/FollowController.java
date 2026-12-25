@@ -25,7 +25,7 @@ public class FollowController {
      * @param id 对方用户 ID
      * @param following 是否关注
      * @return 操作后的关注状态
-     * @throws com.ease2k.life.review.exception.FollowException 自关注、用户不存在或写入失败
+     * @throws com.ease2k.life.review.exception.FollowException 自关注或用户不存在
      */
     @PutMapping("/{id}/{following}")
     public Result change(@PathVariable Long id, @PathVariable boolean following) {

@@ -5,8 +5,6 @@ import com.ease2k.life.user.dto.UserDTO;
 import com.ease2k.life.user.entity.User;
 import com.ease2k.life.user.mapper.UserMapper;
 import com.ease2k.life.user.service.UserDirectory;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -15,24 +13,13 @@ import java.util.List;
  */
 public abstract class UserRecords extends ServiceImpl<UserMapper, User> implements UserDirectory {
     /**
-     * 与关注写入共用点评事务，防止用户行锁提前释放。
-     * @param id 当前用户编号
-     * @return 用户存在并成功加锁时为真
-     */
-    @Override
-    @Transactional(transactionManager = "reviewTransactionManager", propagation = Propagation.MANDATORY)
-    public boolean lockForFollow(Long id) {
-        return baseMapper.lockUser(id) != null;
-    }
-
-    /**
-     * 校验关注目标是否存在，避免返回账号私有资料。
+     * 校验关注操作涉及的用户是否存在，避免返回账号私有资料。
      * @param id 目标用户编号
      * @return 是否存在该用户
      */
     @Override
     public boolean existsById(Long id) {
-        return getById(id) != null;
+        return lambdaQuery().eq(User::getId, id).exists();
     }
 
     /**

@@ -14,7 +14,14 @@ import java.util.List;
 public interface FollowMapper extends BaseMapper<Follow> {
 
     /**
-     * 两份关注关系取交集，历史重复记录按用户去重
+     * 按关注关系唯一键写入，重复请求保留原主键和首次关注时间。
+     * @param user 发起关注的用户 ID
+     * @param target 被关注的用户 ID
+     */
+    void ensureFollowing(@Param("user") Long user, @Param("target") Long target);
+
+    /**
+     * 两份关注关系取交集
      * @param user 当前用户 ID
      * @param other 对方 ID
      * @return 共同关注的用户公开资料
@@ -26,6 +33,6 @@ public interface FollowMapper extends BaseMapper<Follow> {
      * @param author 作者 ID
      * @return 去重的收件人 ID
      */
-    @Select("SELECT DISTINCT user_id FROM tb_follow WHERE follow_user_id = #{author}")
+    @Select("SELECT user_id FROM tb_follow WHERE follow_user_id = #{author}")
     List<Long> fans(Long author);
 }
