@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.redis.core.script.RedisScript;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -86,7 +87,7 @@ class ShopDetailTest {
 
         ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> ttl = ArgumentCaptor.forClass(String.class);
-        verify(redis).execute(any(RedisScript.class), eq(List.of(TOKEN, KEY)), anyString(), json.capture(), ttl.capture());
+        verify(redis).execute(ArgumentMatchers.<RedisScript<Long>>notNull(), eq(List.of(TOKEN, KEY)), anyString(), json.capture(), ttl.capture());
         assertThat(json.getValue()).doesNotContain("services", "TAKEOUT", "5174");
         assertThat(Long.parseLong(ttl.getValue())).isBetween(1_800_000L, 1_980_000L);
         when(values.get(KEY)).thenReturn(json.getValue());
@@ -112,7 +113,7 @@ class ShopDetailTest {
                     .andExpect(result -> assertThat(result.getResolvedException()).isInstanceOf(ShopException.class));
         }
         verify(mapper).selectById(1L);
-        verify(redis).execute(any(RedisScript.class), eq(List.of(TOKEN, KEY)), anyString(), eq(""), eq("120000"));
+        verify(redis).execute(ArgumentMatchers.<RedisScript<Long>>notNull(), eq(List.of(TOKEN, KEY)), anyString(), eq(""), eq("120000"));
     }
 
     /**

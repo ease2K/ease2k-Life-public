@@ -113,6 +113,8 @@ public class SeckillConsumer {
                 recover();
             }
             // 有新订单立即返回，空闲时按配置短暂阻塞，定期回到待确认消息的接管流程。
+            // Spring Data 只提供泛型可变参数接口，这里仅读取一个字符串键的流。
+            @SuppressWarnings("unchecked")
             var batch = stream.read(consumer, StreamReadOptions.empty().count(50).block(Duration.ofMillis(blockMs)),
                     StreamOffset.create(STREAM, ReadOffset.lastConsumed()));
             if (batch != null) batch.forEach(this::consume);

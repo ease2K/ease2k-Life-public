@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.springframework.core.ResolvableType;
 import org.springframework.kafka.core.KafkaTemplate;
 import java.time.Duration;
 import java.util.List;
@@ -136,7 +137,10 @@ class OrderKafkaIT {
             consumer.assign(List.of(partition));
             consumer.seek(partition, consumer.endOffsets(List.of(partition)).get(partition));
             String key = UUID.randomUUID().toString();
-            context.getBean(KafkaTemplate.class).send("order-events", key, "{}").get();
+            // 按生产者的键值类型获取模板，直接投递无法解析的事件。
+            var type = ResolvableType.forClassWithGenerics(KafkaTemplate.class,
+                    String.class, String.class);
+            context.<KafkaTemplate<String, String>>getBeanProvider(type).getObject().send("order-events", key, "{}").get();
             int found = 0;
             for (int i = 0; i < 40 && found < 2; i++) {
                 for (var record : consumer.poll(Duration.ofMillis(500))) {

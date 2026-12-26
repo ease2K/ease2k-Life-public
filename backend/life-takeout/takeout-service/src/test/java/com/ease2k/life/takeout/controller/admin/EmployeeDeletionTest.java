@@ -191,7 +191,7 @@ class EmployeeDeletionTest {
                 .andExpect(jsonPath("$.code").value(1))
                 .andExpect(jsonPath("$.data.initialPassword").isString())
                 .andReturn().getResponse().getContentAsString();
-        return mapper.readTree(response).path("data").path("initialPassword").asText();
+        return mapper.readTree(response).path("data").path("initialPassword").asString();
     }
 
     private void assertInitialPassword(String password, String storedHash) {

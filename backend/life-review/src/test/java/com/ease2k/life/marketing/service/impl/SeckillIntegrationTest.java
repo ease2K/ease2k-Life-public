@@ -163,6 +163,19 @@ class SeckillIntegrationTest {
     }
 
     /**
+     * 以指定消费者读取一条新消息，保留未确认状态供重放与接管测试使用。
+     * @param name 消费者名称
+     * @return 订单消息
+     */
+    private MapRecord<String, String, String> readOne(String name) {
+        // Spring Data 的泛型可变参数只传入一个字符串流偏移量。
+        @SuppressWarnings("unchecked")
+        var records = redis.<String, String>opsForStream().read(Consumer.from(GROUP, name),
+                StreamReadOptions.empty().count(1), StreamOffset.create(SeckillQueue.STREAM, ReadOffset.lastConsumed()));
+        return records.getFirst();
+    }
+
+    /**
      * 手动重复消费同一条消息，验证库存只扣一次、限购生效且其他用户无法查询订单
      */
     @Test
@@ -174,9 +187,7 @@ class SeckillIntegrationTest {
         String id = (String) orders.seckill(v).getData();
         assertThat(queue.state(v, Long.valueOf(id))).isEqualTo("PENDING");
         assertThatThrownBy(() -> orders.seckill(v)).hasMessage(DUPLICATE);
-        var stream = redis.<String, String>opsForStream();
-        var message = stream.read(Consumer.from(GROUP, "test"), StreamReadOptions.empty().count(1),
-                StreamOffset.create(SeckillQueue.STREAM, ReadOffset.lastConsumed())).getFirst();
+        var message = readOne("test");
         worker.consume(message);
         worker.consume(message);
         assertThat(mapper.findStock(v)).isOne();
@@ -223,9 +234,7 @@ class SeckillIntegrationTest {
         Long v = sale(1, -1, 5);
         String id = queue.reserve(7L, v);
         sql.update("INSERT INTO tb_voucher_order(id, user_id, voucher_id) VALUES (?, 7, ?)", v, v);
-        var message = redis.<String, String>opsForStream().read(Consumer.from(GROUP, "race"),
-                StreamReadOptions.empty().count(1),
-                StreamOffset.create(SeckillQueue.STREAM, ReadOffset.lastConsumed())).getFirst();
+        var message = readOne("race");
         racingConsumer(v).consume(message);
         assertThat(queue.state(7L, Long.valueOf(id))).isEqualTo("DUPLICATE");
         worker.consume(message);
@@ -265,8 +274,7 @@ class SeckillIntegrationTest {
         Long voucher = sale(1, -1, 5);
         String id = queue.reserve(7L, voucher);
         var stream = redis.<String, String>opsForStream();
-        var message = stream.read(Consumer.from(GROUP, "contended"), StreamReadOptions.empty().count(1),
-                StreamOffset.create(SeckillQueue.STREAM, ReadOffset.lastConsumed())).getFirst();
+        var message = readOne("contended");
         var lock = locks.getLock(SeckillConsumer.lockKey(7L, voucher));
         lock.lock();
         try {
@@ -294,8 +302,7 @@ class SeckillIntegrationTest {
         Long v = sale(1, -1, 5);
         String id = queue.reserve(9L, v);
         var stream = redis.<String, String>opsForStream();
-        stream.read(Consumer.from(GROUP, "offline"), StreamReadOptions.empty().count(1),
-                StreamOffset.create(SeckillQueue.STREAM, ReadOffset.lastConsumed()));
+        readOne("offline");
         var replacement = new SeckillConsumer(redis, tx, mapper, queue, locks);
         org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(18)).untilAsserted(() -> {
             replacement.poll();
@@ -322,7 +329,7 @@ class SeckillIntegrationTest {
         UserHolder.saveUser(user);
         String body = mvc.perform(post("/voucher-order/seckill/" + v))
                 .andExpect(jsonPath("$.data").isString()).andReturn().getResponse().getContentAsString();
-        String id = new tools.jackson.databind.ObjectMapper().readTree(body).get("data").asText();
+        String id = new tools.jackson.databind.ObjectMapper().readTree(body).get("data").asString();
         worker.poll();
         UserHolder.saveUser(user);
         mvc.perform(get("/voucher-order/" + id)).andExpect(jsonPath("$.data.state").value("SUCCESS"));

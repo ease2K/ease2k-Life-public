@@ -184,7 +184,7 @@ class LifeIntegrationTest {
         query.setPageSize(1);
         var page = MerchantScope.within(25, () -> categories.pageQuery(query));
         assertThat(page.getTotal()).isEqualTo(2);
-        assertThat(page.getRecords()).hasSize(1);
+        assertThat((List<?>) page.getRecords()).hasSize(1);
         mvc.perform(get("/shop/of/name?current=2")).andExpect(jsonPath("$.data.length()").value(10))
                 .andExpect(jsonPath("$.data[0].id").value(10));
         mvc.perform(get("/shop/25")).andExpect(jsonPath("$.data.createTime").value(

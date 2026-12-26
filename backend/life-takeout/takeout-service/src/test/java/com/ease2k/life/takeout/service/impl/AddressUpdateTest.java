@@ -77,7 +77,8 @@ class AddressUpdateTest {
         AddressBookUpdateDTO update = new AddressBookUpdateDTO();
         update.setId(3L);
         update.setDetail("原地址");
-        when(mapper.getById(3L, 7L)).thenReturn(new AddressBook(), null);
+        // 首次仍能查到原地址，第二次模拟地址已不可见。
+        when(mapper.getById(3L, 7L)).thenReturn(new AddressBook()).thenReturn(null);
         addresses.update(update);
         assertThatThrownBy(() -> addresses.update(update)).isInstanceOf(AddressBookBusinessException.class);
     }

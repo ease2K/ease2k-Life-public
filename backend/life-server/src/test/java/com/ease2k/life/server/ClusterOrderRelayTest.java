@@ -45,7 +45,7 @@ class ClusterOrderRelayTest {
         receiver.receive("无效");
         verifyNoInteractions(db, sockets);
         when(db.queryForList(anyString(), eq(String.class), eq(31L), eq(2), eq(1)))
-                .thenReturn(List.of(), List.of("A01"));
+                .thenReturn(List.of()).thenReturn(List.of("A01"));
         receiver.receive(payload.getValue());
         verifyNoInteractions(sockets);
         var server = mock(WebSocketServer.class);

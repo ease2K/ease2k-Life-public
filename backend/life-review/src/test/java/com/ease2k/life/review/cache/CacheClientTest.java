@@ -23,7 +23,7 @@ import static org.mockito.Mockito.*;
 class CacheClientTest {
 
     private final StringRedisTemplate redis = mock(StringRedisTemplate.class);
-    private final ValueOperations<String, String> values = mock(ValueOperations.class);
+    private final ValueOperations<String, String> values = mock();
     private final RedissonClient locks = mock(RedissonClient.class);
     private final RLock lock = mock(RLock.class);
     private final CacheClient client = new CacheClient(redis, locks);

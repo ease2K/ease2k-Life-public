@@ -12,6 +12,9 @@
     </parent>
     <artifactId>life-review</artifactId>
 
+    <properties>
+        <test.agent>${mockito.agent}</test.agent>
+    </properties>
     <dependencies>
         <dependency>
             <groupId>com.ease2k</groupId>
@@ -89,6 +92,10 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+            </plugin>
             <!-- 可执行包继续支持独立启动，普通模块包供 Life 直接依赖。 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

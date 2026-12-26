@@ -12,6 +12,9 @@
     </parent>
     <artifactId>life-user</artifactId>
 
+    <properties>
+        <test.agent>${mockito.agent}</test.agent>
+    </properties>
     <dependencies>
         <dependency>
             <groupId>com.ease2k</groupId>
@@ -52,4 +55,12 @@
             <artifactId>jackson-annotations</artifactId>
         </dependency>
     </dependencies>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
 </project>
