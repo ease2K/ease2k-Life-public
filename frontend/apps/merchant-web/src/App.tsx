@@ -1,7 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { History, ChevronDown, KeyRound, LogOut, Menu, X } from 'lucide-react'
+import { History, ChevronDown, KeyRound, LogOut, X } from 'lucide-react'
 import { api, expanded, errorMessage, readSession, saveSession } from './api'
 import type { EmployeeAccess, Session } from './api'
+import { QuickNav, NavDrawer, ViewState } from '@life/admin-ui'
+import { orderStatus } from '@life/shared-types'
 import { changes } from './changes'
 import { Confirm, ErrorNotice, Modal, Status, useOperation, useResource } from './components/common/ui'
 import { Dispatch, RiderDesk } from './pages/dispatch/DispatchPage'
@@ -153,7 +155,6 @@ function OrderAlerts({ token }: { token: string }) {
 function Admin({ session, access, home, path, search, onLogout }: {
   session: Session; access: CurrentAccess; home: string; path: string; search: string; onLogout: () => void
 }) {
-  const [menuOpen, setMenuOpen] = useState(false)
   const [dialog, setDialog] = useState<'password' | 'store' | 'changes'>()
   const logout = useOperation()
   const platform = access.role === 'PLATFORM'
@@ -175,6 +176,17 @@ function Admin({ session, access, home, path, search, onLogout }: {
   const visibleNav = navGroups
     .map(({ label, items }) => ({ label, items: items.filter(({ permission }) => hasPermission(access, permission)) }))
     .filter(({ items }) => items.length > 0)
+
+  const pages = visibleNav.flatMap(group => group.items.map(({ path, label }) => ({ path, label, group: group.label })))
+  // 新增页面同时要求可见和可编辑，搜索不增加原路由以外的权限。
+  const shortcuts = pages.flatMap(({ path }) => {
+    if (path === '/order') return [{ path: path + '?status=' + orderStatus.pending, label: '查看待接单', group: '快捷操作' }]
+    if (path === '/employee' || (canEdit && (path === '/dish' || path === '/setmeal'))) {
+      const name = path === '/employee' ? '员工' : path === '/dish' ? '菜品' : '套餐'
+      return [{ path: path + '/add', label: '新增' + name, group: '快捷操作' }]
+    }
+    return []
+  })
 
   function signOut() {
     void logout.run(async () => {
@@ -224,14 +236,14 @@ function Admin({ session, access, home, path, search, onLogout }: {
 
   return (
     <div className="admin">
-      <aside className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
-        <a href={`#${home}`} onClick={() => setMenuOpen(false)}><Brand /></a>
+      <aside className="sidebar">
+        <a href={`#${home}`}><Brand /></a>
         <nav id="admin-nav" aria-label="管理端导航">
           {visibleNav.map(({ label, items }) => (
             <div className="nav-group" key={label}>
               <p>{label}</p>
               {items.map(({ path: link, label: itemLabel, icon: Icon }) => (
-                <a key={link} href={`#${link}`} aria-current={base === link ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
+                <a key={link} href={`#${link}`} aria-current={base === link ? 'page' : undefined}>
                   <Icon size={19} aria-hidden="true" />{itemLabel}
                 </a>
               ))}
@@ -242,10 +254,11 @@ function Admin({ session, access, home, path, search, onLogout }: {
       <div className="admin-main">
         <header className="topbar">
           <div className="topbar-title">
-            <button className="icon-button menu-button" type="button" aria-label={menuOpen ? '关闭导航' : '打开导航'} aria-expanded={menuOpen} aria-controls="admin-nav" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={21} /> : <Menu size={21} />}</button>
-            <h1>{merchant.data && merchant.data.name + ' · '}{title}</h1>
+            <NavDrawer current={base} items={pages} />
+            <h1>{merchant.data && <span className="shop-title">{merchant.data.name} · </span>}{title}</h1>
           </div>
           <div className="topbar-tools">
+            {!!pages.length && <QuickNav current={path} items={[...pages, ...shortcuts]} />}
             {shop.data != null && (canChangeShop
               ? <button type="button" className="store-button" onClick={() => setDialog('store')}><Status active={shop.data === 1}>{shop.data === 1 ? '营业开关已开' : '已打烊'}</Status></button>
               : <Status active={shop.data === 1}>{shop.data === 1 ? '营业开关已开' : '已打烊'}</Status>)}
@@ -261,7 +274,7 @@ function Admin({ session, access, home, path, search, onLogout }: {
             </details>
           </div>
         </header>
-        <main className="main-content">{page()}</main>
+        <main className="main-content"><ViewState>{page()}</ViewState></main>
       </div>
       {/* 日志随管理端构建，查看时保留当前业务页和筛选条件。 */}
       {dialog === 'changes' && (

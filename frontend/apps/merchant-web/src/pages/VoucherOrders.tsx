@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { CopyId } from '@life/admin-ui'
+import { useCallback, useRef, useState } from 'react'
 import { api } from '../api'
 import { ErrorNotice, Field, Modal, PageState, Table, useOperation, useResource } from '../components/common/ui'
 
@@ -23,20 +24,55 @@ export default function VoucherOrders() {
   const list = useResource(useCallback((signal: AbortSignal) =>
     api<{ items: Order[]; hasMore: boolean }>(root + (records ? '/records' : ''), { query: { page }, signal }), [page, records]))
 
-  return <div className="grid">
-    <section className="panel">
+  const field = useRef<HTMLInputElement>(null)
+  const [cursor, move] = useState(0)
+
+  // 完整输入只触发只读预览，核销仍需核对订单并手动确认。
+  function inspect(value: string) {
+    if (value.length !== 10 || preview || action.busy) return
+    notify('')
+    void action.run(async () => show(await api<Order>(root + '/preview', { method: 'POST', body: { code: value } })))
+  }
+
+  function verified() {
+    if (!preview) return
+    notify(preview.title + ' · 抵 ' + money(preview.actualAmount) + ' · 实付 ' + money(preview.payAmount) + ' · 订单 ' + preview.id + ' 核销成功')
+    input('')
+    move(0)
+    show(undefined)
+    go(1)
+    list.reload()
+  }
+
+  return <div className="voucher-desk">
+    <section className="panel verify-panel">
       <h3>到店核销</h3>
-      <form className="form" onSubmit={event => {
-        event.preventDefault()
-        notify('')
-        void action.run(async () => show(await api<Order>(root + '/preview', { method: 'POST', body: { code } })))
-      }}>
-        <Field label="顾客核销码"><input required type="text" inputMode="numeric" autoComplete="off"
-          placeholder="输入顾客出示的 10 位数字" pattern="[0-9]{10}" maxLength={10} value={code}
-          disabled={action.busy || !!preview} onChange={event => input(event.target.value.replace(/\D/g, ''))} /></Field>
-        <button className="button primary" disabled={action.busy || code.length !== 10}>预览到店券</button>
+      <form className="form" onSubmit={event => { event.preventDefault(); inspect(code) }}>
+        <Field label="顾客核销码" controlId="verify-code">
+          <div className="verify-code">
+            <input id="verify-code" ref={field} required type="text" inputMode="numeric" autoComplete="off"
+              aria-describedby="verify-hint" value={code} disabled={action.busy || !!preview}
+              onSelect={event => move(event.currentTarget.selectionStart ?? 0)}
+              onChange={event => {
+                const value = event.target.value.replace(/\s/g, '')
+                if (!/^\d{0,10}$/.test(value)) return
+                input(value)
+                move(value.length)
+                notify('')
+                if (value.length === 10) inspect(value)
+              }} />
+            {Array.from({ length: 10 }, (_, index) =>
+              <span key={index} aria-hidden="true" className={index === cursor ? 'cursor' : ''}>{code[index]}</span>)}
+          </div>
+        </Field>
+        <small id="verify-hint">输入或粘贴 10 位数字，核对券面后再确认核销。</small>
+        <button className="button primary" disabled={action.busy || code.length !== 10}>
+          {action.busy && !preview && code.length === 10 ? '正在读取券面…' : '预览到店券'}
+        </button>
         {!preview && <ErrorNotice message={action.error} />}
-        {notice && <p role="status" className="life-success">{notice}</p>}
+        {notice && <div className="life-success" role="status">{notice}
+          <button type="button" className="text-button" onClick={() => { notify(''); field.current?.focus() }}>继续核销</button>
+        </div>}
       </form>
     </section>
     <section className="panel directory-list">
@@ -46,7 +82,7 @@ export default function VoucherOrders() {
       </div>
       <Table headers={['订单号', '到店券', '售价', '状态', '下单时间', '核销时间', '核销员工编号', '操作']}>
         {list.data?.items.map(row => <tr key={row.id}>
-          <td>{row.id}</td><td>{row.title}</td><td>{money(row.payAmount)}</td><td>{states[row.status]}</td>
+          <td><CopyId value={row.id} /></td><td>{row.title}</td><td>{money(row.payAmount)}</td><td>{states[row.status]}</td>
           <td>{row.createTime}</td><td>{row.useTime ?? '—'}</td><td>{row.employeeId ?? '—'}</td>
           <td><button className="text-button" disabled={action.busy} onClick={() =>
             void action.run(async () => select(await api<Order>(root + '/' + row.id)))}>详情</button></td>
@@ -67,14 +103,14 @@ export default function VoucherOrders() {
         <ErrorNotice message={action.error} />
         <button className="button primary" disabled={action.busy} onClick={() => void action.run(
           () => api(root + '/verify', { method: 'POST', body: { code, id: preview.id } }),
-          () => { notify('订单 ' + preview.id + ' 核销成功'); input(''); show(undefined); go(1); list.reload() }
+          verified,
         )}>确认核销</button>
       </div>
     </Modal>}
-    {selected && <Modal title="到店券订单详情" busy={false} onClose={() => select(undefined)}>
+    {selected && <Modal drawer title="到店券订单详情" busy={false} onClose={() => select(undefined)}>
       <div className="form">
         <h3>{selected.title} · {states[selected.status]}</h3>
-        <p>{selected.id} · 售价 {money(selected.payAmount)} · 面值 {money(selected.actualAmount)}</p>
+        <p><CopyId value={selected.id} /> · 售价 {money(selected.payAmount)} · 面值 {money(selected.actualAmount)}</p>
         <p>下单 {selected.createTime}</p>
         {selected.payTime && <p>支付 {selected.payTime}</p>}
         {selected.expireTime && <p>到期 {selected.expireTime}</p>}

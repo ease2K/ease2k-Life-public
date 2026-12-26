@@ -80,7 +80,7 @@ function Seckill({ v, now, shop }: { v: Voucher; now: number; shop: number }) {
 
   if (v.purchased || state === "SUCCESS")
     return (
-      <Link className="link inline-block mt-3" to="/profile#orders">
+      <Link className="link inline-block mt-3" to={state === "SUCCESS" && id ? "/profile?order=" + encodeURIComponent(id) : "/profile#orders"}>
         已抢购 · 查看订单
       </Link>
     );
@@ -131,11 +131,11 @@ function BuyVoucher({ v, shop }: { v: Voucher; shop: number }) {
   const buy = useMutation({
     mutationFn: () =>
       request<string>("/voucher-order/buy/" + v.id, undefined, "POST"),
-    onSuccess: () => {
+    onSuccess: (orderId) => {
       void client.invalidateQueries({ queryKey: ["offers", shop] });
       void client.invalidateQueries({ queryKey: ["voucher-orders"] });
       notify("下单成功，请在 15 分钟内完成模拟支付");
-      go("/profile#orders");
+      go("/profile?order=" + encodeURIComponent(orderId));
     },
     onError: (e) => notify(e.message),
   });

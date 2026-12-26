@@ -1,3 +1,4 @@
+import { Ranking } from '../../components/common/Ranking'
 import { useCallback, useState } from 'react'
 import { api } from '../../api'
 import { Empty, ErrorNotice, Field, Table, money, useResource } from '../../components/common/ui'
@@ -26,11 +27,14 @@ export function Highlights({ totals }: { totals: Totals }) {
 
 export default function PlatformPerformance() {
   const [days, setDays] = useState(7)
+  const [metric, setMetric] = useState<'turnover' | 'orders' | 'completed'>('turnover')
   const load = useCallback((signal: AbortSignal) =>
     api<Shop[]>('/platform/shops/performance', { query: { days }, signal }), [days])
   const { data, loading, error, reload } = useResource(load)
   const totals = data && summarize(data)
 
+  // 对比只改变图表顺序，明细保留服务端营业额排行。
+  const ranked = data?.slice().sort((a, b) => b[metric] - a[metric]).slice(0, 10)
   return <div className="reports">
     <section className="panel overview">
       <div className="toolbar">
@@ -46,7 +50,19 @@ export default function PlatformPerformance() {
       {totals && <Highlights totals={totals} />}
     </section>
     {data && totals && <section className="panel overview">
-      <div className="section-heading"><h2>门店营业额排行</h2><span className="muted">共 {data.length} 家</span></div>
+      <div className="section-heading"><h2>门店经营对比</h2><span className="muted">共 {data.length} 家</span></div>
+      {!!data.length && (totals.orders ? <>
+        <div className="tabs" aria-label="对比门店前十">
+          {(['turnover', 'orders', 'completed'] as const).map(key =>
+            <button key={key} aria-pressed={metric === key} onClick={() => setMetric(key)}>
+              {{ turnover: '营业额', orders: '订单总数', completed: '已完成' }[key]}前十
+            </button>)}
+        </div>
+        <Ranking rows={(ranked ?? []).map(row => ({
+          label: row.name + ' #' + row.id, value: row[metric],
+          text: metric === 'turnover' ? money(row.turnover) + ' · ' + percent(row.turnover, totals.turnover) : row[metric] + ' 单',
+        }))} />
+      </> : <Empty text="所选周期内各门店暂无订单" />)}
       {data.length ? <Table headers={['门店', '营业额', '营业额占比', '订单总数', '已完成', '完成率', '客单价']}>
         {data.map(row => <tr key={row.id}>
           <td><strong>{row.name}</strong> #{row.id}{!row.enabled && '（已停用）'}</td>

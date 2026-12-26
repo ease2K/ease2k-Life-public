@@ -1,5 +1,5 @@
 import Taro from '@tarojs/taro'
-import { View, Button, Text, Image } from '@tarojs/components'
+import { View, Button, Text, Image, Input } from '@tarojs/components'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useComputed, useSignal } from '@preact/signals-react'
 import { useEffect } from 'react'
@@ -24,7 +24,7 @@ import {
 } from './order-state'
 import { fetchMenu, fetchShopStatus, formatPrice, shopStatusError, showShopClosed } from './menu'
 import type { Category, MenuItem } from './menu'
-import { menuState } from './menu-state'
+import { menuState, searchMenu } from './menu-state'
 import DeliveryPanel from './DeliveryPanel'
 
 // 菜单和弹层状态属于当前页面，购物袋与结算页共享。
@@ -69,11 +69,8 @@ export default function CustomerMenu() {
       ),
   )
 
-  const filteredMenu = useComputed(() =>
-    activeCategory.value === null
-      ? items.value
-      : items.value.filter((item) => item.categoryId === activeCategory.value),
-  )
+  const keyword = useSignal('')
+  const filteredMenu = useComputed(() => searchMenu(items.value, activeCategory.value, keyword.value))
   const phase = useComputed(() => menuState(isOpen.value, busy.value, loadError.value, filteredMenu.value.length))
   const shopStatus = useComputed(() =>
     isOpen.value === null ? '营业状态待更新' : isOpen.value ? '营业中' : '已打烊',
@@ -174,6 +171,7 @@ export default function CustomerMenu() {
   }
 
   function backToMenu() {
+    keyword.value = ''
     activeCategory.value = null
     Taro.pageScrollTo({ scrollTop: 0, duration: 0 })
   }
@@ -281,6 +279,13 @@ export default function CustomerMenu() {
                   菜单
                 </View>
               </View>
+              <View className="menu-search">
+                <Input value={keyword.value} placeholder="搜索本店菜品、套餐或描述" aria-label="搜索本店商品"
+                  confirmType="search" maxlength={80} onInput={event => { keyword.value = event.detail.value }} />
+                {keyword.value && <Button className="control" onClick={() => { keyword.value = '' }}>清除</Button>}
+              </View>
+              {keyword.value.trim() && phase.value === 'ready' &&
+                <View role="status" className="menu-matches">找到 {filteredMenu.value.length} 件商品</View>}
               {categories.value.length ? (
                 <View className="tabs" aria-label="菜品分类" role="group">
                   <Button
@@ -315,9 +320,9 @@ export default function CustomerMenu() {
                 <View className="life-loading" role="status">正在加载菜单…</View>
               ) : phase.value === 'empty' ? (
                 <View className="life-empty" role="status">
-                  {items.value.length ? '当前分类暂无在售商品' : '本店暂无在售商品'}
+                  {keyword.value.trim() && items.value.length ? '未找到匹配商品，请更换关键词或分类' : items.value.length ? '当前分类暂无在售商品' : '本店暂无在售商品'}
                   {items.value.length ? (
-                    <Button className="life-action control" onClick={() => { activeCategory.value = null }}>
+                    <Button className="life-action control" onClick={() => { keyword.value = ''; activeCategory.value = null }}>
                       查看全部商品
                     </Button>
                   ) : (
@@ -502,6 +507,10 @@ export default function CustomerMenu() {
             {selectedItem.value.image && !missingImages.value.has(selectedItem.value!.key) ? (
               <Image
                 className="detail-photo ui-img"
+                onClick={() => {
+                  const image = selectedItem.value?.image
+                  if (image) void Taro.previewImage({ urls: [image] })
+                }}
                 src={selectedItem.value.image}
                 mode="aspectFill"
                 onError={() => {
@@ -566,7 +575,7 @@ export default function CustomerMenu() {
               </View>
             ) : null}
             <View className="detail-action">
-              <Text className="price detail-price ui-strong">
+              <Text key={detailPrice.value} className="price detail-price ui-strong">
                 <Text className="unit">¥</Text>
                 {formatPrice(detailPrice.value)}
               </Text>

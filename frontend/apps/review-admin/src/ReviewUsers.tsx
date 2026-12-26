@@ -1,3 +1,4 @@
+import { LoadingRows } from '@life/admin-ui'
 import { useEffect, useRef, useState } from 'react'
 import { RefreshCw, Search } from 'lucide-react'
 import { api, message, reviewUsersPath } from './platform'
@@ -54,7 +55,7 @@ export default function ReviewUsers() {
     </form>
     <p className="policy">评论数不含作者已删除的内容。被举报的评论仍待审核，不能据此认定用户违规。</p>
     {notice && <p className="life-success" role="status">{notice}</p>}
-    {error ? <p className="life-error" role="alert">{error}</p> : !data ? <p className="life-loading">正在加载…</p> :
+    {error ? <p className="life-error" role="alert">{error}</p> : !data ? <LoadingRows /> :
       !data.items.length ? <p className="life-empty">暂无匹配用户</p> : <>
         {data.items.map(user => <article key={user.id} className="review-row">
           <div><small>#{user.id}　{user.createdAt} 注册</small>

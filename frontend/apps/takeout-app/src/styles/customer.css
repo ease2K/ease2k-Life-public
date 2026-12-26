@@ -1522,3 +1522,16 @@ page, body { font-size: 16px; }
 .store-address, .order-panel { overflow-wrap: anywhere; }
 .price, .order-total { font-variant-numeric: tabular-nums; }
 .order-page { padding-bottom: calc(52px + env(safe-area-inset-bottom)); }
+
+.menu-search { display: flex; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--corner-small); margin-bottom: 10px; padding-inline: 12px; }
+.menu-search:focus-within { border-color: var(--primary); }
+.menu-search > :first-child { flex: 1; min-width: 0; height: 44px; font-size: 16px; }
+.menu-search .control { width: auto; min-height: 40px; color: var(--primary); background: transparent; }
+.menu-matches { display: block; color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+.detail-photo { cursor: zoom-in; }
+@media (prefers-reduced-motion: no-preference) {
+  .menu .tab, .flavor-choice.control { transition: background-color 180ms, color 180ms; }
+  .dish-footer .control:active, .flavor-choice.control:active { transform: scale(.96); }
+  .detail-action .detail-price { animation: price-change 320ms ease-out; }
+}
+@keyframes price-change { from { transform: translateY(3px); opacity: .55; } }

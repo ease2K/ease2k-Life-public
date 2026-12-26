@@ -1,3 +1,4 @@
+import { DataTable, LoadingRows } from '@life/admin-ui'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Plus, RefreshCw } from 'lucide-react'
 import { api, message } from './platform'
@@ -23,7 +24,7 @@ function useLoad<T>(load: (signal: AbortSignal) => Promise<T>) {
   }, [load, version])
   const reload = () => setVersion(v => v + 1)
   const status = error ? <p className="life-error" role="alert">{error}<button onClick={reload} type="button">重试</button></p>
-    : !data && <p className="life-loading" role="status">正在读取资料…</p>
+    : !data && <LoadingRows />
   return { data, reload, status }
 }
 
@@ -124,17 +125,16 @@ export function Categories() {
     {notice && <p role="status" className="life-success">{notice}</p>}
     {status}
     {data && (data.length === 0 ? <p className="life-empty">暂无分类</p> :
-      <div className="table-wrap"><table className="categories">
-        <thead><tr><th>分类名称</th><th>排序值</th><th>商铺数</th><th>操作</th></tr></thead>
-        <tbody>{data.map(item => <tr key={item.id}>
+      <DataTable className="categories" headers={['分类名称', '排序值', '商铺数', '操作']}>
+        {data.map(item => <tr key={item.id}>
           <td><strong>{item.name}</strong><small>#{item.id}</small></td><td>{item.sort}</td><td>{item.count}</td>
           <td><div className="inline-actions">
             <button className="link" onClick={() => setEdit({ original: item })}>编辑</button>
             <button className="danger" disabled={item.count > 0} title={item.count ? '请先迁移关联商铺' : '删除分类'}
               onClick={() => setEdit({ original: item, remove: true })}>删除</button>
           </div></td>
-        </tr>)}</tbody>
-      </table></div>)}
+        </tr>)}
+      </DataTable>)}
     {edit && <Editor title={edit.remove ? '删除分类' : original ? '编辑分类' : '新增分类'}
       action={edit.remove ? '确认删除' : '保存分类'} danger={edit.remove}
       close={() => setEdit(undefined)} done={() => {

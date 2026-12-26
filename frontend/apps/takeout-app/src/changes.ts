@@ -1,6 +1,16 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-26",
+    "items": [
+      {
+        "kind": "优化",
+        "tone": "improved",
+        "text": "支持按分类和关键词找商品、预览大图并查看规格价格变化，结算异常时提示下一步操作。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-25",
     "items": [
       {

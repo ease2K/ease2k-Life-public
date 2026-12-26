@@ -9,7 +9,7 @@ import { categoryTypes, Confirm, dateText, ErrorNotice, Field, FormActions, Moda
 const categoryNameRequired = '请输入分类名称。'
 
 export default function Categories({ canEdit }: { canEdit: boolean }) {
-  const list = usePage<Category>('/category/page')
+  const list = usePage<Category>('/category/page', {}, 'page', true)
   const [editing, setEditing] = useState<Category | 'new'>()
   const [pending, setPending] = useState<{ row: Category; remove: boolean }>()
 
@@ -22,9 +22,9 @@ export default function Categories({ canEdit }: { canEdit: boolean }) {
   return (
     <section className="panel directory-list">
       <div className="toolbar">
-        <form className="filters" onSubmit={search} onReset={() => list.filter({})}>
-          <Field label="分类名称"><input name="name" placeholder="输入分类名称" /></Field>
-          <Field label="分类类型"><select name="type"><option value="">全部类型</option><option value="1">菜品分类</option><option value="2">套餐分类</option></select></Field>
+        <form className="filters" key={JSON.stringify(list.filters)} onSubmit={search} onReset={() => list.filter({})}>
+          <Field label="分类名称"><input name="name" defaultValue={list.filters.name ?? ''} placeholder="输入分类名称" /></Field>
+          <Field label="分类类型"><select name="type" defaultValue={list.filters.type ?? ''}><option value="">全部类型</option><option value="1">菜品分类</option><option value="2">套餐分类</option></select></Field>
           <button className="button"><Search size={16} />查询</button>
           <button type="reset" className="text-button">重置</button>
         </form>

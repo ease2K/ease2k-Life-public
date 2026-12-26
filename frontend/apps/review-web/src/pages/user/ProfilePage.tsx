@@ -3,9 +3,19 @@ import { MyApplications } from "../../components/merchant/Onboarding";
 import { ShopLibrary } from "../../components/shop/ShopLibrary";
 import { DeliveryCoupons } from "../../components/shop/DeliveryCoupons";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CalendarCheck, Settings, UserCircle } from "lucide-react";
+import {
+  CalendarCheck,
+  Settings,
+  UserCircle,
+  Ticket,
+  Bike,
+  Tag,
+  Bookmark,
+  Notebook,
+  Store,
+} from "lucide-react";
 import {
   type PublicUser,
   usePosts,
@@ -85,7 +95,19 @@ function DailySign() {
 export function Profile({ settings = false }: { settings?: boolean }) {
   const signed = useSession((s) => s.signed),
     go = useNavigate();
-  const q = usePosts(true, signed && !settings);
+  const [params] = useSearchParams();
+  // 分区链接可直接收藏，旧版 /profile#orders 仍默认进入到店券。
+  const sections = [
+    { key: "orders", label: "到店券", icon: Ticket },
+    { key: "delivery", label: "外卖订单", icon: Bike },
+    { key: "coupons", label: "外卖券", icon: Tag },
+    { key: "library", label: "收藏与足迹", icon: Bookmark },
+    { key: "posts", label: "我的笔记", icon: Notebook },
+    { key: "merchant", label: "商家服务", icon: Store },
+  ];
+  const active =
+    sections.find((item) => item.key === params.get("tab"))?.key ?? "orders";
+  const q = usePosts(true, signed && !settings && active === "posts");
   // 退出成功后再清除本地状态，网络失败时允许重试。
   const me = useQuery({
     queryKey: ["me"],
@@ -98,7 +120,8 @@ export function Profile({ settings = false }: { settings?: boolean }) {
     queryKey: ["takeout-shops"],
     queryFn: () =>
       request<{ id: number; name: string }[]>("/user/takeout/shops"),
-    enabled: signed && !!me.data?.takeoutOrders,
+    enabled:
+      signed && !settings && active === "delivery" && !!me.data?.takeoutOrders,
   });
   const selectedShop =
     merchants.data?.find((s) => s.id === orderShop) ?? merchants.data?.[0];
@@ -152,11 +175,30 @@ export function Profile({ settings = false }: { settings?: boolean }) {
         </Link>
       </section>
       {signed && <DailySign />}
-      {signed && <ShopLibrary />}
-      {signed && <MyApplications />}
+      <nav className="profile-links" aria-label="个人中心">
+        {sections.map(({ key, label, icon: Icon }) => (
+          <Link
+            key={key}
+            to={"?tab=" + key}
+            preventScrollReset
+            aria-current={active === key ? "page" : undefined}
+          >
+            <Icon size={20} aria-hidden />
+            {label}
+          </Link>
+        ))}
+      </nav>
+      {active === "library" && <ShopLibrary />}
+      {active === "merchant" && <MyApplications />}
       {/* 门店列表和个人资料分别重试，列表为空时不展示无效下拉框。 */}
       {me.isError && <LoadError message="个人资料加载失败。" q={me} />}
-      {me.data?.takeoutOrders && (
+      {active === "delivery" && me.isPending && (
+        <p role="status">正在读取外卖权限…</p>
+      )}
+      {active === "delivery" && me.data && !me.data.takeoutOrders && (
+        <p className="life-empty">当前账号暂无可查询的外卖订单</p>
+      )}
+      {active === "delivery" && me.data?.takeoutOrders && (
         <section aria-labelledby="takeout-title">
           <h2 id="takeout-title">我的外卖订单</h2>
           {merchants.isPending ? (
@@ -202,15 +244,17 @@ export function Profile({ settings = false }: { settings?: boolean }) {
           )}
         </section>
       )}
-      <DeliveryCoupons />
-      <MyOrders />
-      <section>
-        <h2>我的笔记</h2>
-        <Status q={q} empty={!q.items.length ? "还没有发布笔记" : ""}>
-          <Posts mine items={q.items} />
-        </Status>
-        <More q={q} />
-      </section>
+      {active === "coupons" && <DeliveryCoupons />}
+      {active === "orders" && <MyOrders />}
+      {active === "posts" && (
+        <section>
+          <h2>我的笔记</h2>
+          <Status q={q} empty={!q.items.length ? "还没有发布笔记" : ""}>
+            <Posts mine items={q.items} />
+          </Status>
+          <More q={q} />
+        </section>
+      )}
     </>
   );
 }

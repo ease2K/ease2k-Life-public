@@ -1,3 +1,4 @@
+import { DataTable, CopyId, LoadingRows } from '@life/admin-ui'
 import { useEffect, useRef, useState } from 'react'
 import { Plus, RefreshCw, Search } from 'lucide-react'
 import { api, listPath, message, type Page, type Shop } from './platform'
@@ -52,6 +53,9 @@ function Campaigns() {
   const [version, refresh] = useState(0)
   const [creating, create] = useState(false)
   const [selected, select] = useState<Voucher>()
+  const [pending, confirm] = useState<Voucher>()
+  const prompt = useRef<HTMLDialogElement>(null)
+  useEffect(() => { if (pending) prompt.current?.showModal() }, [pending])
   const [notice, notify] = useState('')
   const [failure, fail] = useState('')
   const [busy, setBusy] = useState(false)
@@ -61,7 +65,7 @@ function Campaigns() {
   async function toggle(row: Voucher) {
     const listed = row.status === 2
     const action = listed ? '上架' : '下架'
-    if (busy || !window.confirm('确认' + action + '「' + row.title + '」？')) return
+    if (busy || pending?.id !== row.id) return
     setBusy(true)
     fail('')
     notify('')
@@ -70,6 +74,7 @@ function Campaigns() {
       notify('已' + action + ' · ' + row.title)
     } catch (e) { fail(message(e)) } finally {
       setBusy(false)
+      confirm(undefined)
       refresh(v => v + 1)
     }
   }
@@ -100,12 +105,10 @@ function Campaigns() {
       '上架后在点评商铺详情展示，下架不影响已有订单。'}</p>
     {notice && <p role="status" className="life-success">{notice}</p>}
     {failure && <p role="alert" className="life-error">{failure}</p>}
-    {error ? <p role="alert" className="life-error">{error}</p> : !rows ? <p className="life-loading">正在加载…</p> :
+    {error ? <p role="alert" className="life-error">{error}</p> : !rows ? <LoadingRows /> :
       !rows.items.length ? <p className="life-empty">暂无匹配的到店券</p> : <>
-        <div className="table-wrap"><table><thead><tr>
-          <th>券名与商铺</th><th>{sale ? '活动时段' : '使用规则'}</th><th>售价 / 面值</th>
-          <th>{sale ? '余量' : '状态'}</th><th>订单 / 核销</th><th>操作</th>
-        </tr></thead><tbody>{rows.items.map(row => <tr key={row.id}>
+        <DataTable headers={['券名与商铺', sale ? '活动时段' : '使用规则', '售价 / 面值', sale ? '余量' : '状态', '订单 / 核销', '操作']}>
+        {rows.items.map(row => <tr key={row.id}>
           <td><strong>{row.title}</strong><small>#{row.id} · {row.shopName || '商铺 #' + row.shopId}</small></td>
           <td>{sale ? <>{row.beginTime}<small>至 {row.endTime}</small></> : row.rules}</td>
           <td>{money(row.payValue)}<small>面值 {money(row.actualValue)}</small><small>支付后 {row.validDays} 天有效</small></td>
@@ -114,11 +117,27 @@ function Campaigns() {
           <td>{row.orderCount} / {row.usedCount}</td>
           <td><button className="link" onClick={() => select(row)}>查看记录</button>
             {!sale && [1, 2].includes(row.status) && <button disabled={busy}
-              className={row.status === 1 ? 'danger' : 'link'} onClick={() => toggle(row)}>
+              className={row.status === 1 ? 'danger' : 'link'} onClick={() => confirm(row)}>
               {row.status === 1 ? '下架' : '上架'}</button>}</td>
-        </tr>)}</tbody></table></div>
+        </tr>)}
+      </DataTable>
         <Pager page={page} more={rows.hasMore} change={go} />
       </>}
+    {/* 仅确认当前选中的券，不在打开或取消弹窗时发送变更。 */}
+    {pending && <dialog ref={prompt} aria-labelledby="listing-title" onCancel={event => {
+      event.preventDefault()
+      if (!busy) confirm(undefined)
+    }}>
+      <h2 id="listing-title">{pending.status === 1 ? '下架' : '上架'}到店券</h2>
+      <p><strong>{pending.title}</strong> · {pending.shopName || '商铺 #' + pending.shopId}</p>
+      <p>{money(pending.payValue)} 抵 {money(pending.actualValue)} · 券编号 {pending.id}</p>
+      <p>{pending.status === 1 ? '下架后顾客无法再购买，已售出的券仍可使用。' : '上架后顾客可在商铺详情页购买。'}</p>
+      <div className="actions">
+        <button type="button" disabled={busy} onClick={() => confirm(undefined)}>取消</button>
+        <button type="button" disabled={busy} className={pending.status === 1 ? 'stop' : 'primary'}
+          onClick={() => void toggle(pending)}>{busy ? '正在处理…' : pending.status === 1 ? '确认下架' : '确认上架'}</button>
+      </div>
+    </dialog>}
     {selected && <Records row={selected} close={() => select(undefined)} />}
     {creating && <Publish type={type} close={() => create(false)} done={id => {
       create(false)
@@ -139,7 +158,7 @@ function Records({ row, close }: { row: Voucher; close: () => void }) {
   return <dialog ref={modal} className="editor" aria-labelledby="records-title" onCancel={close}>
     <h2 id="records-title">{row.title} · 订单与核销</h2>
     <small>{row.shopName}　{row.subTitle}</small><p>{row.rules}</p>
-    {error ? <p className="life-error" role="alert">{error}</p> : !rows ? <p>正在加载…</p> :
+    {error ? <p className="life-error" role="alert">{error}</p> : !rows ? <LoadingRows /> :
       !rows.items.length ? <p className="life-empty">暂无入库订单</p> : <>
         {rows.items.map(item => <article className="review-row" key={item.id}>
           <div>订单 #{item.id}<small>用户 #{item.userId} · {item.createdAt}</small>
@@ -230,13 +249,10 @@ function Trades({ tab }: { tab: number }) {
   return <>
     <div className="summary"><p>只读审计 · 到店券由本店员工核销</p>
       <button onClick={() => refresh(v => v+1)}><RefreshCw size={16} />刷新</button></div>
-    {error ? <p role="alert">{error}</p> : !rows ? <p>正在加载…</p> : !rows.items.length ?
+    {error ? <p role="alert">{error}</p> : !rows ? <LoadingRows /> : !rows.items.length ?
       <p className="life-empty">暂无记录</p> :
-      <div className="table-wrap"><table><thead><tr><th>订单号</th>
-        {tab === 4 ? <><th>处理状态</th><th>失败次数</th><th>下次重试</th></> :
-          <><th>券名与门店</th><th>售价</th><th>订单状态</th></>}
-        <th>操作</th></tr></thead>
-        <tbody>{rows.items.map(row => <tr key={row.id}><td>{row.id}<small>{row.createTime}</small></td>
+      <DataTable headers={['订单号', ...(tab === 4 ? ['处理状态', '失败次数', '下次重试'] : ['券名与门店', '售价', '订单状态']), '操作']}>
+        {rows.items.map(row => <tr key={row.id}><td><CopyId value={row.id} /><small>{row.createTime}</small></td>
           {tab === 4 ? <>
             <td>{String(row.status) === 'FAILED' ? '重试耗尽' : '排队中'}<small>{row.lastError}</small></td>
             <td>{row.retries}</td><td>{String(row.status) === 'FAILED' ? '—' : row.nextRetry}</td>
@@ -246,7 +262,8 @@ function Trades({ tab }: { tab: number }) {
             <td>{orderStates[row.status]}{row.useTime && <small>{row.useTime} · 员工 #{row.employeeId ?? '—'}</small>}</td>
           </>}
           <td><button className="link" onClick={() => select(row.id)}>交易流水</button></td>
-        </tr>)}</tbody></table></div>}
+        </tr>)}
+      </DataTable>}
     <Pager page={page} more={!!rows?.hasMore} change={go} />
     {id && <Audit id={id} close={() => select('')} />}
   </>
@@ -267,7 +284,7 @@ function Audit({ id, close }: { id: string; close: () => void }) {
   }, [id])
   return <dialog ref={modal} className="editor" aria-label="交易流水" onCancel={close}>
     <h2>订单 #{id}</h2>
-    {error ? <p role="alert">{error}</p> : !result ? <p>正在加载…</p> : <>
+    {error ? <p role="alert">{error}</p> : !result ? <LoadingRows /> : <>
       <p>{result[0].title} · 门店 #{result[0].shopId} · {orderStates[result[0].status]}</p>
       {!result[1].length && <p>历史订单无交易流水</p>}
       {result[1].map(entry => <article key={entry.afterStatus} className="review-row">

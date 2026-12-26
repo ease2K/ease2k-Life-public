@@ -11,7 +11,7 @@
   "scripts": {
     "build:admin": "npm run build:merchant",
     "build:customer": "npm run build:takeout",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs apps/review-admin/*.test.mjs",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs apps/review-admin/*.test.mjs apps/review-web/*.test.mjs",
     "build:review": "npm run build -w apps/review-web",
     "build": "npm run build:review && npm run build:review-admin && npm run build:merchant && npm run build:takeout",
     "build:merchant": "npm run build -w apps/merchant-web",

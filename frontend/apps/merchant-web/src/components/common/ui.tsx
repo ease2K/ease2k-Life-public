@@ -1,3 +1,4 @@
+import { LoadingRows, useViewState } from '@life/admin-ui'
 export { merchantOrderLabels as orderStatuses } from '@life/shared-types'
 import { cloneElement, useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, ReactElement, ReactNode } from 'react'
@@ -34,16 +35,7 @@ export function Empty({ text = '暂无数据', action }: { text?: string; action
   return <div className="life-empty" role="status"><Inbox size={24} aria-hidden="true" /><span>{text}</span>{action}</div>
 }
 
-export function Table({ headers, children }: { headers: ReactNode[]; children: ReactNode }) {
-  return (
-    <div className="table-scroll" tabIndex={0} role="region" aria-label="数据表格">
-      <table>
-        <thead><tr>{headers.map((header, index) => <th key={index} scope="col">{header}</th>)}</tr></thead>
-        <tbody>{children}</tbody>
-      </table>
-    </div>
-  )
-}
+export { DataTable as Table } from '@life/admin-ui'
 
 export function MoreActions({ name, actions }: {
   name: string
@@ -108,8 +100,8 @@ export function Field({ label, children, controlId }: {
   )
 }
 
-export function Modal({ title, onClose, busy = false, children }: {
-  title: string; onClose: () => void; busy?: boolean; children: ReactNode
+export function Modal({ title, onClose, busy = false, drawer = false, children }: {
+  title: string; onClose: () => void; busy?: boolean; drawer?: boolean; children: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
 
@@ -120,7 +112,7 @@ export function Modal({ title, onClose, busy = false, children }: {
   }, [])
 
   return (
-    <dialog ref={dialog} aria-label={title} onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}>
+    <dialog ref={dialog} className={drawer ? 'detail-drawer' : undefined} aria-label={title} onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}>
       <div className="dialog-heading">
         <h2>{title}</h2>
         <button className="icon-button" type="button" aria-label="关闭" disabled={busy} onClick={onClose}><X size={20} /></button>
@@ -185,7 +177,7 @@ export function useOperation() {
 
 type Loader<T> = (signal: AbortSignal) => Promise<T>
 
-export function useResource<T>(load: Loader<T>) {
+export function useResource<T>(load: Loader<T>, retainOnRefresh = false) {
   const [result, setResult] = useState<{ load: Loader<T>; data?: T; error: string; unavailable?: boolean }>()
   const [version, setVersion] = useState(0)
   const [finishedVersion, setFinishedVersion] = useState(-1)
@@ -208,7 +200,8 @@ export function useResource<T>(load: Loader<T>) {
 
   const loading = result?.load !== load || finishedVersion !== version
   return {
-    data: loading ? undefined : result?.data,
+    // 仅同一加载器后台刷新可保留快照，切换权限或查询条件立即清空。
+    data: loading && !(retainOnRefresh && result?.load === load) ? undefined : result?.data,
     error: loading ? '' : result?.error ?? '',
     unavailable: !loading && result?.unavailable === true,
     loading,
@@ -216,10 +209,10 @@ export function useResource<T>(load: Loader<T>) {
   }
 }
 
-export function usePage<T>(path: string, initialFilters: Record<string, string> = {}, pageKey = 'page') {
-  const [filters, setFilters] = useState(initialFilters)
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+export function usePage<T>(path: string, initialFilters: Record<string, string> = {}, pageKey = 'page', remember = false) {
+  const [filters, setFilters] = useViewState(remember ? path + ':query' : undefined, initialFilters)
+  const [page, setPage] = useViewState(remember ? path + ':page' : undefined, 1)
+  const [pageSize, setPageSize] = useViewState(remember ? path + ':size' : undefined, 10)
   const load = useCallback(
     (signal: AbortSignal) => api<Page<T>>(path, { query: { ...filters, [pageKey]: page, pageSize }, signal }),
     [path, filters, page, pageSize, pageKey],
@@ -232,6 +225,7 @@ export function usePage<T>(path: string, initialFilters: Record<string, string> 
 
   return {
     ...resource,
+    filters,
     page,
     pageSize,
     setPage,
@@ -243,7 +237,7 @@ export function usePage<T>(path: string, initialFilters: Record<string, string> 
 export function PageState({ loading, error, reload, total, emptyText, emptyAction }: {
   loading: boolean; error: string; reload: () => void; total?: number; emptyText?: string; emptyAction?: ReactNode
 }) {
-  if (loading) return <p className="life-loading" role="status">正在加载…</p>
+  if (loading) return <LoadingRows />
   if (error) return <ErrorNotice message={error} retry={reload} />
   if (!total) return <Empty text={emptyText} action={emptyAction} />
   return null

@@ -28,7 +28,7 @@ export function Catalog({ kind, canEdit, canStock }: { kind: Kind; canEdit: bool
   const [editing, setEditing] = useState<Stock & { name: string }>()
   const save = useOperation()
   const inventory = new Map(stock.data?.filter((item) => item.kind === kind).map((item) => [String(item.productId), item]))
-  const list = usePage<Product>(`/${kind}/page`)
+  const list = usePage<Product>(`/${kind}/page`, {}, 'page', true)
   const categories = useCategories(kind === 'dish' ? 1 : 2)
   const [selected, setSelected] = useState<Set<Id>>(() => new Set())
   const [confirmation, setConfirmation] = useState<{ title: string; detail: string; action: () => Promise<unknown> }>()
@@ -63,10 +63,10 @@ export function Catalog({ kind, canEdit, canStock }: { kind: Kind; canEdit: bool
   return (
     <section className="panel">
       <div className="toolbar">
-        <form className="filters" onSubmit={search} onReset={() => { list.filter({}); setSelected(new Set()) }}>
-          <Field label={`${title}名称`}><input name="name" placeholder={`输入${title}名称`} /></Field>
-          <Field label="分类"><select name="categoryId"><option value="">全部分类</option>{categories.data?.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></Field>
-          <Field label="售卖状态"><select name="status"><option value="">全部状态</option><option value="1">起售</option><option value="0">停售</option></select></Field>
+        <form className="filters" key={JSON.stringify(list.filters)} onSubmit={search} onReset={() => { list.filter({}); setSelected(new Set()) }}>
+          <Field label={`${title}名称`}><input name="name" defaultValue={list.filters.name ?? ''} placeholder={`输入${title}名称`} /></Field>
+          <Field label="分类"><select name="categoryId" defaultValue={list.filters.categoryId ?? ''} key={categories.data ? 'ready' : 'pending'}><option value="">全部分类</option>{categories.data?.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></Field>
+          <Field label="售卖状态"><select name="status" defaultValue={list.filters.status ?? ''}><option value="">全部状态</option><option value="1">起售</option><option value="0">停售</option></select></Field>
           <button className="button"><Search size={16} />查询</button>
           <button type="reset" className="text-button">重置</button>
         </form>
@@ -163,6 +163,7 @@ function ProductForm({ kind, product, categories }: { kind: Kind; product: Produ
   const title = names[kind]
   const operation = useOperation()
   const upload = useOperation()
+  const [dragging, setDragging] = useState(false)
   const [image, setImage] = useState(product?.image ?? '')
   const [addingDish, setAddingDish] = useState(false)
   const [dishes, setDishes] = useState(product?.setmealDishes ?? [])
@@ -171,6 +172,7 @@ function ProductForm({ kind, product, categories }: { kind: Kind; product: Produ
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (upload.busy) return
     const values = new FormData(event.currentTarget)
     void operation.run(async () => {
       const name = String(values.get('name')).trim()
@@ -195,10 +197,12 @@ function ProductForm({ kind, product, categories }: { kind: Kind; product: Produ
     }, () => { window.location.hash = `/${kind}` })
   }
 
-  function uploadImage(file?: File) {
-    if (!file) return
+  function uploadImage(file?: File, count = 1) {
+    // 拖入与点选共用校验和上传锁，防止旧请求覆盖新图片。
+    if (!file || upload.busy || operation.busy) return
     void upload.run(async () => {
-      if (file.type && !['image/jpeg', 'image/png'].includes(file.type)) throw new Error(imageFormatUnsupported)
+      if (count !== 1) throw new Error('请一次拖入一张商品图片')
+      if (!['image/jpeg', 'image/png'].includes(file.type)) throw new Error(imageFormatUnsupported)
       const body = new FormData()
       body.append('file', file)
       setImage(await api<string>('/common/upload', { method: 'POST', body }))
@@ -225,7 +229,18 @@ function ProductForm({ kind, product, categories }: { kind: Kind; product: Produ
             <Field label="售卖状态"><select name="status" defaultValue={product?.status ?? 1}><option value="1">起售</option><option value="0">停售</option></select></Field>
           </div>
           <Field label={`${title}描述`}><textarea name="description" rows={3} maxLength={255} defaultValue={product?.description} /></Field>
-          <div className="image-field">
+          <div className="image-field" data-dragging={dragging}
+            onDragOver={event => {
+              event.preventDefault()
+              setDragging(event.dataTransfer.types.includes('Files') && !upload.busy && !operation.busy)
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={event => {
+              event.preventDefault()
+              setDragging(false)
+              uploadImage(event.dataTransfer.files[0], event.dataTransfer.files.length)
+            }}>
+            <span className="muted">拖入一张 JPG 或 PNG</span>
             {image && <img src={image} alt={`${title}图片预览`} />}
             <label className="button upload-button">
               <Upload size={16} />{upload.busy ? '上传中…' : image ? '更换图片' : '上传图片'}

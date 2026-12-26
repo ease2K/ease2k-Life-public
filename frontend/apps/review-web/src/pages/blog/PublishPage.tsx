@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, GripVertical, ImagePlus, X } from "lucide-react";
+import { useBlocker, useNavigate } from "react-router-dom";
+import { ArrowLeft, ArrowRight, ImagePlus, X } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
-import { client, notify, request, useShops, type Shop } from "../../api";
+import { client, notify, request, useShops } from "../../api";
 import { More, Status } from "../../components/common/ui";
+
+import { PhotoHandle } from "../../components/blog/PhotoHandle";
+import { draftKey, readDraft, reorder, photoError, uploadPhotos, type Draft } from "../../utils/postDraft";
 
 function Preview({ file }: { file: File }) {
   const [src, set] = useState<string>();
@@ -12,22 +15,35 @@ function Preview({ file }: { file: File }) {
     set(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
-  return <img src={src} alt={file.name} />;
+  return <img draggable={false} src={src} alt={file.name} />;
 }
-function SortablePhoto({ id, file, index, total, cover, onCover, onRemove, onMove, onDrop }: { id: string; file: File; index: number; total: number; cover: boolean; onCover: () => void; onRemove: () => void; onMove: (direction: number) => void; onDrop: (source: string, target: string) => void }) {
-  return <div onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); onDrop(event.dataTransfer.getData("text/plain"), id); }}>
+function SortablePhoto({ file, index, total, status, onRemove, onMove }: {
+  file: File; index: number; total: number; status?: string;
+  onRemove: () => void; onMove: (target: number) => void;
+}) {
+  return <div data-photo>
     <Preview file={file} />
-    <button type="button" draggable className="upload-handle" aria-label={`拖动第 ${index + 1} 张图片排序`} onDragStart={event => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", id); }}><GripVertical size={17} /></button>
-    <button type="button" className="upload-move upload-move-left" disabled={!index} aria-label={`第 ${index + 1} 张图片左移`} onClick={() => onMove(-1)}><ArrowLeft size={14} /></button>
-    <button type="button" className="upload-move upload-move-right" disabled={index === total - 1} aria-label={`第 ${index + 1} 张图片右移`} onClick={() => onMove(1)}><ArrowRight size={14} /></button>
-    {cover ? <span className="coverTag">封面</span> : <button type="button" className="coverTag" aria-label={`将第 ${index + 1} 张设为封面`} onClick={(event) => { event.stopPropagation(); onCover(); }}>设为封面</button>}
+    {status && <span className="photo-status">{status}</span>}
+    <PhotoHandle index={index} move={onMove} />
+    <button type="button" className="upload-move upload-move-left" disabled={!index} aria-label={`第 ${index + 1} 张图片左移`} onClick={() => onMove(index - 1)}><ArrowLeft size={14} /></button>
+    <button type="button" className="upload-move upload-move-right" disabled={index === total - 1} aria-label={`第 ${index + 1} 张图片右移`} onClick={() => onMove(index + 1)}><ArrowRight size={14} /></button>
+    {!index ? <span className="coverTag">封面</span> : <button type="button" className="coverTag" aria-label={`将第 ${index + 1} 张设为封面`} onClick={(event) => { event.stopPropagation(); onMove(0); }}>设为封面</button>}
     <button type="button" aria-label={`移除第 ${index + 1} 张图片`} onClick={(event) => { event.stopPropagation(); onRemove(); }}><X size={17} /></button>
   </div>;
 }
 export function Publish() {
   const [name, edit] = useState(""),
     [term, search] = useState(""),
-    [shop, choose] = useState<Shop>();
+    [initial] = useState(() => readDraft(sessionStorage.getItem(draftKey))),
+    [shop, choose] = useState(initial.shop);
+  const [title, setTitle] = useState(initial.title);
+  const [content, setContent] = useState(initial.content);
+  const [saved, setSaved] = useState(true);
+  const [dragging, setDragging] = useState(false);
+  const [uploading, setUploading] = useState<File>();
+  const [failed, setFailed] = useState<File>();
+  const [account] = useState(() => sessionStorage.getItem("token"));
+  const published = useRef(false);
   const [files, set] = useState<File[]>([]);
   const fileIds = useRef(new WeakMap<File, string>());
   const idFor = (file: File) => {
@@ -35,6 +51,36 @@ export function Publish() {
     if (!id) { id = crypto.randomUUID(); fileIds.current.set(file, id); }
     return id;
   };
+  const hasDraft = !!(title || content || shop);
+  const dirty = hasDraft || files.length > 0;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const blocker = useBlocker(() => dirty && !published.current && !!account && sessionStorage.getItem("token") === account);
+  useEffect(() => {
+    if (blocker.state === "blocked") dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [blocker.state]);
+  useEffect(() => {
+    if (!dirty) return;
+    function warn(event: BeforeUnloadEvent) {
+      if (published.current) return;
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  useEffect(() => {
+    // 图片只留在内存，不把文件、临时地址或登录凭证写入草稿。
+    if (published.current || !account || account !== sessionStorage.getItem("token")) return;
+    try {
+      const draft: Draft = { title, content, shop };
+      if (hasDraft) sessionStorage.setItem(draftKey, JSON.stringify(draft));
+      else sessionStorage.removeItem(draftKey);
+      setSaved(true);
+    } catch {
+      setSaved(false);
+    }
+  }, [account, title, content, shop, hasDraft]);
   const go = useNavigate();
   useEffect(() => {
     const t = setTimeout(() => search(name.trim()), 300);
@@ -44,61 +90,75 @@ export function Publish() {
   // 选图只生成本地预览，提交时才上传。当前表单重试沿用已上传的文件。
   const [uploaded] = useState(() => new WeakMap<File, string>());
   const publish = useMutation({
-    mutationFn: async (form: FormData) => {
-      if (!shop || !files.length) throw Error("请先选择商户并添加照片");
-      const title = String(form.get("title")).trim(),
-        content = String(form.get("content")).trim();
-      if (!title || !content) throw Error("请填写标题和正文");
-      const paths: string[] = [];
-      for (const file of files) {
-        let path = uploaded.get(file);
-        if (!path) {
-          const body = new FormData();
-          body.append("file", file);
-          path =
-            "/imgs" +
-            (await request<string>("/upload/blog", undefined, "POST", body));
-          uploaded.set(file, path);
-        }
-        paths.push(path);
+    mutationFn: async () => {
+      function checkAccount() {
+        if (!account || sessionStorage.getItem("token") !== account) throw Error("登录已变更，请重新登录");
       }
+      setFailed(undefined);
+      if (!shop || !files.length) throw Error("请先选择商户并添加照片");
+      if (!title.trim() || !content.trim()) throw Error("请填写标题和正文");
+      const paths = await uploadPhotos(files, uploaded, async file => {
+        checkAccount();
+        const body = new FormData();
+        body.append("file", file);
+        setUploading(file);
+        try {
+          return "/imgs" + await request<string>("/upload/blog", undefined, "POST", body);
+        } catch (error) {
+          setFailed(file);
+          throw error;
+        } finally {
+          setUploading(undefined);
+        }
+      });
+      checkAccount();
       return request<number>("/blog", undefined, "POST", {
-        title,
-        content,
+        title: title.trim(),
+        content: content.trim(),
         shopId: shop.id,
         images: paths.join(","),
       });
     },
-    onError: (e) => notify(e.message),
+
     onSuccess: (id) => {
+      if (account !== sessionStorage.getItem("token")) return;
+      published.current = true;
+      sessionStorage.removeItem(draftKey);
       client.invalidateQueries({ queryKey: ["/blog/hot"] });
       client.invalidateQueries({ queryKey: ["/blog/of/me"] });
       notify("笔记已发布");
       go("/posts/" + id, { replace: true });
     },
   });
-  function finishDrag(source: string, target: string) {
-    const from = files.findIndex(file => idFor(file) === source);
-    const to = files.findIndex(file => idFor(file) === target);
-    movePhoto(from, to);
+  function addPhotos(next: File[]) {
+    if (publish.isPending || !next.length) return;
+    const error = photoError(next, files.length);
+    if (error) return notify(error);
+    publish.reset();
+    set([...files, ...next]);
   }
-  function movePhoto(from: number, to: number) {
-    if (from < 0 || to < 0 || from === to) return;
-    const reordered = [...files];
-    const [file] = reordered.splice(from, 1);
-    reordered.splice(to, 0, file);
-    set(reordered);
-  }
+  const done = files.filter(file => uploaded.has(file)).length;
   return (
     <form
       className="editor"
       onSubmit={(e) => {
         e.preventDefault();
         if (publish.isPending) return;
-        publish.mutate(new FormData(e.currentTarget));
+        publish.mutate();
       }}
     >
       <h1>发布探店笔记</h1>
+      <p className="muted" role="status">{!saved ? "草稿保存失败，请勿关闭页面" :
+        hasDraft ? "文字和商户已保存到当前标签页，照片需重新选择" : "文字和商户将自动保存到当前标签页"}</p>
+      <dialog ref={dialog} className="report-dialog leave-post" aria-labelledby="leave-title"
+        onCancel={event => { event.preventDefault(); blocker.reset?.(); }}>
+        <h2 id="leave-title">{publish.isPending ? "正在发布，请等待结果" : "离开未发布的笔记？"}</h2>
+        <p>{saved ? "当前标签页保留文字和商户，照片需重新选择。" : "未能保存草稿，离开后会丢失内容。"}</p>
+        <div className="between">
+          <button type="button" className="link" onClick={() => blocker.reset?.()}>返回编辑</button>
+          {!publish.isPending && <button type="button" className="primary" onClick={() => blocker.proceed?.()}>离开</button>}
+        </div>
+      </dialog>
       <fieldset className="form" disabled={publish.isPending}>
         <div>
           <div className="between mb-2">
@@ -107,12 +167,22 @@ export function Publish() {
               {files.length} / 9
             </span>
           </div>
-          <div className="uploads">
-            {files.map((file, index) => <SortablePhoto key={idFor(file)} id={idFor(file)} file={file} index={index} total={files.length} cover={!index}
-              onCover={() => set([file, ...files.filter(item => item !== file)])}
-              onRemove={() => set(files.filter(item => item !== file))}
-              onMove={direction => movePhoto(index, index + direction)}
-              onDrop={finishDrag} />)}
+          <div className="uploads" data-dragging={dragging}
+            onDragOver={event => {
+              event.preventDefault();
+              setDragging(!publish.isPending && event.dataTransfer.types.includes("Files"));
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={event => {
+              event.preventDefault();
+              setDragging(false);
+              addPhotos(Array.from(event.dataTransfer.files));
+            }}>
+            {files.map((file, index) => <SortablePhoto key={idFor(file)} file={file} index={index} total={files.length}
+              status={uploaded.has(file) ? "已上传" : failed === file ? "上传失败" :
+                uploading === file ? "上传中" : publish.isPending ? "等待上传" : undefined}
+              onRemove={() => { publish.reset(); set(files.filter(item => item !== file)); }}
+              onMove={target => { if (!publish.isPending) set(reorder(files, index, target)); }} />)}
             {files.length < 9 && (
               <label>
                 <ImagePlus />
@@ -125,29 +195,18 @@ export function Publish() {
                   onChange={(e) => {
                     const next = Array.from(e.target.files || []);
                     e.target.value = "";
-                    if (
-                      files.length + next.length > 9 ||
-                      next.some(
-                        (f) =>
-                          !["image/png", "image/jpeg", "image/webp"].includes(
-                            f.type,
-                          ),
-                      )
-                    )
-                      return notify("最多 9 张，请选择 JPG、PNG 或 WebP");
-                    next.forEach(idFor);
-                    set([...files, ...next]);
+                    addPhotos(next);
                   }}
                 />
               </label>
             )}
           </div>
-          <p className="muted mt-2">支持 JPG、PNG、WebP，第一张用作封面</p>
+          <p className="muted mt-2">可拖入 JPG、PNG、WebP，长按左上角手柄排序，首图为封面</p>
         </div>
         <label>
           标题
           <input
-            name="title"
+            name="title" value={title} onChange={event => setTitle(event.target.value)}
             maxLength={255}
             required
             placeholder="给这次探店起个标题"
@@ -156,7 +215,7 @@ export function Publish() {
         <label>
           正文
           <textarea
-            name="content"
+            name="content" value={content} onChange={event => setContent(event.target.value)}
             rows={6}
             maxLength={2048}
             required
@@ -188,7 +247,7 @@ export function Publish() {
             <div className="options">
               <Status q={shops} empty={!shops.items.length ? "未找到商户" : ""}>
                 {shops.items.map((s) => (
-                  <button key={s.id} type="button" onClick={() => choose(s)}>
+                  <button key={s.id} type="button" onClick={() => choose({ id: s.id, name: s.name })}>
                     {s.name}{" "}
                     <span className="muted">
                       {[s.city, s.area].filter(Boolean).join(" · ")}
@@ -200,8 +259,9 @@ export function Publish() {
             </div>
           </>
         )}
+        {publish.isError && <p role="alert">{publish.error.message}</p>}
         <button className="primary" disabled={!shop || !files.length}>
-          {publish.isPending ? "正在发布…" : "发布笔记"}
+          {publish.isPending ? done < files.length ? `已上传 ${done} / ${files.length} 张…` : "正在发布…" : failed && files.includes(failed) ? "重试上传并发布" : "发布笔记"}
         </button>
       </fieldset>
     </form>

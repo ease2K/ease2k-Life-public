@@ -1,3 +1,4 @@
+import { LoadingRows, useViewState } from '@life/admin-ui'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Search, RefreshCw } from 'lucide-react'
 import { api, message } from './platform'
@@ -11,8 +12,8 @@ type Log = { reviewerId: number; reason: string; oldStatus: number; newStatus: n
 type Queue = { items: Item[]; hasMore: boolean }
 
 export default function Moderation({ kind }: { kind: Kind }) {
-  const [filters, setFilters] = useState({ state: '-1', keyword: '' })
-  const [page, setPage] = useState(1)
+  const [filters, setFilters] = useViewState(kind + ':filters', { state: '-1', keyword: '' })
+  const [page, setPage] = useViewState(kind + ':page', 1)
   const [version, refresh] = useState(0)
   const [queue, setQueue] = useState<Queue>()
   const [error, setError] = useState('')
@@ -43,8 +44,8 @@ export default function Moderation({ kind }: { kind: Kind }) {
       setNotice('')
       refresh(v => v + 1)
     }}>
-      <label>搜索内容<input name="keyword" maxLength={128} placeholder="标题、正文或编号" /></label>
-      <label>审核状态<select name="state"><option value="-1">全部状态</option>
+      <label>搜索内容<input name="keyword" defaultValue={filters.keyword} maxLength={128} placeholder="标题、正文或编号" /></label>
+      <label>审核状态<select name="state" defaultValue={filters.state}><option value="-1">全部状态</option>
         {labels[kind].map((name, state) => <option key={name} value={state}>{name}</option>)}
       </select></label>
       <button className="primary"><Search size={16} />查询</button>
@@ -53,7 +54,7 @@ export default function Moderation({ kind }: { kind: Kind }) {
     <p className="policy">{comment ? '状态指评论本身。笔记或楼层被隐藏时，下级回复也不会公开展示。' :
       '隐藏后，笔记和评论将从点评端撤下。恢复笔记会保留各条评论的审核结果。'}</p>
     {notice && <p className="life-success" role="status">{notice}</p>}
-    {error ? <p role="alert" className="life-error">{error}</p> : !queue ? <p className="life-loading">正在加载…</p> :
+    {error ? <p role="alert" className="life-error">{error}</p> : !queue ? <LoadingRows /> :
       !queue.items.length ? <p className="life-empty">暂无匹配内容</p> : <>
         {queue.items.map(row => <article className="review-row" key={row.id}>
           <div><small>#{row.id}　作者 #{row.authorId}　{row.createdAt}</small>
@@ -65,7 +66,7 @@ export default function Moderation({ kind }: { kind: Kind }) {
         <footer><button disabled={page === 1} onClick={() => setPage(page - 1)}>上一页</button>
           第 {page} 页<button disabled={!queue.hasMore} onClick={() => setPage(page + 1)}>下一页</button></footer>
       </>}
-    {item && <Review kind={kind} row={item} close={() => select(undefined)} done={() => {
+    {item && queue && <Review key={item.id} items={queue.items} select={select} kind={kind} row={item} close={() => select(undefined)} done={() => {
       select(undefined)
       setNotice('已记录审核结果 · #' + item.id)
       refresh(v => v + 1)
@@ -89,30 +90,37 @@ export function Photo({ path, index }: { path: string; index: number }) {
   </div>
 }
 
-function Review({ kind, row, close, done }: { kind: Kind; row: Item; close: () => void; done: () => void }) {
+function Review({ kind, row, items, select, close, done }: {
+  kind: Kind; row: Item; items: Item[]; select: (item: Item) => void; close: () => void; done: () => void
+}) {
   const modal = useRef<HTMLDialogElement>(null)
   const [history, setHistory] = useState<Log[]>()
   const [failure, report] = useState('')
   const [busy, setBusy] = useState(false)
   const [decision, decide] = useState('')
+  const [reason, edit] = useState('')
+  const [attempt, retry] = useState(0)
   const path = '/platform/moderation/' + kind + '/' + row.id
   const action = actions(kind, row.state).find(option => option.title === decision)
   useEffect(() => {
     modal.current?.showModal()
+    modal.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  }, [])
+  useEffect(() => {
+    report('')
     const request = new AbortController()
     api<Log[]>({ path: path + '/history', signal: request.signal }).then(setHistory)
       .catch(error => { if (!request.signal.aborted) report(message(error)) })
     return () => request.abort()
-  }, [path])
+  }, [path, attempt])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!action || busy) return
-    const reason = String(new FormData(event.currentTarget).get('reason')).trim()
-    if (!reason) return report('请填写审核原因')
+    if (!action || busy || !history) return
+    if (!reason.trim()) return report('请填写审核原因')
     setBusy(true)
     try {
-      await api({ path, method: 'PUT', body: { blogId: row.blogId, state: row.state, hide: action.hide, reason } })
+      await api({ path, method: 'PUT', body: { blogId: row.blogId, state: row.state, hide: action.hide, reason: reason.trim() } })
       done()
     } catch (error) {
       report(message(error))
@@ -121,8 +129,18 @@ function Review({ kind, row, close, done }: { kind: Kind; row: Item; close: () =
     }
   }
 
-  return <dialog ref={modal} className="editor" aria-labelledby="review-title"
+  return <dialog ref={modal} className="editor review-desk" aria-labelledby="review-title"
     onCancel={event => { event.preventDefault(); if (!busy) close() }}>
+    {/* 切换对象时重建表单，已有审核意见时禁止误切。 */}
+    <div className="review-queue" aria-label="本页审核内容">
+      <strong>本页{kind === 'blogs' ? '笔记' : '评论'} · {items.length}</strong>
+      {(decision || reason) && <small>清空决定和原因后可以切换</small>}
+      {items.map(entry => <button key={entry.id} type="button" aria-current={entry.id === row.id ? 'true' : undefined}
+        disabled={busy || !!decision || !!reason} onClick={() => select(entry)}>
+        <small>#{entry.id} · {labels[kind][entry.state]}</small>
+        <strong>{kind === 'blogs' ? entry.title : entry.content}</strong>
+      </button>)}
+    </div>
     <form onSubmit={submit}>
       <div><h2 id="review-title">{row.title}</h2>
         <small>笔记 #{row.blogId}　商铺 #{row.shopId}　作者 #{row.authorId}　{labels[kind][row.state]}</small>
@@ -139,8 +157,10 @@ function Review({ kind, row, close, done }: { kind: Kind; row: Item; close: () =
         <option value="">请选择</option>
         {actions(kind, row.state).map(option => <option key={option.title}>{option.title}</option>)}
       </select></label>
-      <label>审核原因<textarea required name="reason" maxLength={300} rows={3} disabled={busy} /></label>
-      {failure && <p className="life-error" role="alert">{failure}</p>}
+      <label>审核原因<textarea required name="reason" value={reason} onChange={event => edit(event.target.value)} maxLength={300} rows={3} disabled={busy} /></label>
+      {failure && <div className="life-error" role="alert">{failure}
+        {!history && <button type="button" onClick={() => retry(attempt + 1)}>重新读取记录</button>}
+      </div>}
       <div className="actions"><button type="button" onClick={close} disabled={busy}>取消</button>
         <button disabled={busy || !action || !history} className={action?.hide ? 'stop' : 'primary'}>
           {busy ? '正在提交…' : '确认' + (decision || '审核')}</button></div>

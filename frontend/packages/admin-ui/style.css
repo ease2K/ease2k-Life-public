@@ -1,0 +1,79 @@
+button.quick-trigger {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; flex: none;
+  min-height: 38px; min-width: 38px; padding: 6px 9px; border: 1px solid #d8dfea;
+  background: white; color: #475569; border-radius: 9px;
+}
+.quick-trigger kbd { font: 13px system-ui; }
+dialog.quick-menu {
+  width: min(510px, 94vw); padding: 0; color: #17233a; border: 0; margin: 12dvh auto auto;
+  border-radius: 16px; box-shadow: 0 16px 70px #0f172a30;
+}
+.quick-menu::backdrop { background: #12203c66; }
+.quick-menu > div { padding: 12px; }
+.quick-line, .quick-menu [role=option] { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.quick-menu .quick-line input { min-width: 0; flex: 1; font-size: 16px; padding: 10px; }
+.quick-line button { background: transparent; border: none; color: var(--life-primary-hover); padding: 10px; }
+.quick-menu [role=listbox] { max-height: 54dvh; overflow: auto; margin-top: 12px; overscroll-behavior: contain; }
+.quick-menu [role=option] { padding: 12px; border-radius: 8px; cursor: pointer; }
+.quick-menu [role=option]:hover { background: #f1f5f9; }
+.quick-menu [aria-selected=true] { color: var(--life-primary-hover); background: #eff6ff; }
+.quick-menu small { color: #52647a; margin: 0; }
+@media (max-width: 960px) { .quick-trigger kbd { display: none; } }
+button.drawer-trigger { display: none; align-items: center; justify-content: center; flex: none; padding: 0; width: 40px; height: 40px; color: inherit; background: transparent; border: none; }
+dialog.nav-drawer { margin: 0; height: 100dvh; max-height: 100dvh; width: min(330px, 88vw); border: 0; padding: 0; border-radius: 0 16px 16px 0; overscroll-behavior: contain; }
+.nav-drawer > div { padding: 16px 18px max(24px, env(safe-area-inset-bottom)); }
+.nav-drawer nav { display: grid; gap: 3px; }
+.nav-drawer small { display: block; margin: 14px 10px 6px; color: #52647a; }
+.nav-drawer a { display: block; padding: 12px; color: inherit; border-radius: 9px; }
+.nav-drawer a[aria-current] { color: var(--life-primary-hover); background: #eff6ff; }
+body:has(.nav-drawer[open], .quick-menu[open]) { overflow: hidden; }
+
+/* 表格只控制当前页的展示，排序和分页仍由业务接口决定。 */
+.data-grid { min-width: 0; }
+.grid-tools { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; }
+.grid-tools button, button.copy-id {
+  background: white; border: 1px solid #dce3ed; color: #475569; padding: 6px 10px; font: inherit;
+  font-size: 13px; border-radius: 8px;
+}
+.grid-tools button[aria-pressed=true], .grid-tools button:hover { color: var(--life-primary-hover); background: #eff6ff; }
+dialog.column-picker { width: min(350px, 90vw); padding: 20px; }
+.column-picker h2 { font-size: 17px; margin: 0 0 10px; }
+.column-picker label { display: flex; align-items: center; gap: 10px; padding: 9px 0; cursor: pointer; }
+.column-picker .grid-tools { padding: 14px 0 0; }
+.data-grid .table-scroll { overflow: auto; max-height: 65dvh; margin-top: 0; }
+.data-grid table { border-spacing: 0; border-collapse: separate; }
+.data-grid th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px #dce3ed; }
+.data-grid td { border-bottom: 1px solid #edf1f7; }
+.data-grid tr:focus-within, .data-grid tbody tr:hover { background: #f8faff; }
+.data-grid [hidden] { display: none; }
+.data-grid.dense :is(th, td) { padding: 6px 10px; }
+.data-grid.dense tbody tr { height: auto; }
+.data-grid button.copy-id { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 6px; padding: 4px; margin: 0; border: none; background: transparent; color: inherit; user-select: text; white-space: normal; overflow-wrap: anywhere; }
+.copy-id small { color: var(--life-primary-hover); margin: 0; font-size: 12px; }
+.loading-rows { display: grid; gap: 14px; padding: 16px; }
+.loading-rows div { height: 22px; background: linear-gradient(90deg,#eff3f8 30%,transparent 30% 35%,#eff3f8 35% 72%,transparent 72% 78%,#eff3f8 78%); border-radius: 5px; }
+@media (min-width: 641px) {
+  .data-grid.has-actions :is(th, td):last-child { position: sticky; right: 0; box-shadow: -1px 0 #e5eaf2; }
+  .data-grid.has-actions td:last-child { background: white; z-index: 1; }
+  .data-grid.has-actions th:last-child { z-index: 3; }
+  .data-grid td { white-space: normal; overflow-wrap: anywhere; max-width: 28em; }
+  .data-grid th { white-space: nowrap; }
+}
+@media (max-width: 640px) {
+  .data-grid .table-scroll { max-height: none; }
+  .data-grid table, .data-grid tbody, .data-grid tr { display: block; width: 100%; min-width: 0; }
+  .data-grid thead { display: block; }
+  .data-grid thead th:not(:has(input)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; }
+  .data-grid th:has(input)::after { content: ' 全选本页'; }
+  .data-grid tbody tr { height: auto; padding: 10px; border-bottom: 1px solid #dce3ed; }
+  .data-grid tbody td:not([hidden]) {
+    display: block; position: relative; width: 100%; max-width: none; min-height: 32px;
+    padding: 7px 4px 7px 35%; white-space: normal; overflow-wrap: anywhere; border: 0;
+  }
+  .data-grid.dense tbody td:not([hidden]) { padding-block: 3px; min-height: 26px; }
+  .data-grid tbody td::before { content: attr(data-label); position: absolute; left: 4px; width: 32%; color: #586981; font-size: 13px; }
+  .data-grid td :is(.row-actions,.inline-actions) { flex-wrap: wrap; gap: 10px; }
+  .data-grid td :is(p,div,button,select,input) { max-width: 100%; min-width: 0; }
+  .data-grid td p { min-width: 0 !important; }
+  .grid-tools button { min-height: 40px; }
+}

@@ -1,3 +1,4 @@
+import { draftKey } from "../utils/postDraft";
 import axios from "axios";
 import { create } from "zustand";
 import { QueryClient } from "@tanstack/react-query";
@@ -21,6 +22,8 @@ export function notify(notice: string) {
 }
 // 切换账户时清除上一个用户的查询结果。
 export function session(token = "") {
+  // 登录切换或失效后，不向下一个账号恢复上一份笔记。
+  sessionStorage.removeItem(draftKey);
   if (token) sessionStorage.setItem("token", token);
   else sessionStorage.removeItem("token");
   client.clear();

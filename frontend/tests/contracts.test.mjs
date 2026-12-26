@@ -3,7 +3,7 @@ import test from 'node:test'
 import { couponPaths } from '@life/shared-api'
 import { customerOrderLabels, merchantOrderLabels, orderEventLabels, orderStatus } from '@life/shared-types'
 import { returnToLife } from '../apps/takeout-app/src/api/platform.ts'
-import { menuState } from '../apps/takeout-app/src/components/menu-state.ts'
+import { menuState, searchMenu } from '../apps/takeout-app/src/components/menu-state.ts'
 import { yuanFromFen } from '@life/shared-utils'
 
 test('券包、店铺和结算请求保持各自的路径与身份入口', () => {
@@ -53,4 +53,12 @@ test('返回 Life 仅导航至同源首页，本地开发保留主机名并切�
     returnToLife({ origin, assign: url => targets.push(url) })
     assert.deepEqual(targets, [expected])
   }
+})
+
+test('搜索可跨名称和描述匹配，分类仍生效，清空不改变原菜单', () => {
+  const items = [{ name: 'A 套餐', description: '鸡肉', categoryId: 1 }, { name: '鸡肉卷', categoryId: 2 }]
+  assert.deepEqual(searchMenu(items, null, ' 鸡肉  a '), [items[0]])
+  assert.deepEqual(searchMenu(items, 2, '鸡肉'), [items[1]])
+  assert.deepEqual(searchMenu(items, 1, '卷'), [])
+  assert.deepEqual(searchMenu(items, null, '  '), items)
 })

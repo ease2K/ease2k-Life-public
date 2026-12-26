@@ -49,6 +49,7 @@ export default function CheckoutPage() {
   const loading = useSignal(false)
   const shopOpen = useSignal(false)
   const importing = useSignal(false)
+  const uncertain = useSignal(false)
   const submitting = useSignal(false)
   const error = useSignal('')
   const selectedAddress = useComputed(
@@ -107,6 +108,7 @@ export default function CheckoutPage() {
   useDidHide(() => clearInterval(timer.current))
   useUnload(() => clearInterval(timer.current))
   useCustomerChange(() => {
+    uncertain.value = false
     coupons.value = []
     couponId.value = ''
     couponError.value = false
@@ -191,6 +193,7 @@ export default function CheckoutPage() {
   // 重新读取购物袋并核对价格、数量和预约时间后提交。
   async function submit() {
     if (
+      uncertain.value ||
       !shopOpen.value ||
       couponLoading.value ||
       submitting.value ||
@@ -255,10 +258,12 @@ export default function CheckoutPage() {
         },
       })
     } catch (reason) {
-      error.value =
-        requested && !(reason instanceof CustomerApiError)
-          ? '暂时无法确认提交结果，请先到「我的订单」核对，再决定是否重试。'
-          : errorMessage(reason)
+      // 请求已发出但未收到明确结果时，停止试算和重提，先让用户核对订单。
+      if (requested && !(reason instanceof CustomerApiError)) {
+        uncertain.value = true
+        return
+      }
+      error.value = errorMessage(reason)
       if (requested) {
         retry.value++
         await Promise.all([reloadCart(), refreshCoupons()])
@@ -267,6 +272,19 @@ export default function CheckoutPage() {
       submitting.value = false
     }
   }
+
+  // 用订单列表替换当前页，返回时不会重新进入这笔未确认的结算。
+  if (uncertain.value) return (
+    <View className="shell order-page ui-main">
+      <View className="order-panel">
+        <View className="ui-h1">订单提交结果待确认</View>
+        <View role="alert">暂时无法确认是否下单成功。请先核对最新订单，避免重复下单。</View>
+        <Button className="primary control" onClick={() => Taro.redirectTo({
+          url: '/pages/orders/index', fail: showOrders,
+        })}>查看我的订单</Button>
+      </View>
+    </View>
+  )
 
   return (
     <View className="shell order-page ui-main">
@@ -428,7 +446,7 @@ export default function CheckoutPage() {
                 </View>
               </View>
               <View className="bag-total">
-                <Text>合计</Text>
+                <Text>应付{chosen.value ? " · 已优惠 ¥" + formatPrice(quote.value.fees.discount) : ""}</Text>
                 <Text className="price ui-strong">¥{formatPrice(quote.value.fees.total)}</Text>
               </View>
             </> : current.value?.error ? (

@@ -1,3 +1,4 @@
+import { DataTable, LoadingRows, useViewState } from '@life/admin-ui'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronLeft, ChevronRight, RefreshCw, Search } from 'lucide-react'
 import {
@@ -12,8 +13,8 @@ const business = { OPEN: '营业中', CLOSED: '打烊', UNKNOWN: '暂不可用' 
 
 export default function Directory({ resource }: { resource: 'shops' | 'applications' }) {
   const shops = resource === 'shops'
-  const [filters, setFilters] = useState<Filters>(shops ? { service: 'ALL' } : { state: 'PENDING' })
-  const [page, setPage] = useState(1)
+  const [filters, setFilters] = useViewState<Filters>(resource + ":filters", shops ? { service: 'ALL' } : { state: 'PENDING' })
+  const [page, setPage] = useViewState(resource + ':page', 1)
   const [version, setVersion] = useState(0)
   const [data, setData] = useState<Page<Row>>()
   const [error, setError] = useState('')
@@ -50,14 +51,14 @@ export default function Directory({ resource }: { resource: 'shops' | 'applicati
   }
 
   return <>
-    {shops ? <form className="filters" onSubmit={event => {
+    {shops ? <form className="filters" key={JSON.stringify(filters)} onSubmit={event => {
       event.preventDefault()
       const values = new FormData(event.currentTarget)
       filter({ keyword: String(values.get('keyword')), city: String(values.get('city')), service: String(values.get('service')) })
     }} onReset={() => filter({ service: 'ALL' })}>
-      <label>商铺<input name="keyword" maxLength={128} placeholder="名称、编号或地址" /></label>
-      <label>城市<input name="city" maxLength={64} placeholder="全部城市" /></label>
-      <label>外卖服务<select name="service"><option value="ALL">全部状态</option>
+      <label>商铺<input name="keyword" defaultValue={filters.keyword} maxLength={128} placeholder="名称、编号或地址" /></label>
+      <label>城市<input name="city" defaultValue={filters.city} maxLength={64} placeholder="全部城市" /></label>
+      <label>外卖服务<select name="service" defaultValue={filters.service}><option value="ALL">全部状态</option>
         {Object.entries(services).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
       <button className="primary"><Search size={16} />查询</button><button type="reset">重置</button>
@@ -71,12 +72,10 @@ export default function Directory({ resource }: { resource: 'shops' | 'applicati
     </div>
     {notice && <p role="status" className="life-success">{notice}</p>}
     {error ? <p role="alert" className="life-error">{error}</p> :
-      !data ? <p role="status" className="life-loading">正在加载…</p> :
+      !data ? <LoadingRows /> :
       !data.records.length ? <p className="life-empty">{shops ? '没有匹配的商铺，请调整筛选条件' : '暂无符合条件的入驻申请'}</p> :
-      <><div className="table-wrap"><table>
-        <thead><tr>{(shops ? ['商铺 / 编号', '城市与地址', '外卖服务', '营业状态', '操作'] :
-          ['商铺 / 申请编号', '联系人', '申请时间', '状态', '处理记录']).map(title => <th key={title}>{title}</th>)}</tr></thead>
-        <tbody>{data.records.map(row => 'service' in row ? <tr key={row.id}>
+      <><DataTable headers={shops ? ['商铺 / 编号', '城市与地址', '外卖服务', '营业状态', '操作'] : ['商铺 / 申请编号', '联系人', '申请时间', '状态', '处理记录']}>
+        {data.records.map(row => 'service' in row ? <tr key={row.id}>
           <td><strong>{row.name}</strong><small>#{row.id}</small></td>
           <td>{row.city}<small>{row.address}</small></td>
           <td><span className={row.service}>{services[row.service]}</span></td>
@@ -89,8 +88,8 @@ export default function Directory({ resource }: { resource: 'shops' | 'applicati
           <td>{row.contact}<small>尾号 {row.phone.slice(-4)}</small></td>
           <td>{row.createdAt.replace('T', ' ')}</td><td><span className={row.state}>{states[row.state]}</span></td>
           <td>{row.state === 'PENDING' ? <button className="link" onClick={() => select(row)}>审核</button> : row.note || '—'}</td>
-        </tr>)}</tbody>
-      </table></div>
+        </tr>)}
+      </DataTable>
       <footer>
         <button aria-label="上一页" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft size={16} /></button>
         {page} / {last}

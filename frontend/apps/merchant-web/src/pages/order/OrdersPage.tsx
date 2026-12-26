@@ -1,3 +1,4 @@
+import { CopyId, useViewState } from '@life/admin-ui'
 import { orderEventLabels as eventLabels } from '@life/shared-types'
 import { useCallback, useId, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -67,14 +68,16 @@ export function Orders({ initialStatus, initialOrderId, process, cancel }: {
 }) {
   // 列表、移动卡片和详情共用相同操作边界。
   const allowed = (action: Action) => ['cancel', 'rejection'].includes(action) ? cancel : process
-  const [status, setStatus] = useState(initialStatus)
+  // 通知和快捷入口有明确目标，不套用上一次的订单条件。
+  const restore = !initialStatus && !initialOrderId
+  const [status, setStatus] = useViewState(restore ? 'orders:status' : undefined, initialStatus)
   const [detailsId, setDetailsId] = useState(initialOrderId)
   const [pending, setPending] = useState<OrderAction>()
-  const [filters, setFilters] = useState(emptyFilters)
-  const [draft, setDraft] = useState(emptyFilters)
+  const [filters, setFilters] = useViewState(restore ? 'orders:filters' : undefined, emptyFilters)
+  const [draft, setDraft] = useState(filters)
   const [filterOpen, setFilterOpen] = useState(false)
   const counts = useResource(loadCounts)
-  const list = usePage<Order>('/order/conditionSearch', { status: initialStatus })
+  const list = usePage<Order>('/order/conditionSearch', orderQuery(filters, status), 'page', restore)
   const [notice, setNotice] = useState('')
   const [dateError, setDateError] = useState('')
   const extraFiltersId = useId()
@@ -161,7 +164,7 @@ export function Orders({ initialStatus, initialOrderId, process, cancel }: {
       </div>}
       <Table headers={['订单号', '订单状态', '收货人', '手机号', '下单时间', '实收金额', '操作']}>
         {list.data?.records.map((row) => <tr key={row.id}>
-          <td><strong>{row.number}</strong></td><td><OrderStatus status={row.status} /></td>
+          <td><CopyId value={row.number} /></td><td><OrderStatus status={row.status} /></td>
           <td>{row.consignee || '—'}</td><td>{row.phone || '—'}</td><td>{dateText(row.orderTime)}</td><td>{money(row.amount)}</td>
           <td><div className="row-actions">
             <button className="text-button" type="button" onClick={() => setDetailsId(row.id)}>查看</button>
@@ -203,14 +206,14 @@ function OrderDetails({ id, onClose, onAction, allowed }: { allowed: (action: Ac
   const timeline = useResource(loadTimeline)
   const row = details.data
   return (
-    <Modal title="订单详情" onClose={onClose}>
+    <Modal drawer title="订单详情" onClose={onClose}>
       <div className="form">
         {details.loading && <p className="life-loading" role="status">正在加载…</p>}
         <ErrorNotice message={details.error} retry={details.reload} />
         {row && <>
           <dl className="detail-grid">
-            <div><dt>订单号</dt><dd>{row.number}</dd></div>
-            <div><dt>状态</dt><dd>{orderStatus(row.status)}</dd></div>
+            <div><dt>订单号</dt><dd><CopyId value={row.number} /></dd></div>
+            <div><dt>状态</dt><dd><OrderStatus status={row.status} /></dd></div>
             <div><dt>收货人</dt><dd>{row.consignee || '—'}</dd></div>
             <div><dt>手机号</dt><dd>{row.phone || '—'}</dd></div>
             <div><dt>下单时间</dt><dd>{dateText(row.orderTime)}</dd></div>

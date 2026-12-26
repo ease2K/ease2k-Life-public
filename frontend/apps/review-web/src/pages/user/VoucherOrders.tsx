@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { client, notify, request } from "../../api";
+import { useSearchParams } from "react-router-dom";
+import { client, request, useShop } from "../../api";
 import { Status } from "../../components/common/ui";
 
 // 订单号可能超过 JS 安全整数范围，始终保留字符串。
@@ -38,6 +39,7 @@ function Detail({ id, close }: { id: string; close: () => void }) {
   const modal = useRef<HTMLDialogElement>(null);
   const [now, tick] = useState(Date.now);
   const [confirm, setConfirm] = useState<"pay" | "refund" | "cancel">();
+  const [notice, setNotice] = useState("");
   const [ticket, setTicket] = useState<{ code: string; end: number }>();
   const path = "/voucher-order/" + id;
   const q = useQuery({
@@ -62,13 +64,16 @@ function Detail({ id, close }: { id: string; close: () => void }) {
         undefined,
         "POST",
       ),
+    onMutate: () => {
+      setNotice("");
+    },
     onSuccess: (data, key) => {
       setConfirm(undefined);
       if (key === "code" && data)
         setTicket({ code: data.code, end: Date.now() + data.seconds * 1000 });
       else {
         setTicket(undefined);
-        notify(
+        setNotice(
           key === "pay"
             ? "模拟支付成功"
             : key === "refund"
@@ -77,16 +82,24 @@ function Detail({ id, close }: { id: string; close: () => void }) {
         );
       }
     },
-    onError: (e) => notify(e.message),
     onSettled: () => client.invalidateQueries({ queryKey: ["voucher-orders"] }),
   });
   const o = q.data;
+  const shop = useShop(o?.shopId ?? 0);
   // 使用服务器返回的剩余秒数，不依赖设备所在时区，最终由后端校验截止时间。
   const left = Math.max(
     0,
     (o?.secondsLeft ?? 0) -
       Math.max(0, Math.floor((now - q.dataUpdatedAt) / 1000)),
   );
+  // 超时后只读回查，避免本地直接推断已取消，也不重复发送支付请求。
+  const expired = o?.status === 1 && !!o.payDeadline && !left;
+  const { refetch } = q;
+  useEffect(() => {
+    if (!expired) return;
+    const timer = setTimeout(() => void refetch(), 1500);
+    return () => clearTimeout(timer);
+  }, [expired, refetch]);
   const ttl = Math.max(0, Math.ceil(((ticket?.end ?? 0) - now) / 1000));
   const busy = action.isPending || q.isFetching;
   return (
@@ -101,6 +114,16 @@ function Detail({ id, close }: { id: string; close: () => void }) {
           <h2>订单详情</h2>
           <button onClick={close}>关闭</button>
         </div>
+        {action.error && (
+          <p className="life-error" role="alert">
+            {action.error.message}
+          </p>
+        )}
+        {notice && (
+          <p className="life-success" role="status">
+            {notice}
+          </p>
+        )}
         <Status q={q}>
           {o && (
             <>
@@ -108,7 +131,9 @@ function Detail({ id, close }: { id: string; close: () => void }) {
                 {o.title} · {labels[o.status]}
               </strong>
               <p className="muted break-all">
-                订单号 {id} · 门店 {o.shopId ?? "—"}
+                订单号 {id} ·{" "}
+                {shop.data?.name ||
+                  (o.shopId ? "门店 " + o.shopId : "门店信息暂缺")}
               </p>
               <p className="price">
                 {money(o.payAmount)} <small>抵 {money(o.actualAmount)}</small>
@@ -121,13 +146,25 @@ function Detail({ id, close }: { id: string; close: () => void }) {
                 {o.refundTime && <p>退款　{o.refundTime}</p>}
                 <p>{o.cancelReason || o.refundReason}</p>
               </div>
+              {o.status === 5 && (
+                <p role="status">已提交退款，正在等待处理结果…</p>
+              )}
+              {expired && (
+                <button
+                  className="link"
+                  disabled={busy}
+                  onClick={() => void refetch()}
+                >
+                  支付已超时，刷新订单状态
+                </button>
+              )}
               {!o.payDeadline ? (
                 <p className="muted">
                   历史订单仅供查询，金额按迁移时券面展示。
                 </p>
               ) : confirm &&
                 ((confirm === "refund" && o.status === 2) ||
-                  (confirm !== "refund" && o.status === 1)) ? (
+                  (confirm !== "refund" && o.status === 1 && !expired)) ? (
                 <>
                   <p>
                     {confirm === "pay"
@@ -186,8 +223,10 @@ function Detail({ id, close }: { id: string; close: () => void }) {
                 <>
                   {ticket && (
                     <div className="text-center">
-                      <strong className="text-2xl tabular-nums tracking-widest">
-                        {ttl ? ticket.code : "核销码已失效"}
+                      <strong className="voucher-code">
+                        {ttl
+                          ? ticket.code.replace(/^(\d{5})/, "$1 ")
+                          : "核销码已失效"}
                       </strong>
                       {!!ttl && (
                         <p className="muted">仅向本店员工出示 · {clock(ttl)}</p>
@@ -220,9 +259,23 @@ function Detail({ id, close }: { id: string; close: () => void }) {
 }
 
 export function MyOrders() {
-  const [page, setPage] = useState(1);
-  const [state, filter] = useState(0);
-  const [id, select] = useState("");
+  const [params, update] = useSearchParams();
+  // 订单号只接受十进制字符串，避免长整型丢失精度或拼入其他路径。
+  const raw = params.get("order") ?? "";
+  const id = /^\d{1,20}$/.test(raw) ? raw : "";
+  const page = /^[1-9]\d{0,5}$/.test(params.get("page") ?? "")
+    ? Number(params.get("page"))
+    : 1;
+  const state = [1, 2, 3, -1].includes(Number(params.get("state")))
+    ? Number(params.get("state"))
+    : 0;
+  function change(next: number, filter: number, order = "") {
+    const query = new URLSearchParams({ tab: "orders" });
+    if (next > 1) query.set("page", String(next));
+    if (filter) query.set("state", String(filter));
+    if (order) query.set("order", order);
+    update(query, { replace: !!id, preventScrollReset: true });
+  }
   const q = useQuery({
     queryKey: ["voucher-orders", state, page],
     queryFn: () =>
@@ -238,7 +291,7 @@ export function MyOrders() {
   }, []);
   return (
     <section id="orders">
-      <h2>我的优惠券订单</h2>
+      <h2>我的到店券订单</h2>
       <div className="flex flex-wrap gap-2 my-3">
         {[0, 1, 2, 3, -1].map((n) => (
           <button
@@ -246,8 +299,7 @@ export function MyOrders() {
             aria-pressed={state === n}
             className={state === n ? "primary" : "pill"}
             onClick={() => {
-              filter(n);
-              setPage(1);
+              change(1, n);
             }}
           >
             {labels[n] ?? "取消与退款"}
@@ -265,7 +317,10 @@ export function MyOrders() {
             <p className="muted">{o.createTime}</p>
             <div className="between mt-3">
               <strong>{money(o.payAmount)}</strong>
-              <button className="pill" onClick={() => select(o.id)}>
+              <button
+                className="pill"
+                onClick={() => change(page, state, o.id)}
+              >
                 订单详情
               </button>
             </div>
@@ -274,17 +329,17 @@ export function MyOrders() {
       </Status>
       <div className="row mt-3">
         {page > 1 && (
-          <button className="pill" onClick={() => setPage(page - 1)}>
+          <button className="pill" onClick={() => change(page - 1, state)}>
             上一页
           </button>
         )}
         {q.data?.length === 10 && (
-          <button className="pill" onClick={() => setPage(page + 1)}>
+          <button className="pill" onClick={() => change(page + 1, state)}>
             下一页
           </button>
         )}
       </div>
-      {id && <Detail id={id} close={() => select("")} />}
+      {id && <Detail key={id} id={id} close={() => change(page, state)} />}
     </section>
   );
 }

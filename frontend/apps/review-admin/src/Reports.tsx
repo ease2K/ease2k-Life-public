@@ -1,3 +1,4 @@
+import { LoadingRows, useViewState } from '@life/admin-ui'
 import { useEffect, useRef, useState } from 'react'
 import { RefreshCw, Search } from 'lucide-react'
 import { api, message, reportsPath } from './platform'
@@ -12,8 +13,8 @@ type Report = {
 type Queue = { items: Report[]; hasMore: boolean }
 
 export default function Reports({ author }: { author: string }) {
-  const [filters, setFilters] = useState({ author, state: 'PENDING' })
-  const [page, setPage] = useState(1)
+  const [filters, setFilters] = useViewState(author ? undefined : 'reports:filters', { author, state: 'PENDING' })
+  const [page, setPage] = useViewState(author ? undefined : 'reports:page', 1)
   const [version, refresh] = useState(0)
   const [data, setData] = useState<Queue>()
   const [error, fail] = useState('')
@@ -41,16 +42,16 @@ export default function Reports({ author }: { author: string }) {
       notify('')
       refresh(v => v + 1)
     }}>
-      <label>作者编号<input name="author" defaultValue={author} placeholder="全部作者" inputMode="numeric"
+      <label>作者编号<input name="author" defaultValue={filters.author} placeholder="全部作者" inputMode="numeric"
         pattern="[1-9][0-9]*" maxLength={18} /></label>
-      <label>处理状态<select name="state">{Object.entries(states).map(([id, name]) =>
+      <label>处理状态<select name="state" defaultValue={filters.state}>{Object.entries(states).map(([id, name]) =>
         <option key={id} value={id}>{name}</option>)}</select></label>
       <button className="primary"><Search size={16} />查询</button>
       <button type="button" onClick={() => refresh(v => v + 1)}><RefreshCw size={16} />刷新</button>
     </form>
     <p className="policy">举报不会自动下架内容。隐藏后，同一内容的其他待处理举报也会结案。</p>
     {notice && <p className="life-success" role="status">{notice}</p>}
-    {error ? <p className="life-error" role="alert">{error}</p> : !data ? <p className="life-loading">正在加载…</p> :
+    {error ? <p className="life-error" role="alert">{error}</p> : !data ? <LoadingRows /> :
       !data.items.length ? <p className="life-empty">暂无匹配举报</p> : <>
         {data.items.map(row => <article key={row.id} className="review-row">
           <div><small>举报 #{row.id}　笔记 #{row.blogId} {row.kind === 'comments' && '· 评论 #' + row.targetId}

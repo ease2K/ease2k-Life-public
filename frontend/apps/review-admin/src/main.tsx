@@ -2,6 +2,7 @@ import { Fragment, lazy, Suspense, useEffect, useState, type FormEvent } from 'r
 import { createRoot } from 'react-dom/client'
 import { ChartNoAxesCombined, ClipboardCheck, BookOpen, Flag, Ticket, Users, MessagesSquare, MapPinned, Tags, KeyRound, LogOut, Store } from 'lucide-react'
 import { api, message, readSession, routes, sessionKey, type Access, type Session } from './platform'
+import { QuickNav, NavDrawer, ViewState } from '@life/admin-ui'
 import Directory from './Directory'
 import Vouchers from './Vouchers'
 import Reports from './Reports'
@@ -131,9 +132,13 @@ function App() {
   const allowed = menu.filter(item => routes(access).includes(item.id))
   const [route, query] = hash.split('?')
   const current = allowed.find(item => route === '#/' + item.id) ?? allowed[0]
-  return <div className="shell">
+  const pages = allowed.map(({ id, title }) => ({ path: '/' + id, label: title, group: '点评管理' }))
+  const tools = !access.mustChange && <QuickNav key={session.id} current={'/' + current.id} items={pages} />
+  return <ViewState key={session.id}><div className="shell">
     <aside>
+      {!access.mustChange && <NavDrawer current={'/' + current.id} items={pages} />}
       <Brand />
+      {tools}
       <nav aria-label="点评管理">{allowed.map(({ id, title, icon: Icon }) =>
         <Fragment key={id}>
           {id === 'overview' && <small>数据中心</small>}
@@ -160,7 +165,7 @@ function App() {
         : current.id === 'blogs' || current.id === 'comments' ? <Moderation key={current.id} kind={current.id} />
         : <Directory key={current.id} resource={current.id === 'shops' ? 'shops' : 'applications'} />}
     </main>
-  </div>
+  </div></ViewState>
 }
 
 function Password({ session, required, done }: { session: Session; required: boolean; done: () => void }) {
