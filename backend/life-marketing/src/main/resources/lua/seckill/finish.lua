@@ -20,6 +20,7 @@ if redis.call('GET', result) == 'PENDING' then
     redis.call('SET', result, state, 'EX', RESULT_TTL_SECONDS)
 end
 -- 重复投递的消息也要确认，避免再次进入待处理列表。
+redis.call('SREM', KEYS[5], ARGV[5])
 redis.call('XACK', stream, group, message)
 redis.call('XDEL', stream, message)
 return 1

@@ -1,3 +1,4 @@
+import { MyOrders } from "./VoucherOrders";
 import { MyApplications } from "../../components/merchant/Onboarding";
 import { ShopLibrary } from "../../components/shop/ShopLibrary";
 import { DeliveryCoupons } from "../../components/shop/DeliveryCoupons";
@@ -77,62 +78,6 @@ function DailySign() {
           {done ? "今日已签到" : sign.isPending ? "签到中…" : "立即签到"}
         </button>
       )}
-    </section>
-  );
-}
-
-// 长整型订单号只做文本展示，避免数字转换损失精度。
-type VoucherOrder = {
-  id: string;
-  title?: string;
-  status: number;
-  createTime: string;
-};
-function MyOrders() {
-  const [page, setPage] = useState(1);
-  const q = useQuery({
-    queryKey: ["voucher-orders", page],
-    queryFn: () =>
-      request<VoucherOrder[]>("/voucher-order/mine", { current: page }),
-    staleTime: 0,
-  });
-  // 订单状态从 1 开始，保留下标 0 以便直接按状态码取值。
-  const labels = [
-    "",
-    "未支付",
-    "已支付",
-    "已核销",
-    "已取消",
-    "退款中",
-    "已退款",
-  ];
-  return (
-    <section id="orders">
-      <h2>我的优惠券订单</h2>
-      <Status q={q} empty={!q.data?.length ? "暂无优惠券订单" : ""}>
-        {q.data?.map((order) => (
-          <article className="coupon" key={order.id}>
-            <div className="between">
-              <h3>{order.title || "优惠券"}</h3>
-              <span>{labels[order.status] || "未知状态"}</span>
-            </div>
-            <p className="muted break-all">订单号 {order.id}</p>
-            <p className="muted">{order.createTime}</p>
-          </article>
-        ))}
-      </Status>
-      <div className="row mt-3">
-        {page > 1 && (
-          <button className="pill" onClick={() => setPage(page - 1)}>
-            上一页
-          </button>
-        )}
-        {q.data?.length === 10 && (
-          <button className="pill" onClick={() => setPage(page + 1)}>
-            下一页
-          </button>
-        )}
-      </div>
     </section>
   );
 }

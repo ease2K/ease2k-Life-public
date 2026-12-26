@@ -18,6 +18,9 @@ if redis.call('EXISTS', result) == 1 then return 6 end
 redis.call('XADD', stream, '*', 'user', user, 'voucher', voucher, 'id', id, 'time', now)
 redis.call('HINCRBY', activity, 'stock', -1)
 redis.call('SADD', buyers, user)
+-- 活动缓存丢失时也保留在途订单，消费确认前不从数据库覆盖预扣。
+redis.call('SADD', KEYS[5], id)
+redis.call('EXPIREAT', KEYS[5], tonumber(finish) + BUYERS_RETENTION_SECONDS)
 -- 已购标记保留至活动结束后一天，与活动缓存同时过期。
 redis.call('EXPIREAT', buyers, tonumber(finish) + BUYERS_RETENTION_SECONDS)
 redis.call('SET', result, 'PENDING')

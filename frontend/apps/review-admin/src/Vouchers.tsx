@@ -6,7 +6,7 @@ import { campaignPath, draft, orderStates, phase, voucherRoot } from './voucher-
 type Voucher = {
   id: number; title: string; subTitle?: string; rules: string; shopName?: string; shopId: number
   payValue: number; actualValue: number; status: number; beginTime?: string; endTime?: string
-  stock?: number; orderCount: number; usedCount: number
+  validDays: number; stock?: number; orderCount: number; usedCount: number
 }
 type Order = { id: string; userId: number; status: number; createdAt: string; usedAt?: string }
 type Rows<T> = { items: T[]; hasMore: boolean }
@@ -37,6 +37,15 @@ function Pager({ page, more, change }: { page: number; more: boolean; change: (p
 }
 
 export default function Vouchers() {
+  const [tab, choose] = useState(0)
+  return <>
+    <div className="tabs">{['券与活动', '交易订单', '退款记录', '核销记录', '异常补偿'].map((label, i) =>
+      <button key={label} aria-pressed={tab === i} onClick={() => choose(i)}>{label}</button>)}</div>
+    {tab === 0 ? <Campaigns /> : <Trades key={tab} tab={tab} />}
+  </>
+}
+
+function Campaigns() {
   const [type, setType] = useState(0)
   const [keyword, search] = useState('')
   const [page, go] = useState(1)
@@ -99,7 +108,7 @@ export default function Vouchers() {
         </tr></thead><tbody>{rows.items.map(row => <tr key={row.id}>
           <td><strong>{row.title}</strong><small>#{row.id} · {row.shopName || '商铺 #' + row.shopId}</small></td>
           <td>{sale ? <>{row.beginTime}<small>至 {row.endTime}</small></> : row.rules}</td>
-          <td>{money(row.payValue)}<small>面值 {money(row.actualValue)}</small></td>
+          <td>{money(row.payValue)}<small>面值 {money(row.actualValue)}</small><small>支付后 {row.validDays} 天有效</small></td>
           <td>{sale ? <>{row.stock}<small>{phase(row)}</small></> : <span className={row.status === 1 ? 'ENABLED' : 'DISABLED'}>
             {['', '已上架', '已下架', '已过期'][row.status]}</span>}</td>
           <td>{row.orderCount} / {row.usedCount}</td>
@@ -189,6 +198,7 @@ function Publish({ type, close, done }: { type: number; close: () => void; done:
           <label>售价（元）<input name="price" inputMode="decimal" placeholder="0.00" required /></label>
           <label>面值（元）<input name="face" inputMode="decimal" placeholder="0.00" required /></label>
         </div>
+        <label>支付后有效天数<input type="number" name="validDays" min={1} max={3650} defaultValue={30} required /></label>
         <label>使用规则<textarea name="rules" maxLength={1024} rows={3} required /></label>
         {type === 1 && <>
           <label>库存（张）<input name="stock" type="number" min={1} max={2147483647} required /></label>
@@ -201,5 +211,71 @@ function Publish({ type, close, done }: { type: number; close: () => void; done:
       <div className="actions"><button type="button" disabled={busy} onClick={close}>取消</button>
         <button className="primary" disabled={busy || !shops?.length}>{busy ? '发布中…' : '确认发布'}</button></div>
     </form>
+  </dialog>
+}
+
+const tradeRoot = '/platform/voucher-orders'
+type Trade = {
+  id: string; title?: string; status: number; shopId?: number; payAmount?: number; createTime?: string
+  employeeId?: number; useTime?: string; retries?: number; lastError?: string; nextRetry?: string
+}
+type Entry = { remark: string; operatorId?: number; operatorType: string; afterStatus: number; createTime: string }
+
+function Trades({ tab }: { tab: number }) {
+  const [page, go] = useState(1)
+  const [version, refresh] = useState(0)
+  const [id, select] = useState('')
+  const path = tradeRoot + (tab === 2 ? '/refunds' : tab === 4 ? '/compensations' : '')
+  const { rows, error } = useRows<Trade>(path + '?page=' + page + (tab === 3 ? '&state=3' : ''), version)
+  return <>
+    <div className="summary"><p>只读审计 · 到店券由本店员工核销</p>
+      <button onClick={() => refresh(v => v+1)}><RefreshCw size={16} />刷新</button></div>
+    {error ? <p role="alert">{error}</p> : !rows ? <p>正在加载…</p> : !rows.items.length ?
+      <p className="life-empty">暂无记录</p> :
+      <div className="table-wrap"><table><thead><tr><th>订单号</th>
+        {tab === 4 ? <><th>处理状态</th><th>失败次数</th><th>下次重试</th></> :
+          <><th>券名与门店</th><th>售价</th><th>订单状态</th></>}
+        <th>操作</th></tr></thead>
+        <tbody>{rows.items.map(row => <tr key={row.id}><td>{row.id}<small>{row.createTime}</small></td>
+          {tab === 4 ? <>
+            <td>{String(row.status) === 'FAILED' ? '重试耗尽' : '排队中'}<small>{row.lastError}</small></td>
+            <td>{row.retries}</td><td>{String(row.status) === 'FAILED' ? '—' : row.nextRetry}</td>
+          </> : <>
+            <td>{row.title}<small>门店 #{row.shopId}</small></td>
+            <td>{row.payAmount == null ? '—' : money(row.payAmount)}</td>
+            <td>{orderStates[row.status]}{row.useTime && <small>{row.useTime} · 员工 #{row.employeeId ?? '—'}</small>}</td>
+          </>}
+          <td><button className="link" onClick={() => select(row.id)}>交易流水</button></td>
+        </tr>)}</tbody></table></div>}
+    <Pager page={page} more={!!rows?.hasMore} change={go} />
+    {id && <Audit id={id} close={() => select('')} />}
+  </>
+}
+
+function Audit({ id, close }: { id: string; close: () => void }) {
+  const modal = useRef<HTMLDialogElement>(null)
+  const [result, show] = useState<[Trade, Entry[]]>()
+  const [error, fail] = useState('')
+  useEffect(() => {
+    modal.current?.showModal()
+    const controller = new AbortController()
+    const signal = controller.signal
+    const path = tradeRoot + '/' + id
+    Promise.all([api<Trade>({ path, signal }), api<Entry[]>({ path: path + '/logs', signal })])
+      .then(data => { if (!signal.aborted) show(data) }).catch(e => { if (!signal.aborted) fail(message(e)) })
+    return () => controller.abort()
+  }, [id])
+  return <dialog ref={modal} className="editor" aria-label="交易流水" onCancel={close}>
+    <h2>订单 #{id}</h2>
+    {error ? <p role="alert">{error}</p> : !result ? <p>正在加载…</p> : <>
+      <p>{result[0].title} · 门店 #{result[0].shopId} · {orderStates[result[0].status]}</p>
+      {!result[1].length && <p>历史订单无交易流水</p>}
+      {result[1].map(entry => <article key={entry.afterStatus} className="review-row">
+        <div>{entry.remark}<small>{entry.createTime} · {entry.operatorType === 'SYSTEM' ? '系统' :
+          (entry.operatorType === 'USER' ? '顾客 #' : '员工 #') + entry.operatorId}</small></div>
+        <strong>{orderStates[entry.afterStatus]}</strong>
+      </article>)}
+    </>}
+    <div className="actions"><button onClick={close}>关闭</button></div>
   </dialog>
 }

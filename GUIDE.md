@@ -53,6 +53,7 @@ mysql -u root -p ease2k_life_review < database/review/shop-library.sql
 mysql -u root -p ease2k_life_review < database/review/content-moderation.sql
 mysql -u root -p ease2k_life_review < database/review/user-governance.sql
 mysql -u root -p ease2k_life_review < database/review/blog-likes.sql
+mysql -u root -p ease2k_life_review < database/review/voucher-trade.sql
 mysql -u root -p ease2k_life_takeout < database/takeout/schema.sql
 mysql -u root -p ease2k_life_takeout < database/takeout/seed.sql
 mysql -u root -p ease2k_life_takeout < database/life/merchants.sql
@@ -69,7 +70,7 @@ python3 scripts/init_platform.py
 
 下列说明对应上述步骤，已经导入的脚本请勿重复运行。模块目录的 README 介绍独立运行方式，联合运行以本文的库名和顺序为准。
 
-1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评依次导入 `database/review/ease2k_review.sql`、`database/review/shop-library.sql`、`database/review/content-moderation.sql`、`database/review/user-governance.sql`、`database/review/blog-likes.sql`，外卖按 `database/takeout/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
+1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评依次导入 `database/review/ease2k_review.sql`、`database/review/shop-library.sql`、`database/review/content-moderation.sql`、`database/review/user-governance.sql`、`database/review/blog-likes.sql`、`database/review/voucher-trade.sql`，外卖按 `database/takeout/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
 2. 只在 Life 外卖副本执行一次 [merchants.sql](database/life/merchants.sql)，需要建视图、函数、存储过程和触发器权限。原业务记录归入 25 号店，库存初始不限量。DDL 会隐式提交，中途失败须从备份恢复新副本后重试。后续备份需包含存储例程、视图和触发器。
 3. 开发环境可在同一个 MySQL 会话中设定 `@shop2_hash` 为店长 BCrypt 哈希，再执行 [demo.sql](database/life/demo.sql) 初始化 2 号店。未设置哈希时账号禁用。营业状态在各自后台设置。已经初始化的本机无需重复执行。
 4. 首次安装或从 6.3 升级时，先备份 Life 外卖库，再仅执行一次 [account-security.sql](database/life/account-security.sql)。已完成多商户初始化的库无需重跑前面步骤。脚本为已有账号生成安全状态，新增触发器和审计表，不修改原密码。完成后重启 Life 后端，旧令牌需要重新登录。
@@ -109,6 +110,17 @@ python3 scripts/init_platform.py
 平台账号登录 5176，进入「笔记审核」或「评论审核」，可按编号、标题、正文和状态筛选。打开内容后选择审核决定并填写原因。笔记图片需主动点击加载，开发时站内图片来自 5173，分站部署时可用 `VITE_REVIEW_ORIGIN` 指定点评站点源。隐藏笔记会同时屏蔽其评论入口，恢复时保留原评论状态。隐藏一级评论会连同回复一起从可见计数中移除。作者已删除的评论不提供恢复操作。
 
 平台接口前缀为 `/admin/platform/moderation/{kind}`，其中 `blogs` 为笔记，`comments` 为评论。列表 GET 支持 `state`、`keyword`、`page`，每页 10 条。状态 -1 为全部，0 为正常，笔记 1 为隐藏，评论 1 为被举报、2 为隐藏。PUT `/{id}` 提交 `blogId`、原状态 `state`、目标 `hide` 和 1 至 300 字的 `reason`。GET `/{id}/history` 返回最近 50 条审核记录。审核人从平台会话取得。
+
+### P37 到店券交易
+
+从 P36 升级前停写，等待秒杀消息及待确认消息清空，备份点评库，在隔离副本执行一次 [voucher-trade.sql](database/review/voucher-trade.sql)。第一条查询列出缺少原券的订单，需人工核对。旧单不设置支付截止时间，仅供查询，不自动退款或回补。回填金额取迁移时券面，不能作为支付凭证。DDL 会隐式提交，回退时停写、从升级前备份恢复并切回旧版本。勿对已有库重放建库脚本。
+
+1. 在 5176 发布普通券或秒杀券。使用期可设 1 至 3650 天，默认付款后 30 天，独立于抢购时段。只有已开通且启用商家服务的门店可交易。独立点评缺少门店身份，只能浏览活动和查询已有订单。
+2. 在商铺页下单，在「我的优惠券订单」查看详情，15 分钟内模拟支付。不会实际扣款。未支付可取消，已支付未核销可申请全额退款，已核销不退款。每人每券只能下单一次，取消和退款后仍不可再买。门店停用后仍可申请退款。
+3. 店长在 5175 授予员工「查看并核销到店券」权限。顾客出示 10 位核销码，5 分钟有效，刷新即替换旧码。员工在「到店券管理」预览并核对后确认。每名员工每分钟最多预览和确认共 60 次。
+4. 平台在「到店券管理」查看交易流水、退款、核销与异常补偿。支付超时及退款恢复每 30 秒扫描，过期退款每 5 分钟扫描，每批最多 100 单。即使任务延迟也会拒绝超期支付和核销。
+
+秒杀关闭或退款完成时，在点评事务内归还数据库库存并写入补偿事件。每 5 秒最多处理 50 个事件，等待在途预扣消费完毕后通过 Lua 失效活动缓存，下一次抢购按数据库快照重建。失效代次阻止并发冷启动写入旧快照，不修改已购集合。活动结束后不能复售。Redis 错误累计 12 次后标记 FAILED，需核查 Redis、消费组及订单流水，在隔离副本核对事件后再决定重排，禁止直接增加 Redis 库存。
 
 ### 到店券管理
 
@@ -230,7 +242,7 @@ python3 scripts/init_platform.py
 
 后端源码位于 [backend](backend/)，目录名 life-review 和 life-takeout 分别对应原点评模块和外卖聚合工程。Maven 坐标、包名和应用端口保持不变。切换旧分支后重新加载根 POM。自定义启动配置需更新 JAR 路径，默认图片目录随点评源码迁移，外部目录仍可使用 IMAGE_UPLOAD_DIR。仅调整目录无需重放 SQL。
 
-[life-marketing](backend/life-marketing/) 管理到店券、秒杀和外卖满减券。点评独立运行时只装配到店券和秒杀。联合运行时，外卖券锁定与下单共用外卖事务，支付核销和取消返券继续由原有数据库触发器处理。已有环境无需迁移表、Redis 键或消费组。
+[life-marketing](backend/life-marketing/) 管理到店券、秒杀和外卖满减券。点评独立运行时只装配到店券和秒杀。联合运行时，外卖券锁定与下单共用外卖事务，支付核销和取消返券继续由原有数据库触发器处理。外卖满减券不受 P37 点评库迁移影响。
 
 商铺详情、分类和地理查询由 life-merchant 提供，点评负责接入缓存。外卖持久化实体及引用它们的参数和响应对象随 takeout-service 打包。只依赖 takeout-model 的 Java 调用方若使用这些类，需引入 takeout-service 的 module 包。HTTP 路径和数据格式保持不变。执行 `python3 -m unittest scripts.test_module_boundaries` 可检查 Mapper 引用、XML 归属和重复类。
 
@@ -322,7 +334,8 @@ python3 scripts/init_platform.py
 - 同一脚本会在本机随机端口运行 [新店履约测试](backend/life-server/src/test/java/com/ease2k/life/server/FulfilmentFlow.java)。平台开店后，店长上架限量菜品，顾客领券并发提交同一购物袋。首单模拟支付后拒单退款，第二单复用退券并完成配送，最后核对库存、券状态和退款审计。验证码预置在临时 Redis，员工认证使用 MockMvc，不发送邮件或实际扣款。
 - `python3 scripts/check_monolith.py --blog-likes` 另需 redis-cli。验证旧点赞迁移、并发点赞和切换，停止临时 Redis 后再单独验证数据库降级。
 - `python3 scripts/check_monolith.py --seckill` 验证秒杀并发、库存、重复消息、锁竞争、补偿和消费恢复。
-- 这三条集成命令分别创建独立实例。请串行运行，点赞和秒杀共用点评模块构建目录。脚本检查本轮 Surefire 报告，缺失、过期、用例不足、跳过或失败都会返回非零退出码。
+- `python3 scripts/check_monolith.py --voucher-trade` 验证新旧订单、并发支付和核销、退款竞争、Redis 异常及重复补偿。
+- 这四条集成命令分别创建独立实例。请串行运行，点赞和秒杀共用点评模块构建目录。脚本检查本轮 Surefire 报告，缺失、过期、用例不足、跳过或失败都会返回非零退出码。
 - `python3 scripts/check_monolith.py --load` 单独运行 [P13 单体 HTTP 压测](docs/architecture/p13.md)。32 个客户端并发访问双店菜单、秒杀、限量下单和同一购物袋重复提交。使用 `--load redis` 关闭本地菜单缓存进行对照。每次重建临时双库和 Redis，启用真实秒杀消费者，无需 MQ。普通集成测试仍用不带参数的命令单独运行。
 - `python3 scripts/check_monolith.py --load local --diagnose` 关联慢请求各阶段、Hikari 借连接时间和 MySQL 行锁，额外重复两批热菜单和一批限量下单。加 `--cart-size 20` 或 `--cart-size 100` 可验证两批大购物袋并发下单，默认每人 1 种菜品。可加 `--pool-size 32` 对照连接池容量。用 `--prime-driver`、`--prime-translator` 或 `--prime-shortage` 分别预热 JDBC 抛错、MyBatis 异常翻译或完整缺货回滚。仅在临时实例启用，需 MySQL Performance Schema 和 InnoDB 死锁计数可用。
 - `python3 scripts/check_monolith.py --mq` 额外启动一次性 RabbitMQ 和 Kafka，验证跨店通知隔离、失败队列、延迟补投、配送补偿、历史与统计重放。需本机 Docker 已启动并已有 `rabbitmq:4.2.4-management`、`apache/kafka:4.1.1` 镜像。仅绑定随机回环端口，不拉取镜像、不复用业务队列。

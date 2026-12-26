@@ -10,6 +10,7 @@ public final class VoucherMessageConstant {
     private VoucherMessageConstant() {}
 
     public static final String DELIVERY_UNAVAILABLE = "外卖券已失效或门店已停用";
+    public static final String UNAVAILABLE = "该门店暂不支持购买此券";
     public static final String INVALID = "秒杀券不存在或已下架";
     public static final String BAD_ACTIVITY = "请检查秒杀库存和活动时间";
     public static final String EARLY = "秒杀尚未开始";

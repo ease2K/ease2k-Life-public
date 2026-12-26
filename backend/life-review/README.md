@@ -68,6 +68,10 @@ BITFIELD demo:sign:42:2026-12 GET u5 0
 BITCOUNT demo:sign:42:2026-12
 ```
 
+## 到店交易
+
+P37 起普通券购买和秒杀受理需要联合运行以核验商户资格。独立点评没有商家身份时拒绝新下单和支付。升级前先停写、排空预扣消息并备份，按 [交易迁移步骤](../../GUIDE.md#p37-到店券交易) 在隔离副本验证。
+
 ## 秒杀与 Redisson 分布式锁
 
 Lua 校验活动时间、库存和购买记录，预扣库存后由 Redis Stream 消费组异步落库。消费者每批最多读取 50 条，独立启动时空闲阻塞最多 1 秒，Life 联合启动时为 200 毫秒。双实例共用同一 Redis 和 MySQL，Redisson 复用现有单机 Redis 配置，无需新增环境变量。
@@ -84,7 +88,7 @@ mvn -f ../../pom.xml -pl backend/life-review -am -Dsurefire.failIfNoSpecifiedTes
 
 以下命令均在 `backend/life-review/` 执行。当前目录存放 Spring Boot 后端和 API 契约，`../../database/review/` 存放 SQL，`../../frontend/apps/review-web/` 存放 React 前端及其设计规范。使用 JDK 21 和 Maven 3.9。IDEA 打开 Life 根目录的 `../../pom.xml` 以加载 life-common、life-user、life-merchant 和 life-marketing，将项目 SDK 和 Maven 运行 JDK 都设为 21。
 
-1. 准备 MySQL 空库 `ease2k_review`，使用 utf8mb4 字符集。确认目标库为空后再导入 `../../database/review/ease2k_review.sql`，脚本会删除并重建同名表。再执行 `../../database/review/shop-library.sql` 创建收藏和浏览历史表。随后按顺序执行 `../../database/review/content-moderation.sql` 和 `../../database/review/user-governance.sql`。最后执行 `../../database/review/blog-likes.sql`。已有 P34 库先在隔离副本执行用户治理迁移，再执行点赞迁移。
+1. 准备 MySQL 空库 `ease2k_review`，使用 utf8mb4 字符集。确认目标库为空后再导入 `../../database/review/ease2k_review.sql`，脚本会删除并重建同名表。再执行 `../../database/review/shop-library.sql` 创建收藏和浏览历史表。随后按顺序执行 `../../database/review/content-moderation.sql` 和 `../../database/review/user-governance.sql`。最后依次执行 `../../database/review/blog-likes.sql` 和 `../../database/review/voucher-trade.sql`。已有 P34 库先在隔离副本执行用户治理迁移，再执行点赞迁移。
 2. 在终端或 IDEA 运行配置中设置 `MYSQL_USER`（默认 root）、`MYSQL_PASSWORD`、`REDIS_PASSWORD` 和上述 `EMAIL_HMAC_SECRET`。MySQL 默认连接 127.0.0.1 的 3306 端口，Redis 默认连接 127.0.0.1 的 6379 端口。
 3. 在 `backend/life-review/` 执行 `mvn -f ../../pom.xml -pl backend/life-review -am package` 并在当前目录运行 `java -jar target/life-review-1.0-SNAPSHOT.jar`（保留默认图片目录），或启动 `com.ease2k.life.review.Ease2kReviewApplication`，后端监听 8081。
 4. 使用 Node.js 22.12+ 和 npm 安装 [React 前端](../../frontend/apps/review-web/) 依赖。

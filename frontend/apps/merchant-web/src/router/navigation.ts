@@ -23,6 +23,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
       { path: '/rider', label: '骑手工作台', icon: Package, permission: 'RIDER' },
       { path: '/campaigns', label: '营销活动', icon: Ticket, permission: 'ADMIN' },
       { path: '/refunds', label: '退款审核', icon: ClipboardList, permission: 'ADMIN' },
+      { path: '/voucher-orders', label: '到店券管理', icon: Ticket, permission: 'VOUCHER_VERIFY' },
       { path: '/reviews', label: '订单评价', icon: MessageSquare, permission: 'ORDER_VIEW' },
     ],
   },

@@ -258,7 +258,9 @@ class EmployeeDeletionTest {
 
         mvc.perform(get(EMPLOYEE_PATH + "/me").header("token", adminToken))
                 .andExpect(jsonPath("$.data.admin").value(true))
-                .andExpect(jsonPath("$.data.permissions.length()").value(5));
+                // 店长保留全部原有权限，并单独获得到店券核销能力。
+                .andExpect(jsonPath("$.data.permissions").value(org.hamcrest.Matchers.containsInAnyOrder(
+                        "DASHBOARD", "ORDERS", "CATALOG", "REPORTS", "SHOP_STATUS", "VOUCHER_VERIFY")));
         mvc.perform(put(EMPLOYEE_PATH + "/{id}/permissions", EMPLOYEE_ID).header("token", adminToken)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"permissions\":[\"ADMIN\"]}"))
                 .andExpect(jsonPath("$.code").value(0));

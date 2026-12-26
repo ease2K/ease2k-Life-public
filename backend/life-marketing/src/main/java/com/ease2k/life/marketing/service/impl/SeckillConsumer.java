@@ -178,7 +178,13 @@ public class SeckillConsumer {
         try {
             boolean created = transaction.execute(status -> {
                 if (orders.deduct(voucher, order.getCreateTime()) == 0) return false;
-                orders.insert(order);
+                if (orders.createTrade(order.getId(), order.getUserId(), voucher, 1,
+                        order.getCreateTime().toEpochSecond(ZONE)) != 1
+                        || orders.audit(order.getId(), com.ease2k.life.marketing.entity.VoucherTransition.CREATE,
+                        "USER", order.getUserId(), "秒杀下单") != 1) {
+                    status.setRollbackOnly();
+                    return false;
+                }
                 return true;
             });
             if (created) return "SUCCESS";

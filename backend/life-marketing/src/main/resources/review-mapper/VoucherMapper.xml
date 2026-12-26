@@ -6,7 +6,7 @@
     <select id="queryVoucherOfShop" resultType="com.ease2k.life.marketing.entity.Voucher">
         SELECT
             v.`id`, v.`shop_id`, v.`title`, v.`sub_title`, v.`rules`, v.`pay_value`,
-            v.`actual_value`, v.`type`, sv.`stock` , sv.begin_time , sv.end_time,
+            v.`actual_value`, v.valid_days, v.`type`, sv.`stock` , sv.begin_time , sv.end_time,
             <!-- 只判断本人是否已有订单，匿名访问时 userId 为空，已购标记为假。 -->
             EXISTS(SELECT 1 FROM tb_voucher_order o
                    WHERE o.user_id = #{userId} AND o.voucher_id = v.id) AS purchased
@@ -18,7 +18,7 @@
     <!-- 余量以落库值为准，不把 Redis 中的预扣当作已完成订单。 -->
     <select id="campaigns" resultType="map">
         SELECT v.id,v.shop_id AS shopId,s.name AS shopName,v.title,v.sub_title AS subTitle,v.rules,
-               v.pay_value AS payValue,v.actual_value AS actualValue,v.status+0 AS status,sv.stock,
+               v.valid_days AS validDays,v.pay_value AS payValue,v.actual_value AS actualValue,v.status+0 AS status,sv.stock,
                DATE_FORMAT(sv.begin_time,'%Y-%m-%d %H:%i:%s') AS beginTime,
                DATE_FORMAT(sv.end_time,'%Y-%m-%d %H:%i:%s') AS endTime,
                (SELECT COUNT(*) FROM tb_voucher_order o WHERE o.voucher_id=v.id) AS orderCount,

@@ -15,6 +15,7 @@ export const employeePermissions = [
   { code: 'CATALOG_VIEW', label: '查看菜单和库存' },
   { code: 'CATALOG_EDIT', label: '编辑商品、价格和分类' },
   { code: 'STOCK_EDIT', label: '调整库存' },
+  { code: 'VOUCHER_VERIFY', label: '查看并核销到店券' },
   { code: 'REPORTS', label: '数据统计' },
   { code: 'SHOP_STATUS', label: '切换营业状态' },
 ] as const

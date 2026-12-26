@@ -22,7 +22,9 @@ public enum AdminPermission {
     SHOP_STATUS(16),
     // 跳过平台和店长标识，查询、处理、取消以及菜单和库存写入彼此独立。
     ORDER_VIEW(128), ORDER_PROCESS(256), ORDER_CANCEL(512),
-    CATALOG_VIEW(1024), CATALOG_EDIT(2048), STOCK_EDIT(4096);
+    CATALOG_VIEW(1024), CATALOG_EDIT(2048), STOCK_EDIT(4096),
+    // 到店券独立授权，旧外卖订单权限不能核销。
+    VOUCHER_VERIFY(8192);
 
     // 平台账号仅持有专用角色位。店长保留旧标识，授权时包含全部业务能力。
     public static final int PLATFORM_MASK = 32;

@@ -66,10 +66,11 @@ public abstract class VoucherOrderRecords extends ServiceImpl<VoucherOrderMapper
 
     /**
      * 按订单号倒序查询当前用户的优惠券订单
+     * @param state 状态筛选
      * @param current 页码，小于 1 时按第 1 页查询
      * @return 已入库的订单列表，每页最多 10 条
      */
-    protected List<Map<String, Object>> myOrders(int current) {
-        return baseMapper.mine(UserHolder.getUser().getId(), new PageRequest(current, 10).offset());
+    protected List<Map<String, Object>> myOrders(int current, int state) {
+        return baseMapper.mine(UserHolder.getUser().getId(), state, new PageRequest(current, 10).offset());
     }
 }

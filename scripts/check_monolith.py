@@ -121,7 +121,7 @@ def check_review(mysql_port, redis_port, selection, expected):
 def check_seckill(mysql_port, redis_port):
     # 逐项核对关键场景，新增测试不能掩盖原有并发、重放或补偿用例缺失。
     required = {"newOrderWakesBlockedConsumer", "concurrent", "boundaries", "replay",
-                "replayAfterLastSale", "duplicateInsertRollsBack", "compensation",
+                "replayAfterLastSale", "duplicateInsertRollsBack", "compensation", "regularPurchase",
                 "contentionLeavesOrderPending", "recovery", "endpoints"}
     check_review(mysql_port, redis_port, "SeckillIntegrationTest",
                  {"marketing.service.impl.SeckillIntegrationTest": (len(required), required)})
@@ -162,6 +162,7 @@ def main():
     modes.add_argument("--load", nargs="?", const="local", choices=("local", "redis"),
                        help="独立运行 HTTP 压测，默认开启本地菜单缓存，redis 组关闭本地缓存")
     modes.add_argument("--blog-likes", action="store_true", help="在临时库验证点赞迁移、并发与 Redis 停机降级")
+    modes.add_argument("--voucher-trade", action="store_true", help="验证到店券交易与库存补偿")
     modes.add_argument("--seckill", action="store_true", help="在临时库验证秒杀并发、重放、补偿和恢复")
     modes.add_argument("--mq", action="store_true", help="用临时 Docker 容器联调 RabbitMQ 与 Kafka")
     parser.add_argument("--diagnose", action="store_true", help="配合 --load 采样慢请求、连接池及行锁")
@@ -203,6 +204,7 @@ def main():
                           ("review_sale_test", "database/review/content-moderation.sql"),
                           ("review_sale_test", "database/review/user-governance.sql"),
                           ("review_sale_test", "database/review/blog-likes.sql"),
+                          ("review_sale_test", "database/review/voucher-trade.sql"),
                           ("p3_test", "database/takeout/schema.sql"), ("p3_test", "database/takeout/seed.sql"),
                           ("p3_test", "database/life/merchants.sql"),
                           ("p3_test", "database/life/demo.sql"),
@@ -213,6 +215,10 @@ def main():
                           ("p3_test", "database/life/order-refunds.sql"),
                           ("p3_test", "database/life/merchant-applications.sql"),
                           ("p3_test", "database/life/rider-dispatch.sql")]:
+            # 迁移前插入关联正常和已孤立的两张旧单，验证升级不会启动历史库存回补。
+            if args.voucher_trade and sql.endswith("/voucher-trade.sql"):
+                subprocess.run(client + [name, "-e", "INSERT INTO tb_voucher_order(id,user_id,voucher_id) "
+                                "VALUES(371,371,1),(372,372,999999)"], check=True)
             with (ROOT / sql).open("rb") as source:
                 subprocess.run(client + [name], stdin=source, check=True)
 
@@ -251,6 +257,27 @@ def main():
             time.sleep(0.1)
         if database.poll() is not None or redis.poll() is not None:
             raise RuntimeError("临时服务已退出，取消测试")
+        if args.voucher_trade:
+            old = isolated_sql({}, "SELECT id,status+0,IFNULL(shop_id,0),pay_deadline IS NULL "
+                                  "FROM tb_voucher_order WHERE id IN (371,372) ORDER BY id", True)
+            if old != "371\t1\t1\t1\n372\t1\t0\t1":
+                raise RuntimeError("旧到店券迁移未保留状态或误设置期限")
+            required = {"paymentAndTimeout", "refundRecovery", "replayRelease", "verifyOnce",
+                        "concurrentTrade", "competingActions", "retryAfterRedisError",
+                        "concurrentPurchase", "concurrentWorkers"}
+            check_review(mysql_port, redis_port, "VoucherTradeIntegrationTest",
+                         {"marketing.service.impl.VoucherTradeIntegrationTest": (len(required), required)})
+            # 第二轮关闭本次临时 Redis，只检查调度与持久化，不依赖登录缓存。
+            event = ("SELECT b.status,b.retry_count FROM tb_voucher_order_outbox b JOIN tb_voucher_order o "
+                     "ON o.id=b.order_id WHERE o.user_id=540 ORDER BY b.id DESC LIMIT 1")
+            if isolated_sql({}, event, True) != "DONE\t0":
+                raise RuntimeError("在线库存回补未正常完成")
+            shutdown(redis)
+            check_review(mysql_port, redis_port, "VoucherTradeIntegrationTest#concurrentWorkers",
+                         {"marketing.service.impl.VoucherTradeIntegrationTest": (1, ("concurrentWorkers",))})
+            if isolated_sql({}, event, True) != "PENDING\t1":
+                raise RuntimeError("停缓存后未留下唯一的待重试事件")
+            return
         if args.seckill:
             check_seckill(mysql_port, redis_port)
             return
@@ -286,7 +313,7 @@ def main():
                         "-Dlife.test.profiles=dev,mq" if args.mq else "-Dlife.test.profiles=dev",
                         f"-Dlife.test.mysql={mysql_port}", f"-Dlife.test.redis={redis_port}"],
                        cwd=ROOT, env=env, check=True)
-        verify_report(report, previous, 1 if args.load else 27)
+        verify_report(report, previous, 1 if args.load else 28, () if args.load else ("voucherTrade(DataSource)",))
         if args.mq:
             check_reconciliation(isolated_sql)
 

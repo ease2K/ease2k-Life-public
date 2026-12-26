@@ -23,7 +23,9 @@ export function draft(data: FormData, type: number) {
   const rules = field('rules')
   if (!Number.isSafeInteger(shopId) || shopId < 1 || !title || !rules) throw new Error('请确认商铺并填写标题和使用规则')
   if (!actualValue || payValue > actualValue) throw new Error('面值须大于零，售价不能高于面值')
-  const common = { shopId, title, subTitle: field('subTitle'), rules, type, payValue, actualValue }
+  const validDays = Number(field('validDays') || 30)
+  if (!Number.isInteger(validDays) || validDays < 1 || validDays > 3650) throw new Error('使用期限应为 1 至 3650 天')
+  const common = { validDays, shopId, title, subTitle: field('subTitle'), rules, type, payValue, actualValue }
   if (type === 0) return common
   const stock = Number(field('stock'))
   const beginTime = field('begin')

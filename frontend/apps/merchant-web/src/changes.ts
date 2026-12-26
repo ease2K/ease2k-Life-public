@@ -1,6 +1,16 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-26",
+    "items": [
+      {
+        "kind": "新增",
+        "tone": "added",
+        "text": "店长可单独授予员工到店券核销权限，支持预览并确认本店核销。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-23",
     "items": [
       {

@@ -44,11 +44,13 @@ public class VoucherOrderController {
 
     /**
      * 按订单号倒序查询当前用户的优惠券订单
+     * @param state 状态筛选
      * @param current 页码，小于 1 时按第 1 页查询
      * @return 已入库的订单列表，每页最多 10 条
      */
     @GetMapping("/mine")
-    public Result mine(@RequestParam(defaultValue = "1") int current) {
-        return orders.mine(current);
+    public Result mine(@RequestParam(defaultValue = "1") int current,
+                       @RequestParam(defaultValue = "0") int state) {
+        return orders.mine(current, state);
     }
 }

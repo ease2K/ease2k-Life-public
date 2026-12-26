@@ -54,3 +54,4 @@ jobs:
           done
           exit 1
       - run: python3 scripts/check_monolith.py
+      - run: python3 scripts/check_monolith.py --voucher-trade

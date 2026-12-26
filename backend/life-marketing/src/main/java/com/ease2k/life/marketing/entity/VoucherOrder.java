@@ -33,7 +33,7 @@ public class VoucherOrder implements Serializable {
     // 购买的代金券 ID
     private Long voucherId;
 
-    // 支付方式，1 余额支付，2 支付宝，3 微信
+    // 支付方式，0 模拟支付，1 余额支付，2 支付宝，3 微信
     private Integer payType;
 
     // 订单状态，1 未支付，2 已支付，3 已核销，4 已取消，5 退款中，6 已退款

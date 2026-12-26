@@ -31,6 +31,8 @@ export type Post = {
   isLike: boolean;
 };
 export type Voucher = {
+  validDays: number;
+  tradable: boolean;
   id: number;
   type: number;
   title: string;

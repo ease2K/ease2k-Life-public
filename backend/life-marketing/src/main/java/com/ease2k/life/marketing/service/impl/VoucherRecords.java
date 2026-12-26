@@ -102,7 +102,9 @@ public abstract class VoucherRecords extends ServiceImpl<VoucherMapper, Voucher>
             throw new ReviewVoucherException(TERMS);
         }
         if (baseMapper.shop(draft.shopId()) == null) throw new ReviewVoucherException(SHOP);
-        var voucher = new Voucher().setShopId(draft.shopId()).setTitle(draft.title().strip())
+        int days = draft.validDays() == null ? 30 : draft.validDays();
+        if (days < 1 || days > 3650) throw new ReviewVoucherException(TERMS);
+        var voucher = new Voucher().setValidDays(days).setShopId(draft.shopId()).setTitle(draft.title().strip())
                 .setSubTitle(draft.subTitle() == null ? "" : draft.subTitle().strip()).setRules(draft.rules().strip())
                 .setPayValue(draft.payValue()).setActualValue(draft.actualValue()).setType(draft.type()).setStatus(1);
         if (draft.type() == 1) {

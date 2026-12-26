@@ -29,5 +29,15 @@ public interface VoucherOrderService extends IService<VoucherOrder> {
      * @param current 页码，小于 1 时按第 1 页查询
      * @return 已入库的订单列表，每页最多 10 条
      */
-    Result mine(int current);
+    default Result mine(int current) {
+        return mine(current, 0);
+    }
+
+    /**
+     * 筛选本人订单后再分页。
+     * @param current 页号
+     * @param state 状态筛选
+     * @return 本人订单
+     */
+    Result mine(int current, int state);
 }

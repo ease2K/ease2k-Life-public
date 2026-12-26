@@ -46,11 +46,18 @@ public class Voucher implements Serializable {
     // 抵扣金额，单位为分
     private Long actualValue;
 
+    // 支付后可使用的天数
+    private Integer validDays;
+
     // 优惠券类型，0 普通券，1 秒杀券
     private Integer type;
 
     // 上架状态，1 上架，2 下架，3 过期
     private Integer status;
+    // 联合运行时门店具备到店核销资格。
+    @TableField(exist = false)
+    private Boolean tradable;
+
     // 当前用户是否已有该券订单
     @TableField(exist = false)
     private Boolean purchased;

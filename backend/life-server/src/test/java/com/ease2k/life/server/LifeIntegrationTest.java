@@ -1875,4 +1875,61 @@ class LifeIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].status").value(3))
                 .andExpect(jsonPath("$.data.items[0].usedAt").exists());
     }
+
+    /**
+     * 真实双库核验店长、员工和平台权限，完整走通下单、支付、预览、核销与审计。
+     * @param source 临时点评库
+     * @throws Exception 登录或请求失败
+     */
+    @Test
+    @org.junit.jupiter.api.Order(Integer.MAX_VALUE - 9)
+    void voucherTrade(@Autowired @Qualifier("dataSource") javax.sql.DataSource source) throws Exception {
+        var db = new JdbcTemplate(source);
+        db.update("INSERT INTO tb_voucher(id,shop_id,title,pay_value,actual_value) VALUES(37001,25,'到店测试',800,1000)");
+        String customer = login("trade37@example.com");
+        String owner = employee("admin");
+        String other = employee("shop2");
+        String platform = employee("life_platform");
+        String merchant = "/admin/voucher-orders";
+        String audit = "/admin/platform/voucher-orders";
+        String json = "application/json";
+        mvc.perform(get(merchant).header("token",platform)).andExpect(status().isForbidden());
+        mvc.perform(get(audit).header("token",owner)).andExpect(status().isForbidden());
+        String staff = employee("test_staff");
+        mvc.perform(get(merchant).header("token",staff)).andExpect(status().isForbidden());
+        Long employeeId = takeout.queryForObject("SELECT id FROM life_employee WHERE username='test_staff'", Long.class);
+        // 复用旧会话，验证专属授权和撤销在下一次访问立即生效。
+        String grant = "/admin/employee/" + employeeId + "/permissions";
+        mvc.perform(put(grant).header("token",owner).contentType(json).content("{\"permissions\":[\"VOUCHER_VERIFY\"]}"))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get(merchant).header("token",staff)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(put(grant).header("token",owner).contentType(json).content("{\"permissions\":[]}"))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get(merchant).header("token",staff)).andExpect(status().isForbidden());
+        mvc.perform(post("/voucher-order/buy/37001")).andExpect(status().isUnauthorized());
+        var buy = mvc.perform(post("/voucher-order/buy/37001").header("authorization",customer))
+                .andExpect(jsonPath("$.success").value(true)).andReturn();
+        String id = new JsonMapper().readTree(buy.getResponse().getContentAsByteArray()).get("data").asString();
+        String path = "/voucher-order/" + id;
+        mvc.perform(post(path + "/pay").header("authorization",customer)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get("/voucher-order/mine?state=2").header("authorization",customer))
+                .andExpect(jsonPath("$.data[0].id").value(id));
+        var response = mvc.perform(post(path + "/code").header("authorization",customer))
+                .andExpect(jsonPath("$.success").value(true)).andReturn();
+        String code = new JsonMapper().readTree(response.getResponse().getContentAsByteArray()).get("data").get("code").asString();
+        String preview = "{\"code\":\"" + code + "\"}";
+        String body = "{\"code\":\"" + code + "\",\"id\":\"" + id + "\"}";
+        mvc.perform(post(merchant + "/preview").header("token",other).contentType(json).content(preview))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(get(merchant + "/" + id).header("token",other)).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(post(merchant + "/preview").header("token",owner).contentType(json).content(preview))
+                .andExpect(jsonPath("$.data.id").value(id));
+        mvc.perform(post(merchant + "/verify").header("token",owner).contentType(json).content(body))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get(merchant + "/records").header("token",owner)).andExpect(jsonPath("$.data.items[0].id").value(id));
+        mvc.perform(get(audit + "/" + id + "/logs").header("token",platform))
+                .andExpect(jsonPath("$.data[2].action").value("VERIFY"));
+        mvc.perform(get(audit + "/compensations").header("token",platform)).andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get(audit + "/refunds").header("token",platform)).andExpect(jsonPath("$.code").value(1));
+    }
 }

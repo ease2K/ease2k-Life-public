@@ -33,6 +33,7 @@ public class SeckillQueue {
     // 负责将订单写入数据库的消费组。
     static final String GROUP = "writers";
     // 依次用于初始化活动、预扣库存和确认消费结果。
+    private static final RedisScript<Long> RELEASE = script("release");
     private static final RedisScript<Long> INIT = script("init");
     private static final RedisScript<Long> RESERVE = script("reserve");
     private static final RedisScript<Long> FINISH = script("finish");
@@ -69,7 +70,8 @@ public class SeckillQueue {
      * @return 活动、购买用户集合、订单流和订单结果的键列表
      */
     private List<String> keys(Long user, Long voucher, String id) {
-        return List.of(PREFIX + "activity:" + voucher, PREFIX + "buyers:" + voucher, STREAM, resultKey(user, id));
+        return List.of(PREFIX + "activity:" + voucher, PREFIX + "buyers:" + voucher, STREAM, resultKey(user, id),
+                PREFIX + "pending:" + voucher);
     }
 
     /**
@@ -79,6 +81,8 @@ public class SeckillQueue {
      * @throws VoucherException 秒杀券不存在、未上架或活动已结束
      */
     private void initialize(Long voucher, String key) {
+        // 在查询数据库前记住代次。并发回补使旧快照失效，下次请求重新冷启动。
+        String epoch = redis.opsForValue().get(key + ":epoch");
         Voucher info = vouchers.selectById(voucher);
         SeckillVoucher sale = activities.selectById(voucher);
         if (info == null || info.getType() != 1 || info.getStatus() != 1 || sale == null) {
@@ -86,8 +90,8 @@ public class SeckillQueue {
         }
         long end = sale.getEndTime().toEpochSecond(ZONE);
         if (end <= Instant.now().getEpochSecond()) throw new VoucherException(ENDED);
-        redis.execute(INIT, List.of(key), Long.toString(sale.getBeginTime().toEpochSecond(ZONE)),
-                Long.toString(end), sale.getStock().toString());
+        redis.execute(INIT, List.of(key, key + ":epoch", PREFIX + "pending:" + voucher), Long.toString(sale.getBeginTime().toEpochSecond(ZONE)),
+                Long.toString(end), sale.getStock().toString(), epoch == null ? "" : epoch);
     }
 
     /**
@@ -142,6 +146,17 @@ public class SeckillQueue {
      * @param message Redis Stream 消息 ID
      */
     public void finish(Long user, Long voucher, String id, String state, String message) {
-        redis.execute(FINISH, keys(user, voucher, id), user.toString(), state, GROUP, message);
+        redis.execute(FINISH, keys(user, voucher, id), user.toString(), state, GROUP, message, id);
+    }
+
+    /**
+     * 仅在预扣已经落定时失效活动快照，保留购买集合。重投不会重复增加库存。
+     * @param voucher 活动编号
+     * @return 是否已完成失效
+     */
+    public boolean release(long voucher) {
+        String key = PREFIX + "activity:" + voucher;
+        return Long.valueOf(1).equals(redis.execute(RELEASE,
+                List.of(key, key + ":epoch", PREFIX + "pending:" + voucher), java.util.UUID.randomUUID().toString()));
     }
 }

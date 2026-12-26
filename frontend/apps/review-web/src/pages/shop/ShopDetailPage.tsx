@@ -4,7 +4,7 @@ import { OrderReviews } from "../../components/shop/OrderReviews";
 import { DeliveryCoupons } from "../../components/shop/DeliveryCoupons";
 import { Visitors } from "../../components/shop/Visitors";
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Clock, MapPin, Ticket, Copy, ShoppingBag } from "lucide-react";
 import {
@@ -71,7 +71,7 @@ function Seckill({ v, now, shop }: { v: Voucher; now: number; shop: number }) {
     if (!id || !state || state === "PENDING") return;
     notify(
       state === "SUCCESS"
-        ? "抢购成功，可在我的优惠券订单中查看"
+        ? "抢购成功，请在 15 分钟内前往我的优惠券订单模拟支付"
         : result.data?.message || "抢购失败",
     );
     void client.invalidateQueries({ queryKey: ["offers", shop] });
@@ -125,6 +125,47 @@ function Seckill({ v, now, shop }: { v: Voucher; now: number; shop: number }) {
   );
 }
 
+function BuyVoucher({ v, shop }: { v: Voucher; shop: number }) {
+  const signed = useSession((s) => s.signed);
+  const go = useNavigate();
+  const buy = useMutation({
+    mutationFn: () =>
+      request<string>("/voucher-order/buy/" + v.id, undefined, "POST"),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["offers", shop] });
+      void client.invalidateQueries({ queryKey: ["voucher-orders"] });
+      notify("下单成功，请在 15 分钟内完成模拟支付");
+      go("/profile#orders");
+    },
+    onError: (e) => notify(e.message),
+  });
+  if (v.purchased)
+    return (
+      <Link className="link" to="/profile#orders">
+        已购买 · 查看订单
+      </Link>
+    );
+  if (!signed)
+    return (
+      <Link
+        className="primary inline-block mt-3"
+        to="/login"
+        state={{ from: "/shops/" + shop }}
+      >
+        登录后购买
+      </Link>
+    );
+  return (
+    <button
+      className="primary mt-3"
+      disabled={buy.isPending}
+      onClick={() => buy.mutate()}
+    >
+      {buy.isPending ? "下单中…" : "立即购买"}
+    </button>
+  );
+}
+
 function Offers({ id }: { id: number }) {
   const q = useQuery({
     queryKey: ["offers", id],
@@ -166,10 +207,15 @@ function Offers({ id }: { id: number }) {
                 </p>
               </details>
             )}
-            {v.type === 1 ? (
+            <p className="muted mt-2">
+              支付后 {v.validDays} 天有效 · 每人限购一张，取消或退款后不可再购
+            </p>
+            {!v.tradable && !v.purchased ? (
+              <p className="muted mt-3">该店暂未开通到店核销</p>
+            ) : v.type === 1 ? (
               <Seckill v={v} now={now} shop={id} />
             ) : (
-              <p className="muted mt-3">线上购买暂未开放</p>
+              <BuyVoucher v={v} shop={id} />
             )}
           </div>
         ))}

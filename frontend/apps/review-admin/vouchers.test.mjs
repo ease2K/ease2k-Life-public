@@ -14,7 +14,11 @@ test('普通券不带秒杀字段，秒杀按北京时间校验区间和库存',
   for (const [k, v] of Object.entries({ shop: '1', title: ' 午餐 ', rules: '限堂食', price: '0', face: '10',
     stock: '12', begin: '2037-01-01T10:00', end: '2037-01-01T11:00' })) data.set(k, v)
   assert.deepEqual(draft(data, 0), { shopId: 1, title: '午餐', subTitle: '', rules: '限堂食', type: 0,
-    payValue: 0, actualValue: 1000 })
+    payValue: 0, actualValue: 1000, validDays: 30 })
+  data.set('validDays', '0')
+  assert.throws(() => draft(data, 0))
+  data.set('validDays', '7')
+  assert.equal(draft(data, 1).validDays, 7)
   assert.equal(draft(data, 1).beginTime, '2037-01-01 10:00')
   data.set('stock', '0')
   assert.throws(() => draft(data, 1))

@@ -12,9 +12,159 @@
 
     <!-- 订单号转为字符串，避免前端丢失精度。 -->
     <select id="mine" resultType="map">
-        SELECT CAST(o.id AS CHAR) AS id, o.voucher_id AS voucherId, v.title, o.status,
+        SELECT CAST(o.id AS CHAR) AS id, o.voucher_id AS voucherId, COALESCE(o.voucher_title,v.title) title, o.status+0 status,
+               o.pay_amount payAmount,o.shop_id shopId,o.pay_deadline IS NOT NULL AS tradable,
                DATE_FORMAT(o.create_time, '%Y-%m-%d %H:%i:%s') AS createTime
         FROM tb_voucher_order o LEFT JOIN tb_voucher v ON v.id = o.voucher_id
-        WHERE o.user_id = #{user} ORDER BY o.id DESC LIMIT 10 OFFSET #{offset}
+        WHERE o.user_id = #{user}
+        <if test="state > 0">AND o.status=#{state}</if>
+        <if test="state == -1">AND o.status IN (4,5,6)</if>
+        ORDER BY o.id DESC LIMIT 10 OFFSET #{offset}
+    </select>
+
+    <insert id="audit">
+        INSERT INTO tb_voucher_order_log(order_id,action,before_status,after_status,operator_type,
+                                         operator_id,amount,request_id,remark)
+        SELECT id,#{step},#{step.source},status,#{role},#{actor},pay_amount,CONCAT(id,'-',#{step}),#{note}
+        FROM tb_voucher_order WHERE id=#{id} AND status=#{step.target}
+    </insert>
+
+    <insert id="createTrade">
+        INSERT INTO tb_voucher_order(id,user_id,voucher_id,shop_id,voucher_title,pay_amount,actual_amount,
+                                     valid_days,create_time,pay_deadline,pay_type)
+        SELECT #{id},#{user},id,shop_id,title,pay_value,actual_value,valid_days,
+               <!-- 秒杀受理时间按数据库会话时区还原，与支付时的 NOW() 保持同一时钟。 -->
+               COALESCE(FROM_UNIXTIME(#{accepted}),NOW()),
+               DATE_ADD(COALESCE(FROM_UNIXTIME(#{accepted}),NOW()),INTERVAL 15 MINUTE),0
+        FROM tb_voucher WHERE id=#{voucher} AND status=1 AND type=#{type} AND shop_id IS NOT NULL
+    </insert>
+
+    <update id="payment">
+        UPDATE tb_voucher_order SET status=2,pay_time=NOW(),expire_time=DATE_ADD(NOW(),INTERVAL valid_days DAY)
+        WHERE id=#{id} AND user_id=#{user} AND status=1 AND pay_deadline>NOW()
+    </update>
+
+    <select id="paidShop" resultType="long">
+        SELECT shop_id FROM tb_voucher_order WHERE id=#{id} AND user_id=#{user} AND pay_deadline IS NOT NULL
+    </select>
+
+    <select id="tradeState" resultType="int">
+        SELECT status+0 FROM tb_voucher_order WHERE id=#{id} AND user_id=#{user} AND pay_deadline IS NOT NULL FOR UPDATE
+    </select>
+
+    <update id="cancelTrade">
+        UPDATE tb_voucher_order SET status=4,cancel_reason=#{reason}
+        WHERE id=#{id} AND status=1 AND pay_deadline IS NOT NULL
+        <choose>
+            <when test="user != null">AND user_id=#{user}</when>
+            <otherwise>AND pay_deadline &lt;= NOW()</otherwise>
+        </choose>
+    </update>
+
+    <select id="overdue" resultType="long">
+        SELECT id FROM tb_voucher_order WHERE status=1 AND pay_deadline &lt;= NOW()
+        ORDER BY pay_deadline,id LIMIT 100
+    </select>
+
+    <update id="releaseStock">
+        UPDATE tb_seckill_voucher s JOIN tb_voucher_order o ON o.voucher_id=s.voucher_id
+        SET s.stock=s.stock+1 WHERE o.id=#{id} AND o.status IN (4,6)
+    </update>
+
+    <insert id="enqueueRelease">
+        INSERT INTO tb_voucher_order_outbox(order_id,event_type,event_key,payload)
+        SELECT id,'RELEASE',CONCAT('release-',id),JSON_OBJECT('voucher',voucher_id)
+        FROM tb_voucher_order WHERE id=#{id}
+    </insert>
+
+    <select id="detail" resultType="map">
+        SELECT CAST(id AS CHAR) id,shop_id shopId,voucher_title title,pay_amount payAmount,actual_amount actualAmount,
+               status+0 status,cancel_reason cancelReason,refund_reason refundReason,valid_days validDays,
+               DATE_FORMAT(create_time,'%Y-%m-%d %H:%i:%s') createTime,
+               DATE_FORMAT(pay_time,'%Y-%m-%d %H:%i:%s') payTime,
+               DATE_FORMAT(use_time,'%Y-%m-%d %H:%i:%s') useTime,
+               DATE_FORMAT(refund_time,'%Y-%m-%d %H:%i:%s') refundTime,
+               DATE_FORMAT(pay_deadline,'%Y-%m-%d %H:%i:%s') payDeadline,
+               DATE_FORMAT(expire_time,'%Y-%m-%d %H:%i:%s') expireTime,
+               TIMESTAMPDIFF(SECOND,NOW(),pay_deadline) secondsLeft
+        FROM tb_voucher_order WHERE id=#{id}
+        <if test="user != null">AND user_id=#{user}</if>
+        <if test="shop != null">AND shop_id=#{shop}</if>
+    </select>
+
+    <update id="startRefund">
+        UPDATE tb_voucher_order SET status=5,refund_reason=#{reason}
+        WHERE id=#{id} AND status=2 AND expire_time IS NOT NULL AND pay_deadline IS NOT NULL
+        <choose>
+            <when test="user != null">AND user_id=#{user}</when>
+            <otherwise>AND expire_time &lt;= NOW()</otherwise>
+        </choose>
+    </update>
+
+    <update id="finishRefund">
+        UPDATE tb_voucher_order SET status=6,refund_time=NOW() WHERE id=#{id} AND status=5 AND pay_deadline IS NOT NULL
+    </update>
+
+    <select id="refundBatch" resultType="long">
+        SELECT id FROM tb_voucher_order WHERE pay_deadline IS NOT NULL
+        <choose>
+            <when test="resume">AND status=5</when>
+            <otherwise>AND status=2 AND expire_time &lt;= NOW()</otherwise>
+        </choose>
+        ORDER BY expire_time,id LIMIT 100
+    </select>
+
+    <select id="pendingReleases" resultType="long">
+        SELECT id FROM tb_voucher_order_outbox WHERE status='PENDING' AND next_retry_time &lt;= NOW()
+        ORDER BY next_retry_time,id LIMIT 50
+    </select>
+
+    <select id="claimRelease" resultType="long">
+        SELECT CAST(payload->>'$.voucher' AS UNSIGNED) FROM tb_voucher_order_outbox
+        WHERE id=#{id} AND status='PENDING' AND next_retry_time &lt;= NOW() FOR UPDATE SKIP LOCKED
+    </select>
+
+    <update id="markRelease">
+        UPDATE tb_voucher_order_outbox SET
+        status=CASE WHEN #{state}='DONE' THEN 'DONE' WHEN #{state}='ERROR' AND retry_count>=11 THEN 'FAILED' ELSE 'PENDING' END,
+        last_error=CASE WHEN #{state}='ERROR' THEN 'Redis 暂不可用' ELSE NULL END,
+        next_retry_time=DATE_ADD(NOW(),INTERVAL IF(#{state}='WAIT',5,LEAST(300,5*(retry_count+1))) SECOND),
+        retry_count=retry_count+IF(#{state}='ERROR',1,0) WHERE id=#{id}
+    </update>
+
+    <select id="usable" resultType="map">
+        SELECT CAST(id AS CHAR) id,voucher_title title,pay_amount payAmount,actual_amount actualAmount,
+               DATE_FORMAT(expire_time,'%Y-%m-%d %H:%i:%s') expireTime
+        FROM tb_voucher_order WHERE id=#{id} AND status=2 AND expire_time>NOW()
+        <if test="user != null">AND user_id=#{user}</if>
+        <if test="shop != null">AND shop_id=#{shop}</if>
+    </select>
+
+    <update id="verifyTrade">
+        UPDATE tb_voucher_order SET status=3,use_time=NOW(),verify_employee_id=#{employee}
+        WHERE id=#{id} AND shop_id=#{shop} AND status=2 AND expire_time>NOW()
+    </update>
+
+    <select id="tradePage" resultType="map">
+        SELECT CAST(id AS CHAR) id,voucher_title title,shop_id shopId,pay_amount payAmount,status+0 status,
+               DATE_FORMAT(create_time,'%Y-%m-%d %H:%i:%s') createTime,
+               DATE_FORMAT(use_time,'%Y-%m-%d %H:%i:%s') useTime,verify_employee_id employeeId
+        FROM tb_voucher_order WHERE 1=1
+        <if test="shop != null">AND shop_id=#{shop}</if>
+        <if test="state > 0">AND status=#{state}</if>
+        <if test="state == -1">AND status IN (5,6)</if>
+        ORDER BY id DESC LIMIT #{offset},11
+    </select>
+
+    <select id="tradeLogs" resultType="map">
+        SELECT action,before_status beforeStatus,after_status afterStatus,operator_type operatorType,
+               operator_id operatorId,amount,remark,DATE_FORMAT(create_time,'%Y-%m-%d %H:%i:%s') createTime
+        FROM tb_voucher_order_log WHERE order_id=#{id} ORDER BY id
+    </select>
+
+    <select id="compensations" resultType="map">
+        SELECT CAST(order_id AS CHAR) id,status,retry_count retries,last_error lastError,
+               DATE_FORMAT(next_retry_time,'%Y-%m-%d %H:%i:%s') nextRetry
+        FROM tb_voucher_order_outbox WHERE status IN ('FAILED','PENDING') ORDER BY id DESC LIMIT #{offset},11
     </select>
 </mapper>

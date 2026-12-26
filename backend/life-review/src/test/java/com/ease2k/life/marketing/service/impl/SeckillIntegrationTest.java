@@ -48,7 +48,22 @@ import static org.mockito.Mockito.mock;
         "review.seckill.consumer=false", "review.email-hmac-secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "logging.level.com.ease2k.life.review=INFO"
 })
+@org.springframework.context.annotation.Import(SeckillIntegrationTest.Stores.class)
 class SeckillIntegrationTest {
+    /**
+     * 独立测试库没有商户库，模拟 1 号门店已开通。
+     */
+    static class Stores {
+        /**
+         * 仅允许测试门店受理订单。
+         * @return 核销资格
+         */
+        @org.springframework.context.annotation.Bean
+        com.ease2k.life.marketing.service.VoucherStore testStore() {
+            return shop -> shop == 1;
+        }
+    }
+
     @Autowired RedissonClient locks;
     @Autowired MockMvc mvc;
     @Autowired SeckillQueue queue;
@@ -333,8 +348,30 @@ class SeckillIntegrationTest {
         worker.poll();
         UserHolder.saveUser(user);
         mvc.perform(get("/voucher-order/" + id)).andExpect(jsonPath("$.data.state").value("SUCCESS"));
+        // Redis 受理时刻和数据库当前时间可以属于不同的显示时区。
+        assertThat(sql.queryForObject("SELECT TIMESTAMPDIFF(SECOND,NOW(),pay_deadline) FROM tb_voucher_order WHERE id=?",
+                Integer.class,id)).isBetween(840,900);
         UserHolder.saveUser(user);
         mvc.perform(get("/voucher-order/mine")).andExpect(jsonPath("$.data[0].id").value(id))
                 .andExpect(jsonPath("$.data[0].status").value(1));
+    }
+
+    /**
+     * 验证普通券快照、唯一购买及流水原子写入。
+     * @throws Exception 请求失败
+     */
+    @Test
+    void regularPurchase() throws Exception {
+        var user = new UserDTO();
+        user.setId(95000L);
+        UserHolder.saveUser(user);
+        mvc.perform(post("/voucher-order/buy/1")).andExpect(jsonPath("$.data").isString());
+        UserHolder.saveUser(user);
+        mvc.perform(post("/voucher-order/buy/1")).andExpect(jsonPath("$.success").value(false));
+        assertThat(sql.queryForObject("""
+                SELECT COUNT(*) FROM tb_voucher_order o JOIN tb_voucher_order_log l ON o.id=l.order_id
+                WHERE o.user_id=95000 AND o.pay_amount=4750 AND l.action='CREATE'
+                AND TIMESTAMPDIFF(MINUTE,o.create_time,o.pay_deadline)=15
+                """, Integer.class)).isOne();
     }
 }

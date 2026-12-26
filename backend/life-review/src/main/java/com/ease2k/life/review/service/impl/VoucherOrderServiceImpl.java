@@ -14,12 +14,16 @@ import org.springframework.stereotype.Service;
 @Service
 @Qualifier("reviewTransactionManager")
 public class VoucherOrderServiceImpl extends VoucherOrderRecords implements VoucherOrderService {
+    private final com.ease2k.life.marketing.service.VoucherTradeService trade;
+
     /**
      * 复用营销中心的预扣队列。
+     * @param trade 门店交易资格
      * @param queue 秒杀队列
      */
-    public VoucherOrderServiceImpl(SeckillQueue queue) {
+    public VoucherOrderServiceImpl(com.ease2k.life.marketing.service.VoucherTradeService trade, SeckillQueue queue) {
         super(queue);
+        this.trade = trade;
     }
 
     /**
@@ -29,6 +33,7 @@ public class VoucherOrderServiceImpl extends VoucherOrderRecords implements Vouc
      */
     @Override
     public Result seckill(Long voucherId) {
+        trade.check(voucherId, 1);
         return Result.ok(reserveOrder(voucherId));
     }
 
@@ -44,11 +49,12 @@ public class VoucherOrderServiceImpl extends VoucherOrderRecords implements Vouc
 
     /**
      * 按原有分页规则返回本人订单。
+     * @param state 状态筛选
      * @param current 页码
      * @return 订单摘要列表
      */
     @Override
-    public Result mine(int current) {
-        return Result.ok(myOrders(current));
+    public Result mine(int current, int state) {
+        return Result.ok(myOrders(current, state));
     }
 }

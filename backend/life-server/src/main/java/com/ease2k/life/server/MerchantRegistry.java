@@ -13,6 +13,7 @@ import com.ease2k.life.server.controller.admin.ReviewCatalogController;
 import com.ease2k.life.server.controller.admin.ModerationController;
 import com.ease2k.life.server.controller.admin.ReviewUserController;
 import com.ease2k.life.server.controller.admin.ReviewVoucherController;
+import com.ease2k.life.server.controller.admin.PlatformVoucherOrders;
 import com.ease2k.life.server.controller.admin.ReviewReportController;
 import com.ease2k.life.server.controller.admin.PlatformApplicationController;
 import com.ease2k.life.server.controller.admin.PlatformRefundController;
@@ -145,7 +146,7 @@ public class MerchantRegistry implements WebMvcConfigurer, HandlerInterceptor, M
                     || type == PlatformApplicationController.class || type == ReviewCatalogController.class
                     || type == ModerationController.class
                     || type == ReviewUserController.class
-                    || type == ReviewVoucherController.class
+                    || type == ReviewVoucherController.class || type == PlatformVoucherOrders.class
                     || type == ReviewReportController.class
                     ? MerchantAccess.PLATFORM
                     : self ? MerchantAccess.SELF

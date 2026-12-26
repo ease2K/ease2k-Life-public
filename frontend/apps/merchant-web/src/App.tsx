@@ -15,6 +15,7 @@ import { Catalog, ProductEditor } from './pages/catalog/CatalogPage'
 import OrderReviews from './pages/order/OrderReviewsPage'
 import { Orders } from './pages/order/OrdersPage'
 import PlatformPerformance from './pages/platform/PerformancePage'
+import VoucherOrders from './pages/VoucherOrders'
 import Reports from './pages/report/ReportsPage'
 import Audit from './pages/audit/AuditPage'
 import Applications from './pages/platform/ApplicationsPage'
@@ -204,6 +205,7 @@ function Admin({ session, access, home, path, search, onLogout }: {
       case '/rider': return <RiderDesk />
       case '/refunds': return <Refunds platform={false} />
       case '/campaigns': return <Campaigns />
+      case '/voucher-orders': return <VoucherOrders />
       case '/reviews': return <OrderReviews canReply={hasPermission(access, 'ORDER_PROCESS')} />
       case '/order': return <Orders process={hasPermission(access, 'ORDER_PROCESS')} cancel={hasPermission(access, 'ORDER_CANCEL')} key={search} initialStatus={params.get('status') ?? ''} initialOrderId={params.get('orderId') ?? undefined} />
       case '/category': return <Categories canEdit={canEdit} />

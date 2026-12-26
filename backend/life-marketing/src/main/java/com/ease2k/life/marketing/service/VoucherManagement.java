@@ -20,10 +20,11 @@ public interface VoucherManagement {
      * @param type 0 普通券，1 秒杀券
      * @param stock 秒杀库存
      * @param beginTime 开始时间，北京时间
+     * @param validDays 使用天数，省略时为 30 天
      * @param endTime 结束时间，北京时间
      */
     record Draft(Long shopId, String title, String subTitle, String rules, Long payValue, Long actualValue,
-                 Integer type, Integer stock, LocalDateTime beginTime, LocalDateTime endTime) {}
+                 Integer type, Integer stock, LocalDateTime beginTime, Integer validDays, LocalDateTime endTime) {}
 
     /**
      * 查询普通券或秒杀活动。
