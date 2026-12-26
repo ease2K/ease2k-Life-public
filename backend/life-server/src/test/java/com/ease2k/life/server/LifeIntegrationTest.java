@@ -63,6 +63,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "review.seckill.consumer=false"
 })
 class LifeIntegrationTest {
+    @Autowired com.ease2k.life.server.analytics.PlatformAnalyticsService analyticsService;
     @Autowired EmailHmacUtils emailHmac;
     @Autowired MockMvc mvc;
     @Autowired StringRedisTemplate redis;
@@ -1953,7 +1954,37 @@ class LifeIntegrationTest {
                 .andExpect(jsonPath("$.data.verifyRate").value(100.0));
         mvc.perform(get(custom + "29&endDate=2020-02-29").header("token", platform))
                 .andExpect(jsonPath("$.data.metrics.paidFen").value(0))
+                .andExpect(jsonPath("$.data.previous.paidFen").value(800))
+                .andExpect(jsonPath("$.data.previous.verified").value(0))
                 .andExpect(jsonPath("$.data.trend['00:00'].verifiedFen").value(800));
+        // 模拟中午查看报表，昨天深夜支付不应进入同期，本日零点的核销仍需入账。
+        var noon = java.time.LocalDateTime.of(2020, 2, 29, 12, 0);
+        var today = com.ease2k.life.server.analytics.AnalyticsRange.resolve("TODAY", null, null, noon);
+        var partial = analyticsService.report("vouchers", today);
+        assertThat(((java.util.Map<?, ?>) partial.get("previous")).get("paidFen")).isEqualTo(0L);
+        assertThat(((java.util.Map<?, ?>) partial.get("metrics")).get("verifiedFen")).isEqualTo(800L);
+
+        // 同一买家既付券又重复下单，独立访客单列。外卖样本回滚，避免影响后续对账。
+        var buyer = db.queryForObject("SELECT user_id FROM tb_voucher_order WHERE id=?", Long.class, id);
+        MerchantScope.within(25, () -> new TransactionTemplate(takeoutManager).execute(tx -> {
+            tx.setRollbackOnly();
+            takeout.update("INSERT IGNORE INTO user(openid) VALUES(?),('p383-guest'),('life:3830001')", "life:" + buyer);
+            takeout.update("""
+                    INSERT INTO orders(number,status,user_id,address_book_id,order_time,amount,pay_status)
+                    SELECT CONCAT('p383-',u.id,'-',d.n),5,u.id,1,'2020-02-28 10:00:00',10,1
+                    FROM user u CROSS JOIN (SELECT 1 n UNION ALL SELECT 2) d
+                    WHERE u.openid IN (?,'p383-guest','life:3830001')
+                    """, "life:" + buyer);
+            var yesterday = com.ease2k.life.server.analytics.AnalyticsRange.resolve("YESTERDAY", null, null, noon);
+            var users = analyticsService.report("users", yesterday);
+            var metrics = (java.util.Map<?, ?>) users.get("metrics");
+            assertThat(metrics.get("buyers")).isEqualTo(2L);
+            assertThat(metrics.get("guests")).isEqualTo(1L);
+            var prior = (java.util.Map<?, ?>) analyticsService.report("users", today).get("previous");
+            assertThat(prior.get("buyers")).isEqualTo(2L);
+            assertThat(prior.get("guests")).isEqualTo(1L);
+            return true;
+        }));
     }
 
     /**
@@ -2004,6 +2035,12 @@ class LifeIntegrationTest {
                         @Autowired @Qualifier("takeoutSessions") SqlSessionFactory takeoutSessions) throws Exception {
         var now = java.time.LocalDateTime.now(com.ease2k.life.server.analytics.AnalyticsRange.ZONE);
         var window = com.ease2k.life.server.analytics.AnalyticsRange.resolve("LAST_30_DAYS", null, null, now);
+        if (Boolean.getBoolean("life.test.analytics-reports")) {
+            AnalyticsLoad.reports(analyticsService, now);
+        }
+        if (Boolean.getBoolean("life.test.analytics-load")) {
+            AnalyticsLoad.run(review, takeoutSessions, window);
+        }
         for (String name : List.of("mapper.OrderAnalyticsMapper.orders", "review.mapper.CommunityAnalyticsMapper.overview",
                 "review.mapper.CommunityAnalyticsMapper.trades")) {
             var cfg = (name.startsWith("review") ? review : takeoutSessions).getConfiguration();

@@ -161,6 +161,7 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--load", nargs="?", const="local", choices=("local", "redis"),
                        help="独立运行 HTTP 压测，默认开启本地菜单缓存，redis 组关闭本地缓存")
+    modes.add_argument("--analytics-load", nargs="?", const="indexed", choices=("baseline", "indexed", "reports"), help="在一次性双库验证统计和评论查询性能")
     modes.add_argument("--blog-likes", action="store_true", help="在临时库验证点赞迁移、并发与 Redis 停机降级")
     modes.add_argument("--voucher-trade", action="store_true", help="验证到店券交易与库存补偿")
     modes.add_argument("--seckill", action="store_true", help="在临时库验证秒杀并发、重放、补偿和恢复")
@@ -221,6 +222,15 @@ def main():
                                 "VALUES(371,371,1),(372,372,999999)"], check=True)
             with (ROOT / sql).open("rb") as source:
                 subprocess.run(client + [name], stdin=source, check=True)
+
+        # 普通集成测试使用最新结构。压测先导入相同数据，再模拟已有库升级。
+        def apply_indexes():
+            for name, folder in (("review_sale_test", "review"), ("p3_test", "life")):
+                with (ROOT / "database" / folder / "analytics-indexes.sql").open("rb") as source:
+                    subprocess.run(client + [name], stdin=source, check=True)
+
+        if not args.analytics_load:
+            apply_indexes()
 
         # 在临时库验证开通脚本，保持业务测试固定的两家门店。
         from unittest.mock import patch
@@ -293,6 +303,26 @@ def main():
             from isolated_mq import brokers
             env.update(brokers(stack, port))
         diagnostic = []
+        if args.analytics_load:
+            isolated_sql({}, (ROOT / "scripts/analytics_load.sql").read_text(), True)
+            if args.analytics_load in ("indexed", "reports"):
+                apply_indexes()
+                # 只读本次临时实例的统计页，估算二级索引空间成本。
+                print(isolated_sql({}, """
+                    SELECT database_name, table_name, index_name,
+                           ROUND(stat_value * @@innodb_page_size / 1048576, 2) AS size_mib
+                    FROM mysql.innodb_index_stats
+                    WHERE database_name IN ('review_sale_test','p3_test') AND stat_name='size'
+                      AND table_name IN ('tb_user','tb_blog','tb_blog_comments','tb_blog_like','tb_follow',
+                                         'tb_voucher_order','tb_voucher_order_log','life_merchant_application')
+                      AND index_name <> 'PRIMARY' ORDER BY table_name,index_name
+                """), flush=True)
+            if args.analytics_load == "reports":
+                isolated_sql({}, (ROOT / "scripts/analytics_buyers.sql").read_text(), True)
+                diagnostic.append("-Dlife.test.analytics-reports=true")
+            else:
+                diagnostic.append("-Dlife.test.analytics-load=true")
+            test += "#analyticsPlans"
         if args.diagnose:
             diagnostic.append("-Dlife.test.diagnose=true")
             if args.cart_size:
@@ -313,6 +343,9 @@ def main():
                         "-Dlife.test.profiles=dev,mq" if args.mq else "-Dlife.test.profiles=dev",
                         f"-Dlife.test.mysql={mysql_port}", f"-Dlife.test.redis={redis_port}"],
                        cwd=ROOT, env=env, check=True)
+        if args.analytics_load:
+            verify_report(report, previous, 1, ("analyticsPlans(SqlSessionFactory, SqlSessionFactory)",))
+            return
         verify_report(report, previous, 1 if args.load else 30, () if args.load else (
             "voucherTrade(DataSource)", "analytics", "analyticsPlans(SqlSessionFactory, SqlSessionFactory)"))
         if args.mq:

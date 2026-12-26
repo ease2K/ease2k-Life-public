@@ -1,28 +1,44 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ease2k.life.server.mapper.OrderAnalyticsMapper">
+    <!-- 保留两个独立的索引范围。上期只返回 previous 总计，避免计算上期趋势及跨越未满日的间隔。 -->
     <sql id="format"><choose><when test="r.days == 1">'%H:00'</when><otherwise>'%Y-%m-%d'</otherwise></choose></sql>
     <sql id="ordersFrom">
         life_orders o LEFT JOIN life_order_refund r ON r.order_id=o.id
         AND r.merchant_id=o.merchant_id AND r.state='REFUNDED'
     </sql>
 
-    <!-- 外卖按原下单日回扣成功退款 -->
-    <select id="orders" resultType="map">
-        SELECT DATE_FORMAT(o.order_time,<include refid="format"/>) bucket, COUNT(*) orders,
+    <!-- 本期与上期复用同一组金额、状态及关联条件。 -->
+    <sql id="orderMetrics">
+        COUNT(*) orders,
                SUM(o.status=5) completed, SUM(o.status=6) canceled,
                SUM(IF(o.status=5,o.amount,0)) grossYuan, SUM(IF(o.status=5,COALESCE(r.amount,0),0)) refundYuan
         FROM <include refid="ordersFrom"/>
+    </sql>
+
+    <!-- 外卖按原下单日回扣成功退款 -->
+    <select id="orders" resultType="map">
+        <bind name="prev" value="r.previous()"/>
+        SELECT DATE_FORMAT(o.order_time,<include refid="format"/>) bucket, <include refid="orderMetrics"/>
         WHERE o.order_time >= #{r.start} AND o.order_time &lt; #{r.until}
         GROUP BY bucket
+        UNION ALL
+        SELECT 'previous' bucket, <include refid="orderMetrics"/>
+        WHERE o.order_time >= #{prev.start} AND o.order_time &lt; #{prev.until}
+        HAVING COUNT(*) > 0
     </select>
 
     <!-- 按通过日统计入驻 -->
     <select id="applications" resultType="map">
+        <bind name="prev" value="r.previous()"/>
         SELECT DATE_FORMAT(reviewed_at,<include refid="format"/>) bucket, COUNT(*) approved
         FROM life_merchant_application
         WHERE reviewed_at >= #{r.start} AND reviewed_at &lt; #{r.until} AND state='APPROVED'
         GROUP BY bucket
+        UNION ALL
+        SELECT 'previous' bucket, COUNT(*) approved
+        FROM life_merchant_application
+        WHERE reviewed_at >= #{prev.start} AND reviewed_at &lt; #{prev.until} AND state='APPROVED'
     </select>
 
     <!-- 保留停用门店历史营业额 -->
@@ -40,7 +56,8 @@
     </select>
 
     <!-- 区分绑定点评账号和外卖独立顾客 -->
-    <select id="buyers" resultType="map">
+    <!-- Connector/J 逐行读取，避免驱动在回调前缓存整批身份。 -->
+    <select id="buyers" resultType="string" resultSetType="FORWARD_ONLY" fetchSize="-2147483648">
         SELECT DISTINCT IF(u.openid REGEXP '^life:[0-9]+$',u.openid,CONCAT('guest:',o.user_id)) identityKey
         FROM life_orders o LEFT JOIN user u ON u.id=o.user_id
         WHERE o.order_time >= #{r.start} AND o.order_time &lt; #{r.until} AND o.status=5
@@ -53,6 +70,7 @@
 
     <!-- 申请按提交日、驳回按审核日分别统计 -->
     <select id="reviews" resultType="map">
+        <bind name="prev" value="r.previous()"/>
         SELECT DATE_FORMAT(created_at,<include refid="format"/>) bucket, 'applied' metric, COUNT(*) amount
         FROM life_merchant_application
         WHERE created_at >= #{r.start} AND created_at &lt; #{r.until}
@@ -62,6 +80,14 @@
         FROM life_merchant_application
         WHERE reviewed_at >= #{r.start} AND reviewed_at &lt; #{r.until} AND state='REJECTED'
         GROUP BY bucket
+        UNION ALL
+        SELECT 'previous' bucket, 'applied' metric, COUNT(*) amount
+        FROM life_merchant_application
+        WHERE created_at >= #{prev.start} AND created_at &lt; #{prev.until}
+        UNION ALL
+        SELECT 'previous' bucket, 'rejected' metric, COUNT(*) amount
+        FROM life_merchant_application
+        WHERE reviewed_at >= #{prev.start} AND reviewed_at &lt; #{prev.until} AND state='REJECTED'
     </select>
 
     <!-- 外卖完成单与净营业额排名 -->

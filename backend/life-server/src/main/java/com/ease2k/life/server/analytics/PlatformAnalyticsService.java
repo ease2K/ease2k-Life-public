@@ -72,10 +72,16 @@ public class PlatformAnalyticsService {
     public Map<String, Object> report(String section, AnalyticsRange r) {
         var result = new LinkedHashMap<String, Object>();
         var current = collect(section, r);
-        var previous = collect(section, r.previous());
+        current.summarize();
+        if (section.equals("users")) {
+            // 时段内重复活跃不能相加，交易身份也必须分期去重。
+            var prior = r.previous();
+            countBuyers(r, current.totals);
+            countBuyers(prior, current.previous);
+        }
         var changes = new LinkedHashMap<String, Object>();
         current.totals.forEach((key, value) -> {
-            long base = previous.totals.get(key);
+            long base = current.previous.get(key);
             changes.put(key, AnalyticsRange.percent(value - base, base));
         });
         result.put("startDate", r.start().toString());
@@ -83,7 +89,7 @@ public class PlatformAnalyticsService {
         result.put("generatedAt", LocalDateTime.now(AnalyticsRange.ZONE).withNano(0).toString());
         result.put("granularity", r.days() == 1 ? "HOUR" : "DAY");
         result.put("metrics", current.totals);
-        result.put("previous", previous.totals);
+        result.put("previous", current.previous);
         result.put("changes", changes);
         result.put("trend", current.trend);
         if (section.equals("overview")) {
@@ -134,7 +140,7 @@ public class PlatformAnalyticsService {
      * 只查询页面需要的业务域。
      * @param section 分析主题
      * @param r 时间范围
-     * @return 本期或对比期的统计
+     * @return 本期趋势和上期总计
      * @throws AnalyticsException 未支持的主题
      */
     private Stats collect(String section, AnalyticsRange r) {
@@ -156,21 +162,8 @@ public class PlatformAnalyticsService {
             var stats = new Stats(r, "newUsers", "follows", "activeUsers");
             stats.add(community.users(r));
             var active = community.active(r);
-            long distinct = active.stream().filter(row -> row.get("bucket") == null)
-                    .mapToLong(row -> Stats.number(row.get("activeUsers"))).sum();
             stats.add(active.stream().filter(row -> row.get("bucket") != null).toList());
-            stats.totals.put("activeUsers", distinct);
-            // 只合并已绑定的用户，访客独立计数，编号不进入响应和缓存。
-            Set<String> users = new HashSet<>();
-            community.buyers(r).forEach(row -> users.add(row.get("identityKey").toString()));
-            long guests = 0;
-            for (var row : orders.buyers(r)) {
-                String id = row.get("identityKey").toString();
-                if (id.startsWith("guest:")) guests++;
-                else users.add(id);
-            }
-            stats.totals.put("buyers", (long) users.size());
-            stats.totals.put("guests", guests);
+            stats.totals.put("activeUsers", distinctActive(active));
             return stats;
         }
         if (section.equals("takeout")) {
@@ -191,5 +184,33 @@ public class PlatformAnalyticsService {
             return stats;
         }
         throw new AnalyticsException(AnalyticsMessageConstant.INVALID);
+    }
+
+    /**
+     * ROLLUP 返回空时段的整期去重人数。
+     * @param rows 活跃统计结果
+     * @return 整期人数
+     */
+    private long distinctActive(List<Map<String, Object>> rows) {
+        return rows.stream().filter(row -> row.get("bucket") == null)
+                .mapToLong(row -> Stats.number(row.get("activeUsers"))).sum();
+    }
+
+    /**
+     * 两库各自 DISTINCT 后，仅保留到店券一侧的身份，外卖流只累计差集及访客。
+     * @param range 单个统计窗口
+     * @param totals 只写入人数，身份不进入响应及缓存
+     */
+    private void countBuyers(AnalyticsRange range, Map<String, Long> totals) {
+        Set<String> vouchers = new HashSet<>();
+        community.buyers(range, row -> vouchers.add(row.getResultObject()));
+        long[] counts = {vouchers.size(), 0};
+        orders.buyers(range, row -> {
+            String id = row.getResultObject();
+            if (id.startsWith("guest:")) counts[1]++;
+            else if (!vouchers.contains(id)) counts[0]++;
+        });
+        totals.put("buyers", counts[0]);
+        totals.put("guests", counts[1]);
     }
 }

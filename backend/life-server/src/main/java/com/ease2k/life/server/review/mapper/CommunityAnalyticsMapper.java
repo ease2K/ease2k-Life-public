@@ -2,6 +2,7 @@ package com.ease2k.life.server.review.mapper;
 
 import com.ease2k.life.server.analytics.AnalyticsRange;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.session.ResultHandler;
 import java.util.List;
 import java.util.Map;
 
@@ -54,9 +55,9 @@ public interface CommunityAnalyticsMapper {
     /**
      * 只取有支付凭证的点评用户编号供内部去重。
      * @param r 统计窗口
-     * @return 聚合行
+     * @param handler 逐行消费库内已去重的身份
      */
-    List<Map<String, Object>> buyers(@Param("r") AnalyticsRange r);
+    void buyers(@Param("r") AnalyticsRange r, ResultHandler<String> handler);
 
     /**
      * 按城市及商圈分别聚合。

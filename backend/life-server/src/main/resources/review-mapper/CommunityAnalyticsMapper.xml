@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ease2k.life.server.review.mapper.CommunityAnalyticsMapper">
+    <!-- 保留两个独立的索引范围。上期只返回 previous 总计，避免计算上期趋势及跨越未满日的间隔。 -->
     <sql id="format"><choose><when test="r.days == 1">'%H:00'</when><otherwise>'%Y-%m-%d'</otherwise></choose></sql>
     <!-- 采用事件发生时间，旧单回填的目录售价不计入支付额。 -->
 
     <!-- 注册、内容及有真实流水的到店券事件 -->
     <select id="overview" resultType="map">
+        <bind name="prev" value="r.previous()"/>
         SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, 'newUsers' metric, COUNT(*) amount
         FROM tb_user
         WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
@@ -26,6 +28,24 @@
         FROM tb_voucher_order_log
         WHERE create_time >= #{r.start} AND create_time &lt; #{r.until} AND action IN ('PAY','VERIFY')
         GROUP BY bucket, action
+        UNION ALL
+        SELECT 'previous' bucket, 'newUsers' metric, COUNT(*) amount
+        FROM tb_user
+        WHERE create_time >= #{prev.start} AND create_time &lt; #{prev.until}
+        UNION ALL
+        SELECT 'previous' bucket, 'blogs' metric, COUNT(*) amount
+        FROM tb_blog
+        WHERE create_time >= #{prev.start} AND create_time &lt; #{prev.until}
+        UNION ALL
+        SELECT 'previous' bucket, 'comments' metric, COUNT(*) amount
+        FROM tb_blog_comments
+        WHERE create_time >= #{prev.start} AND create_time &lt; #{prev.until}
+        UNION ALL
+        SELECT 'previous' bucket, IF(action='PAY','paidFen','verified') metric,
+               IF(action='PAY',SUM(amount),COUNT(*)) amount
+        FROM tb_voucher_order_log
+        WHERE create_time >= #{prev.start} AND create_time &lt; #{prev.until} AND action IN ('PAY','VERIFY')
+        GROUP BY action
     </select>
 
     <!-- 当前商铺分类 -->
@@ -42,6 +62,7 @@
 
     <!-- 新增注册及仍然保留的关注 -->
     <select id="users" resultType="map">
+        <bind name="prev" value="r.previous()"/>
         SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, 'newUsers' metric, COUNT(*) amount
         FROM tb_user
         WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
@@ -51,10 +72,19 @@
         FROM tb_follow
         WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
         GROUP BY bucket
+        UNION ALL
+        SELECT 'previous' bucket, 'newUsers' metric, COUNT(*) amount
+        FROM tb_user
+        WHERE create_time >= #{prev.start} AND create_time &lt; #{prev.until}
+        UNION ALL
+        SELECT 'previous' bucket, 'follows' metric, COUNT(*) amount
+        FROM tb_follow
+        WHERE create_time >= #{prev.start} AND create_time &lt; #{prev.until}
     </select>
 
     <!-- 发帖与评论按作者去重，整段人数不能按日累加 -->
     <select id="active" resultType="map">
+        <bind name="prev" value="r.previous()"/>
         SELECT bucket, COUNT(DISTINCT user_id) activeUsers FROM (
             SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, user_id FROM tb_blog
             WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
@@ -62,6 +92,12 @@
             SELECT DATE_FORMAT(create_time,<include refid="format"/>), user_id FROM tb_blog_comments
             WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
         ) activity GROUP BY bucket WITH ROLLUP
+        UNION ALL
+        SELECT 'previous' bucket, COUNT(DISTINCT user_id) activeUsers FROM (
+            SELECT user_id FROM tb_blog WHERE create_time >= #{prev.start} AND create_time &lt; #{prev.until}
+            UNION ALL
+            SELECT user_id FROM tb_blog_comments WHERE create_time >= #{prev.start} AND create_time &lt; #{prev.until}
+        ) prior_activity
     </select>
 
     <!-- 注册基数和当前账号状态 -->
@@ -72,7 +108,8 @@
     </select>
 
     <!-- 只取有支付凭证的点评用户编号供内部去重 -->
-    <select id="buyers" resultType="map">
+    <!-- Connector/J 逐行读取，避免驱动在回调前缓存整批身份。 -->
+    <select id="buyers" resultType="string" resultSetType="FORWARD_ONLY" fetchSize="-2147483648">
         SELECT DISTINCT CONCAT('life:',o.user_id) identityKey
         FROM tb_voucher_order_log l JOIN tb_voucher_order o ON o.id=l.order_id
         WHERE l.action='PAY' AND l.create_time >= #{r.start} AND l.create_time &lt; #{r.until}
@@ -125,9 +162,9 @@
         LIMIT #{offset},#{limit}
     </select>
 
-    <!-- 支付、核销与实际退回按事件发生日统计，申请中不算退款 -->
-    <select id="trades" resultType="map">
-        SELECT DATE_FORMAT(l.create_time,<include refid="format"/>) bucket, SUM(l.action='PAY') paid,
+    <!-- 本期与上期复用同一组金额、状态及关联条件。 -->
+    <sql id="tradeMetrics">
+        SUM(l.action='PAY') paid,
                SUM(IF(l.action='PAY',l.amount,0)) paidFen,
                SUM(l.action='VERIFY') verified, SUM(IF(l.action='VERIFY',l.amount,0)) verifiedFen,
                SUM(l.action='RETURNED') returned, SUM(IF(l.action='RETURNED',l.amount,0)) returnedFen,
@@ -135,16 +172,31 @@
                SUM(IF(l.action='PAY' AND v.type=1,1,0)) flash
         FROM tb_voucher_order_log l JOIN tb_voucher_order o ON o.id=l.order_id
         LEFT JOIN tb_voucher v ON v.id=o.voucher_id
+    </sql>
+
+    <!-- 支付、核销与实际退回按事件发生日统计，申请中不算退款 -->
+    <select id="trades" resultType="map">
+        <bind name="prev" value="r.previous()"/>
+        SELECT DATE_FORMAT(l.create_time,<include refid="format"/>) bucket, <include refid="tradeMetrics"/>
         WHERE l.create_time >= #{r.start} AND l.create_time &lt; #{r.until} AND l.action IN ('PAY','VERIFY','RETURNED')
         GROUP BY bucket
+        UNION ALL
+        SELECT 'previous' bucket, <include refid="tradeMetrics"/>
+        WHERE l.create_time >= #{prev.start} AND l.create_time &lt; #{prev.until} AND l.action IN ('PAY','VERIFY','RETURNED')
+        HAVING COUNT(*) > 0
     </select>
 
     <!-- 秒杀按受理时间统计新交易，排除迁移旧单 -->
     <select id="created" resultType="map">
+        <bind name="prev" value="r.previous()"/>
         SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, COUNT(*) created
         FROM tb_voucher_order
         WHERE create_time >= #{r.start} AND create_time &lt; #{r.until} AND pay_deadline IS NOT NULL
         GROUP BY bucket
+        UNION ALL
+        SELECT 'previous' bucket, COUNT(*) created
+        FROM tb_voucher_order
+        WHERE create_time >= #{prev.start} AND create_time &lt; #{prev.until} AND pay_deadline IS NOT NULL
     </select>
 
     <!-- 按创建与支付两批订单跟踪后续状态，不用不同时间段事件量相除 -->
@@ -159,6 +211,7 @@
 
     <!-- 互动按留存明细，审核按完成时间，隐藏按操作次数 -->
     <select id="content" resultType="map">
+        <bind name="prev" value="r.previous()"/>
         SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, 'blogs' metric, COUNT(*) amount
         FROM tb_blog
         WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
@@ -193,6 +246,34 @@
         FROM review_moderation_log
         WHERE created_at >= #{r.start} AND created_at &lt; #{r.until} AND ((kind='blogs' AND new_status=1) OR (kind='comments' AND new_status=2))
         GROUP BY bucket
+        UNION ALL
+        SELECT 'previous' bucket, 'blogs' metric, COUNT(*) amount
+        FROM tb_blog
+        WHERE create_time >= #{prev.start} AND create_time &lt; #{prev.until}
+        UNION ALL
+        SELECT 'previous' bucket, 'comments' metric, COUNT(*) amount
+        FROM tb_blog_comments
+        WHERE create_time >= #{prev.start} AND create_time &lt; #{prev.until}
+        UNION ALL
+        SELECT 'previous' bucket, 'likes' metric, COUNT(*) amount
+        FROM tb_blog_like
+        WHERE create_time >= #{prev.start} AND create_time &lt; #{prev.until}
+        UNION ALL
+        SELECT 'previous' bucket, 'follows' metric, COUNT(*) amount
+        FROM tb_follow
+        WHERE create_time >= #{prev.start} AND create_time &lt; #{prev.until}
+        UNION ALL
+        SELECT 'previous' bucket, 'reported' metric, COUNT(*) amount
+        FROM review_report
+        WHERE created_at >= #{prev.start} AND created_at &lt; #{prev.until}
+        UNION ALL
+        SELECT 'previous' bucket, 'resolved' metric, COUNT(*) amount
+        FROM review_report
+        WHERE decided_at >= #{prev.start} AND decided_at &lt; #{prev.until}
+        UNION ALL
+        SELECT 'previous' bucket, 'hidden' metric, COUNT(*) amount
+        FROM review_moderation_log
+        WHERE created_at >= #{prev.start} AND created_at &lt; #{prev.until} AND ((kind='blogs' AND new_status=1) OR (kind='comments' AND new_status=2))
     </select>
 
     <!-- 仅已处理举报进入平均耗时 -->

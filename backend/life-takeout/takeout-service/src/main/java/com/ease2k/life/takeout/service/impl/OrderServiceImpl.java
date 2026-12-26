@@ -194,14 +194,16 @@ public class OrderServiceImpl implements OrderService {
         BeanUtils.copyProperties(ordersSubmitDTO, orders, "amount", "packAmount");
         boolean unified = checkout != null && shop != null;
         var subtotal = unified ? null : pricingService.calculateOrderAmount(shoppingCartList, orders);
-        orders.setOrderTime(LocalDateTime.now(BUSINESS_ZONE));
+        LocalDateTime submittedAt = LocalDateTime.now(BUSINESS_ZONE);
+        // 对齐 DATETIME 秒精度，避免进位到下一秒或次日，导致即时统计漏单。
+        orders.setOrderTime(submittedAt.withNano(0));
         // 旧请求未指定方式时按立即配送处理，避免订单无法命中任何超时规则。
         if (orders.getDeliveryStatus() == null) {
             orders.setDeliveryStatus(Orders.DELIVERY_IMMEDIATE);
         } else if (Orders.DELIVERY_RESERVED.equals(orders.getDeliveryStatus())) {
-            // 等待购物车锁期间预约时间可能已过，按实际下单时间复核。
+            // 等待购物车锁期间预约时间可能已过，按未截断的实际时间复核。
             if (orders.getEstimatedDeliveryTime() == null
-                    || !orders.getEstimatedDeliveryTime().isAfter(orders.getOrderTime())) {
+                    || !orders.getEstimatedDeliveryTime().isAfter(submittedAt)) {
                 throw new OrderDeliveryException(OrderDeliveryMessageConstant.INVALID_TIME);
             }
         } else if (!Orders.DELIVERY_IMMEDIATE.equals(orders.getDeliveryStatus())) {

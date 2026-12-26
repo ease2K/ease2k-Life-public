@@ -2,6 +2,7 @@ package com.ease2k.life.server.mapper;
 
 import com.ease2k.life.server.analytics.AnalyticsRange;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.session.ResultHandler;
 import java.util.List;
 import java.util.Map;
 
@@ -40,9 +41,9 @@ public interface OrderAnalyticsMapper {
     /**
      * 区分绑定点评账号和外卖独立顾客。
      * @param r 统计窗口
-     * @return 聚合行
+     * @param handler 逐行消费库内已去重的身份
      */
-    List<Map<String, Object>> buyers(@Param("r") AnalyticsRange r);
+    void buyers(@Param("r") AnalyticsRange r, ResultHandler<String> handler);
 
     /**
      * 当前已开通及停用门店。

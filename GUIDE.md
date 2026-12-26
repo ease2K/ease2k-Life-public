@@ -54,6 +54,7 @@ mysql -u root -p ease2k_life_review < database/review/content-moderation.sql
 mysql -u root -p ease2k_life_review < database/review/user-governance.sql
 mysql -u root -p ease2k_life_review < database/review/blog-likes.sql
 mysql -u root -p ease2k_life_review < database/review/voucher-trade.sql
+mysql -u root -p ease2k_life_review < database/review/analytics-indexes.sql
 mysql -u root -p ease2k_life_takeout < database/takeout/schema.sql
 mysql -u root -p ease2k_life_takeout < database/takeout/seed.sql
 mysql -u root -p ease2k_life_takeout < database/life/merchants.sql
@@ -65,12 +66,13 @@ mysql -u root -p ease2k_life_takeout < database/life/campaigns.sql
 mysql -u root -p ease2k_life_takeout < database/life/order-refunds.sql
 mysql -u root -p ease2k_life_takeout < database/life/merchant-applications.sql
 mysql -u root -p ease2k_life_takeout < database/life/rider-dispatch.sql
+mysql -u root -p ease2k_life_takeout < database/life/analytics-indexes.sql
 python3 scripts/init_platform.py
 ```
 
 下列说明对应上述步骤，已经导入的脚本请勿重复运行。模块目录的 README 介绍独立运行方式，联合运行以本文的库名和顺序为准。
 
-1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评依次导入 `database/review/ease2k_review.sql`、`database/review/shop-library.sql`、`database/review/content-moderation.sql`、`database/review/user-governance.sql`、`database/review/blog-likes.sql`、`database/review/voucher-trade.sql`，外卖按 `database/takeout/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
+1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评依次导入 `database/review/ease2k_review.sql`、`database/review/shop-library.sql`、`database/review/content-moderation.sql`、`database/review/user-governance.sql`、`database/review/blog-likes.sql`、`database/review/voucher-trade.sql`、`database/review/analytics-indexes.sql`，外卖按 `database/takeout/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
 2. 只在 Life 外卖副本执行一次 [merchants.sql](database/life/merchants.sql)，需要建视图、函数、存储过程和触发器权限。原业务记录归入 25 号店，库存初始不限量。DDL 会隐式提交，中途失败须从备份恢复新副本后重试。后续备份需包含存储例程、视图和触发器。
 3. 开发环境可在同一个 MySQL 会话中设定 `@shop2_hash` 为店长 BCrypt 哈希，再执行 [demo.sql](database/life/demo.sql) 初始化 2 号店。未设置哈希时账号禁用。营业状态在各自后台设置。已经初始化的本机无需重复执行。
 4. 首次安装或从 6.3 升级时，先备份 Life 外卖库，再仅执行一次 [account-security.sql](database/life/account-security.sql)。已完成多商户初始化的库无需重跑前面步骤。脚本为已有账号生成安全状态，新增触发器和审计表，不修改原密码。完成后重启 Life 后端，旧令牌需要重新登录。
@@ -105,7 +107,9 @@ python3 scripts/init_platform.py
 
 ### P38 平台运营数据看板
 
-完成 P37 初始化后无需迁移。平台账号完成首次改密后登录 5176，默认进入运营概览。点指标可查看用户、商户、交易或内容分析。趋势 CSV 使用整数分，榜单导出当前页。入驻、举报、券补偿待办回到 5176，退款申诉使用 5175 独立登录。分站构建时设置 `VITE_MERCHANT_ORIGIN` 为商家后台源地址，未配置时仅显示申诉数量。
+P38 功能可直接运行在 P37 结构上。P38.2 增加查询索引，已按上文初始化的新库无需重放。旧库先备份，在隔离副本检查同名或等价索引、磁盘余量和建索引耗时。低峰期分别在点评库执行一次 [点评索引](database/review/analytics-indexes.sql)，在 Life 外卖库执行一次 [入驻索引](database/life/analytics-indexes.sql)。DDL 隐式提交，可能等待元数据锁。中断后用 SHOW INDEX 核实进度，只执行缺失语句。回退时仅移除本次新增的索引。
+
+平台账号完成首次改密后登录 5176，默认进入运营概览。点指标可查看用户、商户、交易或内容分析。趋势 CSV 使用整数分，榜单导出当前页。入驻、举报、券补偿待办回到 5176，退款申诉使用 5175 独立登录。分站构建时设置 `VITE_MERCHANT_ORIGIN` 为商家后台源地址，未配置时仅显示申诉数量。
 
 - 按北京时间统计，两库会话时区和应用运行时区应一致。今日、昨日按小时展示，多日按自然日展示。自定义最多 90 天，含今天时环比截至上期相同时刻，零基数显示「—」。待办、商铺分布、账号状态和目录评分为当前快照。
 - 交易用户合并外卖完成订单和到店券支付的已绑定账号，未绑定外卖顾客单列。内容活跃按笔记或评论作者去重，不能按日相加。点赞、关注只计仍保留的明细，取消后会改变历史结果。入驻通过量按申请审核日统计，不含直接开通。通过率分母为通过及驳回总数。
@@ -113,6 +117,48 @@ python3 scripts/init_platform.py
 - 平台只读接口为 `GET /admin/platform/analytics/{section}`。主题有 `overview`、`users`、`merchants`、`takeout`、`vouchers`、`content`、`rankings` 和独立的 `todos`。周期 `range` 支持 `TODAY`、`YESTERDAY`、`LAST_7_DAYS`（默认）、`LAST_30_DAYS`、`CUSTOM`（附 `startDate` 和 `endDate`，格式 YYYY-MM-DD）。排行 `kind` 可选 `netFen`、`completed`、`verified`、`score`、`reviews`、`liked`、`discussed`、`shopPosts`、`shopComments`，`page` 从 1 起，`size` 为 10 或 20。
 - 刷新重新请求服务端，仍可能命中缓存。待办最多 15 秒，今日最多 30 秒，含今天的多日窗口最多 60 秒，历史窗口最多 5 分钟。实例内合并同键回源。缓存故障可回源，业务库异常提示失败，两库无跨库一致性快照。
 - `python3 -B scripts/check_monolith.py` 在一次性双库和 Redis 中核对权限、跨日履约、金额及执行计划，输出 7 天和 30 天概览各 20 次冷、热请求的 MockMvc P95。样本规模小，未覆盖生产网络和并发负载。重点关注点评用户、笔记、评论和券流水随数据增长的扫描成本。
+
+#### P38.2 索引压测记录
+
+2026-12-26 本机 MySQL 26.7.0，按原结构、加索引、加索引、原结构顺序各建一次临时双库。每个数值区间是两轮 P95 的最小值与最大值，单位毫秒。模拟用户、笔记、评论、点赞、关注、券订单、入驻申请各 10 万条，券流水 15 万条，事件覆盖过去一年。热门笔记有 1 万条一级评论和 1 万条回复。外卖订单、举报等其余表保留测试种子数据。
+
+| 30 天 Mapper 查询，4 线程 | 原结构 | 加索引 |
+|---|---:|---:|
+| 点评概览 | 349.09–457.46 | 99.82–100.00 |
+| 活跃用户 | 205.12–222.84 | 53.09–53.49 |
+| 内容互动 | 314.17–361.36 | 73.98–79.91 |
+| 券流水 | 49.20–52.30 | 30.77–31.43 |
+| 券下单 | 100.70–113.64 | 29.42–30.41 |
+| 券转化 | 110.69–133.22 | 22.71–32.93 |
+| 入驻通过 | 92.42–94.81 | 3.19–4.48 |
+| 入驻提交及驳回 | 44.01–47.05 | 4.23–5.89 |
+| 热门笔记最新评论首页（无日期限制） | 48.19–55.63 | 7.42–7.85 |
+| 热门笔记可见评论数（无日期限制） | 38.17–39.59 | 16.11–20.13 |
+
+概览接口单线程 MockMvc 冷缓存 P95，7 天从 254.58–269.19 降至 18.80–20.30，30 天从 281.61–299.69 降至 52.46–56.91。两组热缓存均在 2.56–3.56 毫秒附近。每轮每种周期采 20 对请求。并发 Mapper 计时包含会话创建、取连接和结果映射，与单线程接口不可直接比较。
+
+点评概览的用户、笔记、评论及券流水从 ALL 转为 range。10 个新增索引均出现在实际执行计划中，按 InnoDB 统计页估算合计约 34 MiB。券交易仍会扫描小型券目录。结果只覆盖本机读负载，未测持续写入开销、生产数据分布或网络延迟。复测命令见下方常用检查。
+
+#### P38.3 报表查询压测
+
+运行 `python3 -B scripts/check_monolith.py --analytics-load reports`。两组均安装 P38.2 索引，在上述 85 万条记录上追加 10 万个外卖账号和 12 万笔完成订单。半数账号与券买家重合，四分之一仅在外卖交易，四分之一为访客。每五位顾客有一位重复下单。仅在临时库造数。
+
+2026-12-26 在本机 MySQL 26.7.0 上分别运行两轮。基线使用加入同一压测入口的 P38.2 代码。服务层直连双库，绕过 Redis，按昨日结束的完整自然日统计。每轮每类报表先生成一份结果并预热 3 次，再串行测 20 次。下表为两轮的 P95 范围（毫秒），查询次数按服务代码中的 Mapper 调用计，不含连接初始化。内容报表有已处理举报时两组均需另查一次处理时长。
+
+| 报表 | 查询次数 | 优化前 P95 | 优化后 P95 |
+|---|---:|---:|---:|
+| 30 天概览 | 8 → 5 | 119.12–132.66 | 97.75–100.49 |
+| 90 天用户 | 9 → 7 | 443.56–560.93 | 295.20–327.30 |
+| 30 天商户 | 8 → 6 | 13.53–19.37 | 9.93–10.46 |
+| 30 天外卖 | 3 → 2 | 35.66–97.99 | 26.70–27.90 |
+| 30 天到店券 | 5 → 3 | 57.02–116.53 | 49.54–50.01 |
+| 30 天内容 | 2 → 1 | 46.78–46.85 | 24.76–25.13 |
+
+上期只计算总计，用 UNION ALL 保留独立的两个时间范围。两期外卖查询均使用 idx_orders_time。交易身份按期逐库读取，数据库各自去重，应用只保存当期券买家集合。内存占用仍随券买家数增长。按 ThreadMXBean 统计，90 天用户报表每次调用的线程平均分配量从 101.55–106.88 MiB 降至 30.33–34.90 MiB，未测堆峰值。排除生成时间后，六类报表的完整结果与基线一致。
+
+另用同一版压测代码追加一轮 4 线程对照，每种报表并发预热 4 次后采 40 次，所有结果均与串行结果一致。90 天用户报表 P50 从 740.75 降至 648.26 毫秒，P95 从 851.32 降至 739.73 毫秒。30 天概览 P50 从 208.82 降至 185.06 毫秒，P95 从 295.05 变为 294.52 毫秒，尾延迟基本不变。该轮串行预热与并发采样交替运行，未合并到上表。
+
+同批数据下，MockMvc 概览冷缓存 P95 在 30 天窗口从 109.31–135.39 降至 97.72–103.78 毫秒，7 天窗口从 26.55–34.32 变为 26.19–26.84 毫秒。7 天和热缓存未显示稳定收益。该测试未模拟生产并发及网络延迟。与 P38.2 的历史数据对比时须考虑外卖样本和查询范围变化。
 
 ### 笔记与评论审核
 
@@ -345,6 +391,7 @@ python3 scripts/init_platform.py
 - 同一脚本会在本机随机端口运行 [新店履约测试](backend/life-server/src/test/java/com/ease2k/life/server/FulfilmentFlow.java)。平台开店后，店长上架限量菜品，顾客领券并发提交同一购物袋。首单模拟支付后拒单退款，第二单复用退券并完成配送，最后核对库存、券状态和退款审计。验证码预置在临时 Redis，员工认证使用 MockMvc，不发送邮件或实际扣款。
 - `python3 scripts/check_monolith.py --blog-likes` 另需 redis-cli。验证旧点赞迁移、并发点赞和切换，停止临时 Redis 后再单独验证数据库降级。
 - `python3 scripts/check_monolith.py --seckill` 验证秒杀并发、库存、重复消息、锁竞争、补偿和消费恢复。
+- `python3 -B scripts/check_monolith.py --analytics-load baseline` 与 `python3 -B scripts/check_monolith.py --analytics-load indexed` 分别测量 P38 原结构和 P38.2 索引。每轮在一次性双库生成 85 万条模拟记录。输出 30 天实际映射的 EXPLAIN ANALYZE、4 线程各查询共 40 次的 P50/P95，以及 7 天和 30 天概览各 20 组 MockMvc 冷热缓存 P95。冷缓存仅清除该概览的 Redis 键，保留 MySQL 缓冲池。
 - `python3 scripts/check_monolith.py --voucher-trade` 验证新旧订单、并发支付和核销、退款竞争、Redis 异常及重复补偿。
 - 这四条集成命令分别创建独立实例。请串行运行，点赞和秒杀共用点评模块构建目录。脚本检查本轮 Surefire 报告，缺失、过期、用例不足、跳过或失败都会返回非零退出码。
 - `python3 scripts/check_monolith.py --load` 单独运行 [P13 单体 HTTP 压测](docs/architecture/p13.md)。32 个客户端并发访问双店菜单、秒杀、限量下单和同一购物袋重复提交。使用 `--load redis` 关闭本地菜单缓存进行对照。每次重建临时双库和 Redis，启用真实秒杀消费者，无需 MQ。普通集成测试仍用不带参数的命令单独运行。

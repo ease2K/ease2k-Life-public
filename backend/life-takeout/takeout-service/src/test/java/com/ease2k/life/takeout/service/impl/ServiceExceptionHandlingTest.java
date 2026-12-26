@@ -35,19 +35,25 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -212,6 +218,48 @@ class ServiceExceptionHandlingTest {
     private void stubCart(ShoppingCart... lines) {
         stubOrderAddress();
         when(shoppingCartMapper.listByUserIdForUpdate(USER_ID)).thenReturn(List.of(lines));
+    }
+
+    /**
+     * 模拟午夜前最后一秒下单，入库与响应均应保留原秒，避免进位到次日。
+     * @param millis 秒内毫秒数，覆盖舍入分界两侧和秒末
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {499, 500, 999})
+    void submitOrderKeepsOriginalSecond(int millis) {
+        stubCart(dishLine());
+        when(checkoutMapper.dishesForShare(List.of(PRODUCT_ID))).thenReturn(List.of(
+                new DishRow(PRODUCT_ID, BigDecimal.TEN, null, "当前商品", "image")));
+        var second = LocalDateTime.of(2026, 12, 31, 23, 59, 59);
+        var submittedAt = second.plusNanos(millis * 1_000_000L);
+        var zone = ZoneId.of("Asia/Shanghai");
+        try (var clock = mockStatic(LocalDateTime.class, CALLS_REAL_METHODS)) {
+            clock.when(() -> LocalDateTime.now(zone)).thenReturn(submittedAt);
+            var result = orderService.submitOrder(orderRequest());
+            verify(orderMapper).insert(argThat(order -> second.equals(order.getOrderTime())));
+            assertThat(result.getOrderTime()).isEqualTo(second);
+        }
+    }
+
+    /**
+     * 同一秒内已过期的预约仍须拒绝，不能用截断后的下单时间放宽校验。
+     */
+    @Test
+    void rejectsExpiredReservationWithinOrderSecond() {
+        stubCart(dishLine());
+        when(checkoutMapper.dishesForShare(List.of(PRODUCT_ID))).thenReturn(List.of(
+                new DishRow(PRODUCT_ID, BigDecimal.TEN, null, "当前商品", "image")));
+        var submittedAt = LocalDateTime.of(2026, 12, 31, 23, 59, 59, 500_000_000);
+        var request = orderRequest();
+        request.setDeliveryStatus(Orders.DELIVERY_RESERVED);
+        request.setEstimatedDeliveryTime(submittedAt.minusNanos(1_000_000));
+        var zone = ZoneId.of("Asia/Shanghai");
+        try (var clock = mockStatic(LocalDateTime.class, CALLS_REAL_METHODS)) {
+            clock.when(() -> LocalDateTime.now(zone)).thenReturn(submittedAt);
+            assertThatThrownBy(() -> orderService.submitOrder(request))
+                    .isInstanceOf(OrderDeliveryException.class).hasMessage(OrderDeliveryMessageConstant.INVALID_TIME);
+            verify(orderMapper, never()).insert(any());
+        }
     }
 
     /**
