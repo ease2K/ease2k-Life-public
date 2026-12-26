@@ -26,7 +26,7 @@ import javax.sql.DataSource;
 @MapperScan(basePackages = {"com.ease2k.life.takeout.mapper", "com.ease2k.life.server.mapper"}, sqlSessionFactoryRef = "takeoutSessions")
 @MapperScan(basePackages = "com.ease2k.life.takeout.messaging", sqlSessionFactoryRef = "takeoutSessions",
         annotationClass = org.apache.ibatis.annotations.Mapper.class)
-@MapperScan(basePackages = {"com.ease2k.life.review.mapper",
+@MapperScan(basePackages = {"com.ease2k.life.review.mapper", "com.ease2k.life.server.review.mapper",
         "com.ease2k.life.user.mapper",
         "com.ease2k.life.merchant.mapper",
         "com.ease2k.life.marketing.mapper"}, sqlSessionFactoryRef = "reviewSessions",

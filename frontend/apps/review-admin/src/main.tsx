@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ClipboardCheck, BookOpen, Flag, Ticket, Users, MessagesSquare, MapPinned, Tags, KeyRound, LogOut, Store } from 'lucide-react'
+import { ChartNoAxesCombined, ClipboardCheck, BookOpen, Flag, Ticket, Users, MessagesSquare, MapPinned, Tags, KeyRound, LogOut, Store } from 'lucide-react'
 import { api, message, readSession, routes, sessionKey, type Access, type Session } from './platform'
 import Directory from './Directory'
 import Vouchers from './Vouchers'
@@ -11,7 +11,16 @@ import { Categories, Regions } from './Catalog'
 import '@life/shared-theme'
 import './style.css'
 
+const Analytics = lazy(() => import('./analytics/Analytics'))
+const analysis = [
+  { id: 'overview', title: '运营概览', icon: ChartNoAxesCombined },
+  { id: 'audience', title: '用户分析', icon: Users },
+  { id: 'merchants', title: '商户分析', icon: Store },
+  { id: 'trade', title: '交易分析', icon: Ticket },
+  { id: 'content', title: '内容分析', icon: BookOpen },
+]
 const menu = [
+  ...analysis,
   { id: 'shops', title: '商铺管理', icon: Store },
   { id: 'categories', title: '分类管理', icon: Tags },
   { id: 'regions', title: '城市与区域', icon: MapPinned },
@@ -126,20 +135,26 @@ function App() {
     <aside>
       <Brand />
       <nav aria-label="点评管理">{allowed.map(({ id, title, icon: Icon }) =>
-        <a key={id} href={'#/' + id} aria-current={current.id === id ? 'page' : undefined}>
-          <Icon size={18} />{title}
-        </a>)}</nav>
+        <Fragment key={id}>
+          {id === 'overview' && <small>数据中心</small>}
+          {id === 'shops' && <small>业务管理</small>}
+          <a href={'#/' + id} aria-current={current.id === id ? 'page' : undefined}>
+            <Icon size={18} />{title}
+          </a>
+        </Fragment>)}</nav>
       <div className="account"><strong>{session.userName}</strong>平台管理员
         <button onClick={() => logout('')}><LogOut size={16} />退出登录</button>
       </div>
     </aside>
     <main>
       <header><small>点评管理端</small><h1>{current.title}</h1></header>
-      {current.id === 'password'
+      {analysis.some(item => item.id === current.id)
+        ? <Suspense fallback={<p>正在加载数据中心…</p>}><Analytics section={current.id} voucher={query === 'voucher'} /></Suspense>
+        : current.id === 'password'
         ? <Password session={session} required={!!access.mustChange} done={() => logout('密码已更新，请重新登录')} />
         : current.id === 'categories' ? <Categories />
         : current.id === 'regions' ? <Regions />
-        : current.id === 'vouchers' ? <Vouchers />
+        : current.id === 'vouchers' ? <Vouchers key={hash} compensation={query === 'compensation'} />
         : current.id === 'reports' ? <Reports key={hash} author={new URLSearchParams(query).get('author') || ''} />
         : current.id === 'users' ? <ReviewUsers />
         : current.id === 'blogs' || current.id === 'comments' ? <Moderation key={current.id} kind={current.id} />

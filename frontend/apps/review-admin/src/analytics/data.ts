@@ -1,0 +1,64 @@
+export type Row = { label: string; amount: number }
+export type Values = Record<string, number>
+export type Report = {
+  minutes?: number; completion?: number; averageFen?: number; verifyRate?: number; paymentRate?: number; hours: Row[]
+  snapshot: Values; areas: Row[]; regions: Row[]; approval?: number
+  startDate: string; endDate: string; generatedAt: string
+  metrics: Values; previous: Values; changes: Record<string, number | null>
+  trend: Record<string, Values>; categories: Row[]; top: Row[]
+}
+export const labels: Record<string, string> = {
+  likes: '新增仍在点赞', reported: '收到举报', resolved: '已处理举报', hidden: '隐藏操作',
+  liked: '笔记点赞数', discussed: '笔记评论数', shopPosts: '商铺相关笔记', shopComments: '商铺相关评论',
+  created: '到店券下单', paid: '支付量', verifiedFen: '核销金额', returned: '退款完成量', returnedFen: '退款完成额',
+  regular: '普通券支付量', flash: '秒杀券支付量',
+  applied: '提交入驻', rejected: '审核驳回', registered: '累计注册', follows: '新增仍在关注',
+  buyers: '交易用户', guests: '未绑定外卖顾客', activeUsers: '内容活跃用户', reviews: '当前点评数', score: '当前评分',
+  newUsers: '新增用户', approved: '入驻审核通过', orders: '外卖订单', netFen: '外卖净营业额',
+  paidFen: '到店券支付额', verified: '到店券核销量', blogs: '新增笔记', comments: '新增评论',
+  completed: '已完成', canceled: '已取消', grossFen: '外卖营业额', refundFen: '外卖退款额',
+}
+export const cards: Record<string, string[]> = {
+  content: ['blogs', 'comments', 'likes', 'follows', 'reported', 'resolved', 'hidden'],
+  takeout: ['orders', 'completed', 'canceled', 'grossFen', 'refundFen', 'netFen'],
+  vouchers: ['created', 'paid', 'paidFen', 'verified', 'verifiedFen', 'returned', 'returnedFen'],
+  audience: ['newUsers', 'activeUsers', 'buyers', 'guests', 'follows'],
+  merchants: ['applied', 'approved', 'rejected'],
+  overview: ['newUsers', 'approved', 'orders', 'netFen', 'paidFen', 'verified', 'blogs', 'comments'],
+}
+export const ranges = { TODAY: '今日', YESTERDAY: '昨日', LAST_7_DAYS: '近 7 日', LAST_30_DAYS: '近 30 日', CUSTOM: '自定义' }
+export function format(key: string, value: number) {
+  return key.endsWith('Fen') ? '¥' + (value / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2 }) : value.toLocaleString('zh-CN')
+}
+export function orderStates(m: Values) {
+  return [{ label: '已完成', amount: m.completed }, { label: '已取消', amount: m.canceled },
+    { label: '其他', amount: m.orders - m.completed - m.canceled }]
+}
+
+// Excel 会忽略部分前导空白。仅对外部文本防公式注入，数值仍可用于求和。
+export function csv(rows: (string | number)[][]) {
+  return '\uFEFF' + rows.map(row => row.map(value => {
+    if (typeof value === 'number') return String(value)
+    const prefix = /^[\s\u0000-\u001f]*[=+@-]/u.test(value) ? "'" : ''
+    return '"' + prefix + value.replaceAll('"', '""') + '"'
+  }).join(',')).join('\r\n')
+}
+
+export function exportTrend(data: Report) {
+  const fields = Object.keys(Object.values(data.trend)[0] ?? data.metrics)
+  return csv([
+    ['日期或时段', ...fields.map(key => labels[key] + (key.endsWith('Fen') ? '（分）' : ''))],
+    ...Object.entries(data.trend).map(([time, point]) => [
+      time.includes(':') ? data.startDate + ' ' + time : time, ...fields.map(key => point[key]),
+    ]),
+  ])
+}
+
+export function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.download = name + '.csv'
+  a.href = url
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

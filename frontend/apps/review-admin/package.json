@@ -12,10 +12,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@life/shared-theme": "*",
+    "echarts": "^6.1.0",
     "lucide-react": "1.31.0",
     "react": "19.2.6",
-    "react-dom": "19.2.6",
-    "@life/shared-theme": "*"
+    "react-dom": "19.2.6"
   },
   "devDependencies": {
     "@types/react": "19.2.14",

@@ -9,6 +9,7 @@ import com.ease2k.life.takeout.authorization.AdminPermission;
 import com.ease2k.life.takeout.entity.Employee;
 import com.ease2k.life.takeout.interceptor.JwtTokenAdminInterceptor;
 import com.ease2k.life.server.controller.admin.PlatformShopController;
+import com.ease2k.life.server.controller.admin.PlatformAnalyticsController;
 import com.ease2k.life.server.controller.admin.ReviewCatalogController;
 import com.ease2k.life.server.controller.admin.ModerationController;
 import com.ease2k.life.server.controller.admin.ReviewUserController;
@@ -147,7 +148,7 @@ public class MerchantRegistry implements WebMvcConfigurer, HandlerInterceptor, M
                     || type == ModerationController.class
                     || type == ReviewUserController.class
                     || type == ReviewVoucherController.class || type == PlatformVoucherOrders.class
-                    || type == ReviewReportController.class
+                    || type == ReviewReportController.class || type == PlatformAnalyticsController.class
                     ? MerchantAccess.PLATFORM
                     : self ? MerchantAccess.SELF
                     : employeeApi || type == com.ease2k.life.server.controller.admin.AuditController.class
@@ -157,6 +158,8 @@ public class MerchantRegistry implements WebMvcConfigurer, HandlerInterceptor, M
                 response.setStatus(403);
                 return false;
             }
+            // 平台缓存集中于服务端，退出账号后不允许浏览器复用历史统计。
+            if (type == PlatformAnalyticsController.class) response.setHeader("Cache-Control", "no-store");
             if (platform) return true;
             var assigned = catalog.employeeShop(BaseContext.getCurrentId());
             if (assigned.isEmpty()) {

@@ -9,4 +9,10 @@ const proxy = {
   },
 }
 const server = { host: '127.0.0.1', port: 5176, strictPort: true, proxy }
-export default defineConfig({ plugins: [react()], server, preview: server })
+// 将图形渲染层单独缓存，控制台业务代码更新时可复用。
+export default defineConfig({
+  plugins: [react()], server, preview: server,
+  build: { rolldownOptions: { output: { codeSplitting: { groups: [
+    { name: 'renderer', test: /node_modules\/zrender\// },
+  ] } } } },
+})

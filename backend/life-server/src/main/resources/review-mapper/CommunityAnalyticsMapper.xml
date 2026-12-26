@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.life.server.review.mapper.CommunityAnalyticsMapper">
+    <sql id="format"><choose><when test="r.days == 1">'%H:00'</when><otherwise>'%Y-%m-%d'</otherwise></choose></sql>
+    <!-- 采用事件发生时间，旧单回填的目录售价不计入支付额。 -->
+
+    <!-- 注册、内容及有真实流水的到店券事件 -->
+    <select id="overview" resultType="map">
+        SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, 'newUsers' metric, COUNT(*) amount
+        FROM tb_user
+        WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
+        GROUP BY bucket
+        UNION ALL
+        SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, 'blogs' metric, COUNT(*) amount
+        FROM tb_blog
+        WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
+        GROUP BY bucket
+        UNION ALL
+        SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, 'comments' metric, COUNT(*) amount
+        FROM tb_blog_comments
+        WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
+        GROUP BY bucket
+        UNION ALL
+        SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, IF(action='PAY','paidFen','verified') metric,
+               IF(action='PAY',SUM(amount),COUNT(*)) amount
+        FROM tb_voucher_order_log
+        WHERE create_time >= #{r.start} AND create_time &lt; #{r.until} AND action IN ('PAY','VERIFY')
+        GROUP BY bucket, action
+    </select>
+
+    <!-- 当前商铺分类 -->
+    <select id="categories" resultType="map">
+        SELECT COALESCE(t.name,'未分类') label, COUNT(*) amount
+        FROM tb_shop s LEFT JOIN tb_shop_type t ON t.id=s.type_id GROUP BY label ORDER BY amount DESC, label
+    </select>
+
+    <!-- 当前审核及补偿队列 -->
+    <select id="todos" resultType="map">
+        SELECT (SELECT COUNT(*) FROM review_report WHERE state='PENDING') reports,
+               (SELECT COUNT(*) FROM tb_voucher_order_outbox WHERE status IN ('FAILED','PENDING')) compensations
+    </select>
+
+    <!-- 新增注册及仍然保留的关注 -->
+    <select id="users" resultType="map">
+        SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, 'newUsers' metric, COUNT(*) amount
+        FROM tb_user
+        WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
+        GROUP BY bucket
+        UNION ALL
+        SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, 'follows' metric, COUNT(*) amount
+        FROM tb_follow
+        WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
+        GROUP BY bucket
+    </select>
+
+    <!-- 发帖与评论按作者去重，整段人数不能按日累加 -->
+    <select id="active" resultType="map">
+        SELECT bucket, COUNT(DISTINCT user_id) activeUsers FROM (
+            SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, user_id FROM tb_blog
+            WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
+            UNION ALL
+            SELECT DATE_FORMAT(create_time,<include refid="format"/>), user_id FROM tb_blog_comments
+            WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
+        ) activity GROUP BY bucket WITH ROLLUP
+    </select>
+
+    <!-- 注册基数和当前账号状态 -->
+    <select id="userCounts" resultType="map">
+        SELECT COUNT(CASE WHEN create_time &lt; #{r.start} THEN 1 END) initial,
+               COUNT(*) totalUsers, COUNT(CASE WHEN review_banned=1 THEN 1 END) banned
+        FROM tb_user
+    </select>
+
+    <!-- 只取有支付凭证的点评用户编号供内部去重 -->
+    <select id="buyers" resultType="map">
+        SELECT DISTINCT CONCAT('life:',o.user_id) identityKey
+        FROM tb_voucher_order_log l JOIN tb_voucher_order o ON o.id=l.order_id
+        WHERE l.action='PAY' AND l.create_time >= #{r.start} AND l.create_time &lt; #{r.until}
+    </select>
+
+    <!-- 按城市及商圈分别聚合 -->
+    <select id="regions" resultType="map">
+        SELECT COALESCE(NULLIF(city,''),'未标注') label, COUNT(*) amount
+        FROM tb_shop GROUP BY label ORDER BY amount DESC,label
+    </select>
+
+    <!-- 同名商圈按城市区分 -->
+    <select id="areas" resultType="map">
+        SELECT CONCAT(COALESCE(city,'未知'), ' · ',area) label, COUNT(*) amount
+        FROM tb_shop WHERE area IS NOT NULL AND area != '' GROUP BY label ORDER BY amount DESC,label
+    </select>
+
+    <!-- 核销按流水日期排名，商铺口碑使用当前目录数据 -->
+    <select id="ranking" resultType="map">
+        <choose>
+            <when test="kind == 'liked' or kind == 'discussed'">
+                SELECT title label, COALESCE(<choose><when test="kind == 'liked'">liked</when>
+                    <otherwise>comments</otherwise></choose>,0) amount
+                FROM tb_blog WHERE hidden=0 AND create_time >= #{r.start} AND create_time &lt; #{r.until}
+                ORDER BY amount DESC,id
+            </when>
+            <when test="kind == 'shopPosts' or kind == 'shopComments'">
+                SELECT s.name label, COUNT(*) amount FROM tb_blog b JOIN tb_shop s ON s.id=b.shop_id
+                <choose>
+                    <when test="kind == 'shopComments'">
+                        JOIN tb_blog_comments c ON c.blog_id=b.id
+                        WHERE c.create_time >= #{r.start} AND c.create_time &lt; #{r.until}
+                    </when>
+                    <otherwise>WHERE b.create_time >= #{r.start} AND b.create_time &lt; #{r.until}</otherwise>
+                </choose>
+                GROUP BY s.id,s.name ORDER BY amount DESC,s.id
+            </when>
+            <when test="kind == 'verified'">
+                SELECT COALESCE(s.name,CONCAT('商铺 ',o.shop_id)) label, COUNT(*) amount
+                FROM tb_voucher_order_log l JOIN tb_voucher_order o ON o.id=l.order_id
+                LEFT JOIN tb_shop s ON s.id=o.shop_id
+                WHERE l.action='VERIFY' AND l.create_time >= #{r.start} AND l.create_time &lt; #{r.until}
+                GROUP BY o.shop_id,s.name ORDER BY amount DESC,o.shop_id
+            </when>
+            <otherwise>
+                SELECT name label, <choose><when test="kind == 'score'">score/10</when><otherwise>comments+0</otherwise></choose> amount
+                FROM tb_shop ORDER BY amount DESC,id
+            </otherwise>
+        </choose>
+        LIMIT #{offset},#{limit}
+    </select>
+
+    <!-- 支付、核销与实际退回按事件发生日统计，申请中不算退款 -->
+    <select id="trades" resultType="map">
+        SELECT DATE_FORMAT(l.create_time,<include refid="format"/>) bucket, SUM(l.action='PAY') paid,
+               SUM(IF(l.action='PAY',l.amount,0)) paidFen,
+               SUM(l.action='VERIFY') verified, SUM(IF(l.action='VERIFY',l.amount,0)) verifiedFen,
+               SUM(l.action='RETURNED') returned, SUM(IF(l.action='RETURNED',l.amount,0)) returnedFen,
+               SUM(IF(l.action='PAY' AND v.type=0,1,0)) regular,
+               SUM(IF(l.action='PAY' AND v.type=1,1,0)) flash
+        FROM tb_voucher_order_log l JOIN tb_voucher_order o ON o.id=l.order_id
+        LEFT JOIN tb_voucher v ON v.id=o.voucher_id
+        WHERE l.create_time >= #{r.start} AND l.create_time &lt; #{r.until} AND l.action IN ('PAY','VERIFY','RETURNED')
+        GROUP BY bucket
+    </select>
+
+    <!-- 秒杀按受理时间统计新交易，排除迁移旧单 -->
+    <select id="created" resultType="map">
+        SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, COUNT(*) created
+        FROM tb_voucher_order
+        WHERE create_time >= #{r.start} AND create_time &lt; #{r.until} AND pay_deadline IS NOT NULL
+        GROUP BY bucket
+    </select>
+
+    <!-- 按创建与支付两批订单跟踪后续状态，不用不同时间段事件量相除 -->
+    <select id="conversion" resultType="map">
+        SELECT (SELECT COUNT(*) FROM tb_voucher_order
+                WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
+                AND pay_deadline IS NOT NULL AND pay_time IS NOT NULL) converted,
+               (SELECT COUNT(*) FROM tb_voucher_order_log l JOIN tb_voucher_order o ON o.id=l.order_id
+                WHERE l.action='PAY' AND l.create_time >= #{r.start} AND l.create_time &lt; #{r.until}
+                AND o.use_time IS NOT NULL) redeemed
+    </select>
+
+    <!-- 互动按留存明细，审核按完成时间，隐藏按操作次数 -->
+    <select id="content" resultType="map">
+        SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, 'blogs' metric, COUNT(*) amount
+        FROM tb_blog
+        WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
+        GROUP BY bucket
+        UNION ALL
+        SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, 'comments' metric, COUNT(*) amount
+        FROM tb_blog_comments
+        WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
+        GROUP BY bucket
+        UNION ALL
+        SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, 'likes' metric, COUNT(*) amount
+        FROM tb_blog_like
+        WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
+        GROUP BY bucket
+        UNION ALL
+        SELECT DATE_FORMAT(create_time,<include refid="format"/>) bucket, 'follows' metric, COUNT(*) amount
+        FROM tb_follow
+        WHERE create_time >= #{r.start} AND create_time &lt; #{r.until}
+        GROUP BY bucket
+        UNION ALL
+        SELECT DATE_FORMAT(created_at,<include refid="format"/>) bucket, 'reported' metric, COUNT(*) amount
+        FROM review_report
+        WHERE created_at >= #{r.start} AND created_at &lt; #{r.until}
+        GROUP BY bucket
+        UNION ALL
+        SELECT DATE_FORMAT(decided_at,<include refid="format"/>) bucket, 'resolved' metric, COUNT(*) amount
+        FROM review_report
+        WHERE decided_at >= #{r.start} AND decided_at &lt; #{r.until}
+        GROUP BY bucket
+        UNION ALL
+        SELECT DATE_FORMAT(created_at,<include refid="format"/>) bucket, 'hidden' metric, COUNT(*) amount
+        FROM review_moderation_log
+        WHERE created_at >= #{r.start} AND created_at &lt; #{r.until} AND ((kind='blogs' AND new_status=1) OR (kind='comments' AND new_status=2))
+        GROUP BY bucket
+    </select>
+
+    <!-- 仅已处理举报进入平均耗时 -->
+    <select id="duration" resultType="map">
+        SELECT COALESCE(ROUND(AVG(TIMESTAMPDIFF(SECOND,created_at,decided_at))/60,1),0) minutes
+        FROM review_report WHERE decided_at >= #{r.start} AND decided_at &lt; #{r.until}
+    </select>
+</mapper>

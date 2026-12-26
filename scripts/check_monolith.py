@@ -313,7 +313,8 @@ def main():
                         "-Dlife.test.profiles=dev,mq" if args.mq else "-Dlife.test.profiles=dev",
                         f"-Dlife.test.mysql={mysql_port}", f"-Dlife.test.redis={redis_port}"],
                        cwd=ROOT, env=env, check=True)
-        verify_report(report, previous, 1 if args.load else 28, () if args.load else ("voucherTrade(DataSource)",))
+        verify_report(report, previous, 1 if args.load else 30, () if args.load else (
+            "voucherTrade(DataSource)", "analytics", "analyticsPlans(SqlSessionFactory, SqlSessionFactory)"))
         if args.mq:
             check_reconciliation(isolated_sql)
 

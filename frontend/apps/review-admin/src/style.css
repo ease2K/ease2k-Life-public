@@ -55,7 +55,9 @@ input[type=checkbox] { accent-color: var(--blue); width: 17px; height: 17px }
 .entry button { min-height: 46px }
 .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100dvh }
 aside { display: flex; flex-direction: column; padding: 28px 20px; gap: 40px; border-right: 1px solid var(--line); background: var(--life-canvas) }
-nav a { padding: 12px 16px; border-radius: 9px; color: #35435c }
+/* 数据中心与业务菜单共用侧栏，小屏横向滚动保留内容空间。 */
+nav small { padding: 6px 16px 2px; font-weight: 600 }
+nav a { padding: 9px 16px; border-radius: 9px; color: #35435c }
 nav a:hover { background: white }
 nav a[aria-current], .tabs [aria-pressed=true] { background: #e2ecff; color: var(--blue) }
 .account { margin-top: auto; gap: 4px; padding: 18px 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere }
@@ -91,7 +93,8 @@ dialog code { font-size: 16px; user-select: all }
 @media (max-width: 820px) {
   .shell { display: block }
   aside { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 12px 16px; border: 0 }
-  nav { display: flex; grid-column: 1 / -1; grid-row: 2; flex-wrap: wrap }
+  nav { display: flex; grid-column: 1 / -1; grid-row: 2; overflow-x: auto; min-width: 0; white-space: nowrap }
+  nav small { display: none }
   nav a { padding: 9px 8px; gap: 5px }
   .account { display: flex; margin: 0; padding: 0; border: 0; font-size: 0 }
   .account strong { display: none }

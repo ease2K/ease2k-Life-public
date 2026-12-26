@@ -36,8 +36,8 @@ function Pager({ page, more, change }: { page: number; more: boolean; change: (p
     第 {page} 页<button disabled={!more} onClick={() => change(page + 1)}>下一页</button></footer>
 }
 
-export default function Vouchers() {
-  const [tab, choose] = useState(0)
+export default function Vouchers({ compensation }: { compensation: boolean }) {
+  const [tab, choose] = useState(compensation ? 4 : 0)
   return <>
     <div className="tabs">{['券与活动', '交易订单', '退款记录', '核销记录', '异常补偿'].map((label, i) =>
       <button key={label} aria-pressed={tab === i} onClick={() => choose(i)}>{label}</button>)}</div>

@@ -12,6 +12,8 @@ import java.util.List;
  */
 public enum AdminPermission {
     PLATFORM_SHOPS(0),
+    // 平台统计独立授权，不可分配给门店。
+    PLATFORM_ANALYTICS(0),
     AUDIT(0),
     ACCOUNT(0),
     ADMIN(0),
@@ -78,7 +80,7 @@ public enum AdminPermission {
         }
         if (this == AUDIT) return platform(employee) || owner(employee);
         if (this == ACCOUNT) return true;
-        if (this == PLATFORM_SHOPS) return platform(employee);
+        if (this == PLATFORM_SHOPS || this == PLATFORM_ANALYTICS) return platform(employee);
         if (platform(employee)) return false;
         if (owner(employee)) return true;
         int mask = employee.getPermissionMask() == null ? 0 : employee.getPermissionMask();

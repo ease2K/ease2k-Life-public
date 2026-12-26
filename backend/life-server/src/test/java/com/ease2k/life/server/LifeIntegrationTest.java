@@ -956,6 +956,11 @@ class LifeIntegrationTest {
             assertThat(MerchantScope.within(4, () -> orderMapper.dailyOrders(begin, end)).stream()
                     .map(com.ease2k.life.takeout.mapper.OrderMapper.DailyOrder::turnover)
                     .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add)).isEqualByComparingTo("20.75");
+            // 用独立报表核对全平台分值，退款不减少完成单数。
+            var expected = platformShops.performance(30).stream().map(PlatformShopService.Performance::turnover)
+                    .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+            mvc.perform(get("/admin/platform/analytics/takeout?range=LAST_30_DAYS").header("token", platform))
+                    .andExpect(jsonPath("$.data.metrics.netFen").value(expected.movePointRight(2).intValueExact()));
             assertThat(platformShops.performance(7)).filteredOn(row -> row.id() == 4).singleElement()
                     .satisfies(row -> assertThat(row.turnover()).isEqualByComparingTo("20.75"));
         }
@@ -1929,7 +1934,111 @@ class LifeIntegrationTest {
         mvc.perform(get(merchant + "/records").header("token",owner)).andExpect(jsonPath("$.data.items[0].id").value(id));
         mvc.perform(get(audit + "/" + id + "/logs").header("token",platform))
                 .andExpect(jsonPath("$.data[2].action").value("VERIFY"));
+        // 隔离库本次支付八元，券面十元及旧记录均不能进入实付金额。
+        mvc.perform(get("/admin/platform/analytics/vouchers?range=LAST_30_DAYS").header("token", platform))
+                .andExpect(jsonPath("$.data.metrics.paidFen").value(800))
+                .andExpect(jsonPath("$.data.metrics.verifiedFen").value(800))
+                .andExpect(jsonPath("$.data.verifyRate").value(100.0));
         mvc.perform(get(audit + "/compensations").header("token",platform)).andExpect(jsonPath("$.code").value(1));
         mvc.perform(get(audit + "/refunds").header("token",platform)).andExpect(jsonPath("$.code").value(1));
+        // 仅在一次性隔离库将这笔已完成交易移至历史日期，验证午夜边界和跨日转化。
+        db.update("UPDATE tb_voucher_order SET create_time='2020-02-28 23:50:00',pay_time='2020-02-28 23:59:59',"
+                + "use_time='2020-02-29 00:00:00' WHERE id=?", id);
+        db.update("UPDATE tb_voucher_order_log SET create_time=IF(action='VERIFY','2020-02-29 00:00:00',"
+                + "'2020-02-28 23:59:59') WHERE order_id=?", id);
+        String custom = "/admin/platform/analytics/vouchers?range=CUSTOM&startDate=2020-02-";
+        mvc.perform(get(custom + "28&endDate=2020-02-28").header("token", platform))
+                .andExpect(jsonPath("$.data.metrics.paidFen").value(800))
+                .andExpect(jsonPath("$.data.metrics.verified").value(0))
+                .andExpect(jsonPath("$.data.verifyRate").value(100.0));
+        mvc.perform(get(custom + "29&endDate=2020-02-29").header("token", platform))
+                .andExpect(jsonPath("$.data.metrics.paidFen").value(0))
+                .andExpect(jsonPath("$.data.trend['00:00'].verifiedFen").value(800));
+    }
+
+    /**
+     * 使用真实双库和管理员拦截器核对统计路由、日期补零与角色隔离。
+     * @throws Exception 请求失败
+     */
+    @Test
+    void analytics() throws Exception {
+        String path = "/admin/platform/analytics/";
+        String platform = employee("life_platform");
+        mvc.perform(get(path + "overview")).andExpect(status().isUnauthorized());
+        mvc.perform(get(path + "overview").header("token", employee("admin"))).andExpect(status().isForbidden());
+        String security = "UPDATE life_account_security SET must_change=? WHERE employee_id="
+                + "(SELECT id FROM life_employee WHERE username='life_platform')";
+        takeout.update(security, true);
+        try {
+            mvc.perform(get(path + "overview").header("token", platform)).andExpect(status().isForbidden());
+        } finally {
+            takeout.update(security, false);
+        }
+        mvc.perform(get(path + "overview?range=CUSTOM").header("token", platform)).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(get(path + "todos").header("token", platform)).andExpect(jsonPath("$.data.reports").isNumber());
+        // 已命中缓存也必须重新鉴权，非法筛选不能访问其他统计键。
+        mvc.perform(get(path + "todos").header("token", employee("admin"))).andExpect(status().isForbidden());
+        assertThat(redis.getExpire("life:analytics:v1:todos")).isBetween(1L, 15L);
+        mvc.perform(get(path + "rankings?kind=unknown").header("token", platform)).andExpect(jsonPath("$.code").value(0));
+        for (String kind : List.of("completed", "netFen", "verified", "score", "reviews", "liked", "discussed", "shopPosts", "shopComments")) {
+            mvc.perform(get(path + "rankings?kind=" + kind).header("token", platform))
+                    .andExpect(jsonPath("$.data.items").isArray());
+        }
+        for (String section : List.of("overview", "users", "merchants", "takeout", "vouchers", "content")) {
+            mvc.perform(get(path + section + "?range=YESTERDAY").header("token", platform))
+                    .andExpect(jsonPath("$.data.trend.length()").value(24));
+            mvc.perform(get(path + section).header("token", platform))
+                    .andExpect(jsonPath("$.data.trend.length()").value(7));
+        }
+    }
+
+    /**
+     * 对实际映射的 SQL 做执行计划检查。小样本只记录本地延迟，不断言生产容量。
+     * @param review 点评会话
+     * @param takeoutSessions 外卖会话
+     * @throws Exception 请求或查询失败
+     */
+    @Test
+    @org.junit.jupiter.api.Order(Integer.MAX_VALUE - 2)
+    void analyticsPlans(@Autowired @Qualifier("reviewSessions") SqlSessionFactory review,
+                        @Autowired @Qualifier("takeoutSessions") SqlSessionFactory takeoutSessions) throws Exception {
+        var now = java.time.LocalDateTime.now(com.ease2k.life.server.analytics.AnalyticsRange.ZONE);
+        var window = com.ease2k.life.server.analytics.AnalyticsRange.resolve("LAST_30_DAYS", null, null, now);
+        for (String name : List.of("mapper.OrderAnalyticsMapper.orders", "review.mapper.CommunityAnalyticsMapper.overview",
+                "review.mapper.CommunityAnalyticsMapper.trades")) {
+            var cfg = (name.startsWith("review") ? review : takeoutSessions).getConfiguration();
+            var statement = cfg.getMappedStatement("com.ease2k.life.server." + name);
+            var params = java.util.Map.of("r", window);
+            var bound = statement.getBoundSql(params);
+            try (var connection = cfg.getEnvironment().getDataSource().getConnection();
+                 var sql = connection.prepareStatement("EXPLAIN FORMAT=TRADITIONAL " + bound.getSql())) {
+                cfg.newParameterHandler(statement, params, bound).setParameters(sql);
+                try (var rows = sql.executeQuery()) {
+                    assertThat(rows.next()).isTrue();
+                    do {
+                        System.out.printf("P38 %s %s %s %s%n", name, rows.getString("table"),
+                                rows.getString("type"), rows.getString("key"));
+                    } while (rows.next());
+                }
+            }
+        }
+        String platform = employee("life_platform");
+        for (int days : List.of(7, 30)) {
+            String key = "life:analytics:v1:overview:" + window.end().minusDays(days - 1) + ":" + window.end();
+            String url = "/admin/platform/analytics/overview?range=LAST_" + days + "_DAYS";
+            long[] cold = new long[20], warm = new long[20];
+            for (int i = 0; i < cold.length; i++) {
+                redis.delete(key);
+                for (var timings : List.of(cold, warm)) {
+                    long start = System.nanoTime();
+                    mvc.perform(get(url).header("token", platform)).andExpect(jsonPath("$.data.trend.length()").value(days));
+                    timings[i] = System.nanoTime() - start;
+                    assertThat(redis.hasKey(key)).isTrue();
+                }
+            }
+            java.util.Arrays.sort(cold);
+            java.util.Arrays.sort(warm);
+            System.out.printf("P38 %dd MockMvc P95 cold=%.2fms warm=%.2fms%n", days, cold[18] / 1e6, warm[18] / 1e6);
+        }
     }
 }

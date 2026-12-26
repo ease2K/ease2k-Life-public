@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.life.server.mapper.OrderAnalyticsMapper">
+    <sql id="format"><choose><when test="r.days == 1">'%H:00'</when><otherwise>'%Y-%m-%d'</otherwise></choose></sql>
+    <sql id="ordersFrom">
+        life_orders o LEFT JOIN life_order_refund r ON r.order_id=o.id
+        AND r.merchant_id=o.merchant_id AND r.state='REFUNDED'
+    </sql>
+
+    <!-- 外卖按原下单日回扣成功退款 -->
+    <select id="orders" resultType="map">
+        SELECT DATE_FORMAT(o.order_time,<include refid="format"/>) bucket, COUNT(*) orders,
+               SUM(o.status=5) completed, SUM(o.status=6) canceled,
+               SUM(IF(o.status=5,o.amount,0)) grossYuan, SUM(IF(o.status=5,COALESCE(r.amount,0),0)) refundYuan
+        FROM <include refid="ordersFrom"/>
+        WHERE o.order_time >= #{r.start} AND o.order_time &lt; #{r.until}
+        GROUP BY bucket
+    </select>
+
+    <!-- 按通过日统计入驻 -->
+    <select id="applications" resultType="map">
+        SELECT DATE_FORMAT(reviewed_at,<include refid="format"/>) bucket, COUNT(*) approved
+        FROM life_merchant_application
+        WHERE reviewed_at >= #{r.start} AND reviewed_at &lt; #{r.until} AND state='APPROVED'
+        GROUP BY bucket
+    </select>
+
+    <!-- 保留停用门店历史营业额 -->
+    <select id="top" resultType="map">
+        SELECT m.name label, SUM(o.amount-COALESCE(r.amount,0))*100 amount
+        FROM <include refid="ordersFrom"/> JOIN life_merchant m ON m.shop_id=o.merchant_id
+        WHERE o.order_time >= #{r.start} AND o.order_time &lt; #{r.until} AND o.status=5
+        GROUP BY m.shop_id,m.name ORDER BY amount DESC,m.shop_id LIMIT 10
+    </select>
+
+    <!-- 当前入驻申请和退款申诉 -->
+    <select id="todos" resultType="map">
+        SELECT (SELECT COUNT(*) FROM life_merchant_application WHERE state='PENDING') applications,
+               (SELECT COUNT(*) FROM life_order_refund WHERE state='APPEALED') appeals
+    </select>
+
+    <!-- 区分绑定点评账号和外卖独立顾客 -->
+    <select id="buyers" resultType="map">
+        SELECT DISTINCT IF(u.openid REGEXP '^life:[0-9]+$',u.openid,CONCAT('guest:',o.user_id)) identityKey
+        FROM life_orders o LEFT JOIN user u ON u.id=o.user_id
+        WHERE o.order_time >= #{r.start} AND o.order_time &lt; #{r.until} AND o.status=5
+    </select>
+
+    <!-- 当前已开通及停用门店 -->
+    <select id="merchantCounts" resultType="map">
+        SELECT COUNT(*) onboarded, COUNT(CASE WHEN enabled=1 THEN 1 END) enabled FROM life_merchant
+    </select>
+
+    <!-- 申请按提交日、驳回按审核日分别统计 -->
+    <select id="reviews" resultType="map">
+        SELECT DATE_FORMAT(created_at,<include refid="format"/>) bucket, 'applied' metric, COUNT(*) amount
+        FROM life_merchant_application
+        WHERE created_at >= #{r.start} AND created_at &lt; #{r.until}
+        GROUP BY bucket
+        UNION ALL
+        SELECT DATE_FORMAT(reviewed_at,<include refid="format"/>) bucket, 'rejected' metric, COUNT(*) amount
+        FROM life_merchant_application
+        WHERE reviewed_at >= #{r.start} AND reviewed_at &lt; #{r.until} AND state='REJECTED'
+        GROUP BY bucket
+    </select>
+
+    <!-- 外卖完成单与净营业额排名 -->
+    <select id="ranking" resultType="map">
+        SELECT m.name label,
+               <choose><when test="kind == 'completed'">COUNT(*)</when>
+                   <otherwise>SUM(o.amount-COALESCE(r.amount,0))*100</otherwise></choose> amount
+        FROM <include refid="ordersFrom"/> JOIN life_merchant m ON m.shop_id=o.merchant_id
+        WHERE o.order_time >= #{r.start} AND o.order_time &lt; #{r.until} AND o.status=5
+        GROUP BY m.shop_id,m.name ORDER BY amount DESC,m.shop_id LIMIT #{offset},#{limit}
+    </select>
+
+    <!-- 合并多日相同下单小时 -->
+    <select id="hours" resultType="map">
+        SELECT DATE_FORMAT(order_time,'%H:00') label, COUNT(*) amount FROM life_orders
+        WHERE order_time >= #{r.start} AND order_time &lt; #{r.until} GROUP BY label ORDER BY label
+    </select>
+</mapper>
