@@ -27,6 +27,19 @@ export const cards: Record<string, string[]> = {
   overview: ['newUsers', 'approved', 'orders', 'netFen', 'paidFen', 'verified', 'blogs', 'comments'],
 }
 export const ranges = { TODAY: '今日', YESTERDAY: '昨日', LAST_7_DAYS: '近 7 日', LAST_30_DAYS: '近 30 日', CUSTOM: '自定义' }
+// 日期输入按 UTC 零点计算自然日差，避免浏览器本地夏令时影响跨度。
+export function rangeError(start: string, end: string, now = new Date()) {
+  const valid = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date))
+    && new Date(date).toISOString().slice(0, 10) === date
+  if (!valid(start) || !valid(end)) return '请选择有效的开始和结束日期'
+  if (start < '1001-01-01') return '开始日期不能早于 1001 年 1 月 1 日'
+  if (end < start) return '结束日期不能早于开始日期'
+  const today = now.toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })
+  if (end > today) return '结束日期不能晚于今天（北京时间）'
+  if (Date.parse(end) - Date.parse(start) >= 90 * 86400000) return '包含起止日期在内最多可选 90 天'
+  return ''
+}
+
 export function format(key: string, value: number) {
   return key.endsWith('Fen') ? '¥' + (value / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2 }) : value.toLocaleString('zh-CN')
 }
