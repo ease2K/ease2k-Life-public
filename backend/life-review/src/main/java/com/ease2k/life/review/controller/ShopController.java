@@ -179,12 +179,13 @@ public class ShopController {
     ) {
         log.debug("按名称查询商铺");
         String selectedCity = normalizeCity(city);
-        // 在数据库分页前优先展示已开通店铺，保留城市筛选，不干预关键词和距离排序。
-        long featured = takeoutService.featuredShopId();
+        // 仅无关键词的列表需要推荐店置顶，名称搜索不跨库查询外卖开通状态。
+        boolean hasName = StrUtil.isNotBlank(name);
+        long featured = hasName ? 0 : takeoutService.featuredShopId();
         List<Shop> records = shopService.query()
                 .eq(selectedCity != null, "city", selectedCity)
-                .like(StrUtil.isNotBlank(name), "name", name)
-                .orderByDesc(featured > 0 && StrUtil.isBlank(name), "(id = " + featured + ")")
+                .like(hasName, "name", name)
+                .orderByDesc(featured > 0, "(id = " + featured + ")")
                 .orderByAsc("id")
                 .last(SystemConstants.pageLimit(current, SystemConstants.MAX_PAGE_SIZE)).list();
         return Result.ok(records);

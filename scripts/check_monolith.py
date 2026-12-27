@@ -146,10 +146,10 @@ def check_blog_likes(mysql_port, redis_port, redis, query):
     required = ("concurrentLikes", "concurrentToggles", "mixedLikeRequests",
                 "failedAdjustmentRollsBackRemoval", "databaseFallback",
                 "followAndDeliver", "followWithoutUserLock", "followReplayPreservesRecord", "feedBatches",
-                "mixedFollowRequests", "scrollTies")
+                "mixedFollowRequests", "scrollTies", "hotBlogTiesAcrossPages")
     check_review(mysql_port, redis_port, "BlogControllerTest,BlogIntegrationTest",
                  {"review.BlogControllerTest": (2, ()),
-                  "review.BlogIntegrationTest": (21, required)})
+                  "review.BlogIntegrationTest": (22, required)})
     # 停止本轮缓存后重跑降级场景，不能复用在线阶段的同名报告。
     shutdown(redis)
     check_review(mysql_port, redis_port, "BlogIntegrationTest#databaseFallback",
@@ -163,6 +163,7 @@ def main():
                        help="独立运行 HTTP 压测，默认开启本地菜单缓存，redis 组关闭本地缓存")
     modes.add_argument("--analytics-load", nargs="?", const="indexed", choices=("baseline", "indexed", "reports", "cache"), help="在一次性双库验证统计和评论查询性能")
     modes.add_argument("--blog-likes", action="store_true", help="在临时库验证点赞迁移、并发与 Redis 停机降级")
+    modes.add_argument("--shop-search", action="store_true", help="在临时库验证商铺搜索、推荐排序与城市筛选")
     modes.add_argument("--voucher-trade", action="store_true", help="验证到店券交易与库存补偿")
     modes.add_argument("--seckill", action="store_true", help="在临时库验证秒杀并发、重放、补偿和恢复")
     modes.add_argument("--mq", action="store_true", help="用临时 Docker 容器联调 RabbitMQ 与 Kafka")
@@ -267,6 +268,12 @@ def main():
             time.sleep(0.1)
         if database.poll() is not None or redis.poll() is not None:
             raise RuntimeError("临时服务已退出，取消测试")
+        if args.shop_search:
+            # 同时验证关键词查询的依赖边界和真实商铺分页，避免只跑到模拟查询。
+            check_review(mysql_port, redis_port, "ShopCityTest,TakeoutIntegrationTest",
+                         {"review.ShopCityTest": (3, ("searchByCityAndName", "filterByCityAndType", "ignoreBlankCity")),
+                          "review.TakeoutIntegrationTest": (2, ("featuredRestaurant", "singleShop"))})
+            return
         if args.voucher_trade:
             old = isolated_sql({}, "SELECT id,status+0,IFNULL(shop_id,0),pay_deadline IS NULL "
                                   "FROM tb_voucher_order WHERE id IN (371,372) ORDER BY id", True)

@@ -22,6 +22,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
@@ -100,6 +101,30 @@ class BlogIntegrationTest {
         login(1);
         mvc.perform(post("/blog").contentType("application/json").content("{}"))
                 .andExpect(jsonPath("$.errorMsg").value(INVALID));
+    }
+
+    /**
+     * 将示例笔记设为同赞，保留一篇高赞和一篇隐藏笔记，验证跨页排名完整且稳定
+     * @throws Exception 请求或响应解析失败
+     */
+    @Test
+    @Transactional("reviewTransactionManager")
+    void hotBlogTiesAcrossPages() throws Exception {
+        // 只在回滚事务内调整示例数据，隐藏笔记不能占用热门列表名额。
+        // 排除其他用例发布的高赞笔记，避免依赖测试执行顺序。
+        sql.update("UPDATE tb_blog SET hidden=1 WHERE id NOT BETWEEN 23 AND 45");
+        sql.update("UPDATE tb_blog SET liked=10, hidden=0 WHERE id BETWEEN 23 AND 45");
+        sql.update("UPDATE tb_blog SET liked=11 WHERE id IN (23,46)");
+        List<Long> ids = new ArrayList<>();
+        ObjectMapper mapper = new ObjectMapper();
+        for (int page = 1; page <= 2; page++) {
+            String response = mvc.perform(get("/blog/hot").param("current", String.valueOf(page)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(10))
+                    .andReturn().getResponse().getContentAsString();
+            mapper.readTree(response).get("data").forEach(blog -> ids.add(blog.get("id").asLong()));
+        }
+        assertThat(ids).containsExactly(23L, 45L, 44L, 43L, 42L, 41L, 40L, 39L, 38L, 37L,
+                36L, 35L, 34L, 33L, 32L, 31L, 30L, 29L, 28L, 27L);
     }
 
     /**

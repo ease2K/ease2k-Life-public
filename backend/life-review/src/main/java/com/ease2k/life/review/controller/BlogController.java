@@ -113,7 +113,7 @@ public class BlogController {
     }
 
     /**
-     * 按点赞数降序分页查询热门笔记
+     * 按点赞数降序分页查询热门笔记，同赞时笔记 ID 较大的排在前面
      * @param current 页码
      * @return 包含发布者昵称和头像的笔记列表
      */
@@ -122,7 +122,8 @@ public class BlogController {
     public Result queryHotBlog(@RequestParam(value = "current", defaultValue = "1") Integer current) {
         log.debug("查询热门笔记");
         List<Blog> records = blogService.query().eq("hidden", 0)
-                .orderByDesc("liked")
+                // 为同赞笔记指定唯一顺序，避免不同分页查询任意排列并列项。
+                .orderByDesc("liked", "id")
                 // 响应只返回本页记录，无需统计总数。
                 .last(SystemConstants.pageLimit(current, SystemConstants.MAX_PAGE_SIZE)).list();
         enrich(records);

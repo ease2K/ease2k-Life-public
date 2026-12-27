@@ -17,6 +17,7 @@ import static org.mockito.Mockito.*;
  */
 class ShopCityTest {
     private final ShopController controller = new ShopController();
+    private final TakeoutService takeout = mock(TakeoutService.class);
     private final ShopMapper mapper = mock(ShopMapper.class);
     private final QueryChainWrapper<Shop> query = new QueryChainWrapper<>(mapper);
 
@@ -25,7 +26,7 @@ class ShopCityTest {
      */
     ShopCityTest() {
         controller.shopService = mock(ShopService.class);
-        ReflectionTestUtils.setField(controller, "takeoutService", mock(TakeoutService.class));
+        ReflectionTestUtils.setField(controller, "takeoutService", takeout);
         when(controller.shopService.query()).thenReturn(query);
         when(mapper.selectList(any())).thenReturn(java.util.List.of());
     }
@@ -38,6 +39,8 @@ class ShopCityTest {
         controller.queryShopByName("茶", " 武汉市 ", 1);
         assertThat(query.getWrapper().getSqlSegment()).contains("city =", "name LIKE", "LIMIT 0, 10");
         assertThat(query.getWrapper().getParamNameValuePairs()).containsValues("武汉", "%茶%");
+        // 关键词搜索按 ID 排序，无需跨库核验推荐店的外卖开通状态。
+        verifyNoInteractions(takeout);
     }
 
     /**
@@ -55,7 +58,10 @@ class ShopCityTest {
      */
     @Test
     void ignoreBlankCity() {
-        controller.queryShopByName("", " ", 1);
-        assertThat(query.getWrapper().getSqlSegment()).doesNotContain("city", "LIKE");
+        when(takeout.featuredShopId()).thenReturn(25L);
+        controller.queryShopByName("  ", " ", 1);
+        assertThat(query.getWrapper().getSqlSegment()).doesNotContain("city", "LIKE")
+                .contains("(id = 25) DESC", "id ASC");
+        verify(takeout).featuredShopId();
     }
 }
