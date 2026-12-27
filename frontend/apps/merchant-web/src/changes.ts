@@ -1,6 +1,16 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-28",
+    "items": [
+      {
+        "kind": "新增",
+        "tone": "added",
+        "text": "菜品和套餐支持按份补货，提交前显示补货后的库存，库存变化时可核对后重试。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-27",
     "items": [
       {

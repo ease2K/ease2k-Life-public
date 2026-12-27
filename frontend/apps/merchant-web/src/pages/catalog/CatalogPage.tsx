@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ImageOff, Plus, Search, Trash2, Upload } from 'lucide-react'
-import { stockText, stockUpdate, type Stock } from './stock'
+import { maxStock, restockTarget, stockText, stockUpdate, type Stock } from './stock'
 import { api } from '../../api'
 import type { Category, Flavor, Id, Product, SetmealDish } from '../../api'
 import { Confirm, dateText, ErrorNotice, Field, FormActions, Modal, money, PageState, Pagination, Status, Table, useOperation, usePage, useResource } from '../../components/common/ui'
@@ -28,11 +28,18 @@ function StockEditor({ editing, latest, loading, error, reload, onClose }: {
   reload: () => void; onClose: () => void
 }) {
   const save = useOperation()
+  const [adding, setAdding] = useState(false)
+  const [quantity, setQuantity] = useState('')
+  const target = restockTarget(latest, Number(quantity))
+  // 网络异常时上次写入可能已经成功，即使余量没变也要人工核对，避免重复补货。
+  const retryAdding = adding && !!save.error
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const values = new FormData(event.currentTarget)
-    const body = stockUpdate(editing, latest, Number(values.get('available')), values.has('confirmed'))
+    const available = adding ? target : Number(values.get('available'))
+    if (available === undefined || (retryAdding && !values.has('confirmed'))) return
+    const body = stockUpdate(editing, latest, available, values.has('confirmed'))
     if (!body) return
     void save.run(async () => {
       try {
@@ -47,18 +54,31 @@ function StockEditor({ editing, latest, loading, error, reload, onClose }: {
   return (
     <Modal title={'调整库存 · ' + editing.name} onClose={onClose} busy={save.busy}>
       <form onSubmit={submit}>
-        <Field label="可售份数（-1 不限量，0 售罄）"><input name="available" type="number" min="-1"
-          max="2147483647" step="1" required defaultValue={editing.available} /></Field>
+        <Field label="调整方式">
+          <select value={adding ? 'add' : 'set'} disabled={save.busy} onChange={(event) => setAdding(event.target.value === 'add')}>
+            <option value="set">设置可售份数</option>
+            <option value="add" disabled={!latest || latest.available < 0}>按份补货</option>
+          </select>
+        </Field>
+        {adding ? <>
+          <Field label="补货份数"><input type="number" min="1" max={maxStock} step="1" required
+            disabled={save.busy} value={quantity} onChange={(event) => setQuantity(event.target.value)} /></Field>
+          {latest && <p role="status">{latest.available < 0 ? '当前不限量，请改用设置可售份数。'
+            : target !== undefined ? `现有 ${latest.available} 份，补货后共 ${target} 份。`
+              : `现有 ${latest.available} 份，最多可补 ${maxStock - latest.available} 份。`}</p>}
+        </> : <Field label="可售份数（-1 不限量，0 售罄）"><input name="available" type="number" min="-1"
+          max={maxStock} step="1" required defaultValue={editing.available} /></Field>}
         <ErrorNotice message={save.error} />
         {loading && <p role="status">正在核对库存…</p>}
         {!loading && !latest && <ErrorNotice message={error || '未找到该商品的库存，请重新加载。'} retry={reload} />}
-        {latest && latest.available !== editing.available && (
-          <label className="checkbox" key={latest.available}>
+        {latest && (latest.available !== editing.available || retryAdding) && (
+          <label className="checkbox" key={adding ? 'add-' + target : latest.available}>
             <input type="checkbox" name="confirmed" required />
-            <span>库存已从「{stockText(editing.available)}」变为「{stockText(latest.available)}」，我已核对并确认调整为输入的数量。</span>
+            {retryAdding ? <span>请先核对上次补货是否已生效。我已核对最新库存，确认仍需补货。</span>
+              : <span>库存已从「{stockText(editing.available)}」变为「{stockText(latest.available)}」，我已核对并确认调整为输入的数量。</span>}
           </label>
         )}
-        <FormActions onClose={onClose} busy={save.busy} disabled={!latest} />
+        <FormActions onClose={onClose} busy={save.busy} disabled={!latest || (adding && target === undefined)} label={adding ? '确认补货' : '保存'} />
       </form>
     </Modal>
   )
