@@ -58,10 +58,10 @@ export default function RefundPanel({ id }: { id: number }) {
     await load()
   }
 
-  return <div className="order-panel">
-    <div className="row-container">
+  return <div className="order-panel aftercare-panel">
+    <div className="aftercare-row">
       <span className="ui-h2">售后退款</span>
-      <button className="quiet control" disabled={busy} onClick={() => void load()}>{busy ? '处理中…' : '刷新进度'}</button>
+      <button className="refund-refresh control" disabled={busy} onClick={() => void load()}>{busy ? '处理中…' : '刷新进度'}</button>
     </div>
     {error ? <div className="life-error" role="alert">{error}</div> : data && <>
       {data.state && <>
@@ -92,7 +92,7 @@ export default function RefundPanel({ id }: { id: number }) {
             value={reason}
             onChange={event => setReason(event.currentTarget.value)}
           />
-          <div className="row-container">
+          <div className="refund-actions">
             <button className="quiet control" disabled={busy} onClick={() => setEditing(false)}>取消</button>
             <button className="primary control" disabled={busy || !canSubmit} onClick={() => void submit()}>
               {appeal ? '提交申诉' : '提交退款申请'}

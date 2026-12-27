@@ -1570,3 +1570,64 @@ body { font-size: 16px; }
   .mobile-bag .primary { min-width: 106px; }
   .order-page .order-panel .ui-h2 { font-size: 18px; margin-bottom: 12px; }
 }
+
+/* 售后与评价由面板统一留白，避免标题、提示和操作按钮紧贴。 */
+.aftercare-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.order-page .aftercare-panel.order-panel .ui-h2,
+.aftercare-panel .order-note,
+.aftercare-panel .order-field {
+  margin: 0;
+}
+
+.aftercare-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.refund-refresh {
+  min-height: 44px;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.refund-refresh:hover {
+  text-decoration: underline;
+}
+
+.refund-actions {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+/* 保持五星同排，窄屏时让评分说明换行。 */
+.rating-stars {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  width: min(100%, 252px);
+  gap: 8px;
+}
+
+.rating-stars .control {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 24px;
+}
+
+.rating-stars .control[data-filled="true"],
+.rating-stars .control:hover {
+  color: #a75906;
+  border-color: #efbb67;
+  background: #fff7e6;
+}

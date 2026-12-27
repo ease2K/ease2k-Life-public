@@ -49,13 +49,13 @@ export default function OrderFeedback({ id }: { id: number }) {
     }
   }
 
-  return <div className="order-panel">
+  return <div className="order-panel aftercare-panel">
     <div className="ui-h2">订单评价</div>
     {loading ? <div className="order-note">正在读取评价…</div>
-      : error ? <div className="life-error" role="alert"><span>{error}</span>
+      : error ? <div className="life-error aftercare-row" role="alert"><span>{error}</span>
         <button className="quiet control" onClick={() => void load()}>重新查询</button></div>
       : review ? <>
-        <div className="row-container"><span className="ui-strong">{'★'.repeat(review.rating)} · 已购</span>
+        <div className="aftercare-row"><span className="ui-strong">{'★'.repeat(review.rating)} · 已购</span>
           <span className="order-note">{review.createdAt}</span></div>
         <div className="ui-p" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{review.content}</div>
         {review.reply && <div className="order-field">
@@ -63,11 +63,11 @@ export default function OrderFeedback({ id }: { id: number }) {
           <div className="ui-p" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{review.reply}</div>
         </div>}
       </> : <>
-        <div className="row-container">
-          <div style={{ display: 'flex' }}>
-            {[1, 2, 3, 4, 5].map(star => <button key={star} className="quiet control"
+        <div className="aftercare-row">
+          <div className="rating-stars" role="group" aria-label="订单星级">
+            {[1, 2, 3, 4, 5].map(star => <button key={star} className="control" aria-pressed={star === rating}
               aria-label={star + ' 星'} disabled={saving} onClick={() => setRating(star)}
-              style={{ padding: '0 6px', minWidth: 0, fontSize: '24px' }}>{star <= rating ? '★' : '☆'}</button>)}
+              data-filled={star <= rating}>{star <= rating ? '★' : '☆'}</button>)}
           </div>
           <span className="order-note">{labels[rating]}</span>
         </div>
