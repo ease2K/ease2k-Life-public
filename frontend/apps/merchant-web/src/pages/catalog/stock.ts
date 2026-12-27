@@ -12,3 +12,12 @@ export function stockUpdate(original: Stock, latest: Stock | undefined, availabl
   if (original.available !== latest.available && !confirmed) return
   return { kind: original.kind, productId: original.productId, expected: latest.available, available }
 }
+
+export const maxStock = 2147483647
+
+// 补货只适用于有限库存。冲突后按重新读取的余量计算，预览和提交共用同一个目标。
+export function restockTarget(latest: Stock | undefined, quantity: number) {
+  if (!latest || latest.available < 0 || !Number.isInteger(quantity) || quantity <= 0) return
+  const target = latest.available + quantity
+  if (target <= maxStock) return target
+}
