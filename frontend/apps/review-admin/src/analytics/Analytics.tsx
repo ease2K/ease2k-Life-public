@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { api, message } from '../platform'
 import { Chart, Trend } from './Chart'
-import { csv, download, exportTrend, cards, format, labels, orderStates, ranges, type Report, type Row, type Values } from './data'
+import { csv, download, exportTrend, cards, format, labels, orderStates, rangeError, ranges, type Report, type Row, type Values } from './data'
 import './analytics.css'
 
 const root = '/platform/analytics/'
@@ -165,9 +165,11 @@ export default function Analytics({ section, voucher }: { section: string; vouch
   const trade = voucher ? 'vouchers' : 'takeout'
   const page = section === 'trade' ? trade : section
   const [range, choose] = useState('LAST_7_DAYS')
-  const [dates, setDates] = useState('')
+  const [dates, setDates] = useState({ start: '', end: '' })
+  const [warning, warn] = useState('')
   const [version, refresh] = useState(0)
-  const query = range === 'CUSTOM' ? dates : 'range=' + range
+  const query = range === 'CUSTOM'
+    ? 'range=CUSTOM&startDate=' + dates.start + '&endDate=' + dates.end : 'range=' + range
   const { data, error } = useData<Report>((section === 'audience' ? 'users' : page) + '?' + query, version)
   const [custom, edit] = useState(false)
   return <div className="analytics">
@@ -177,19 +179,26 @@ export default function Analytics({ section, voucher }: { section: string; vouch
     </div>}
     <div className="an-actions">
       {Object.entries(ranges).map(([key, title]) => <button key={key} aria-pressed={range === key}
-        onClick={() => { edit(key === 'CUSTOM'); if (key !== 'CUSTOM') choose(key) }}>{title}</button>)}
+        onClick={() => { edit(key === 'CUSTOM'); if (key !== 'CUSTOM') { warn(''); choose(key) } }}>{title}</button>)}
       <button onClick={() => refresh(version + 1)}><RefreshCw size={15} />刷新</button>
       <button disabled={!data} onClick={() => data && download(page + '-' + data.startDate + '-' + data.endDate, exportTrend(data))}>导出趋势</button>
     </div>
-    {custom && <form className="an-actions" onSubmit={e => {
+    {custom && <form className="an-actions" onChange={() => warn('')} onSubmit={e => {
       e.preventDefault()
       const form = new FormData(e.currentTarget)
-      setDates('range=CUSTOM&startDate=' + form.get('start') + '&endDate=' + form.get('end'))
+      // 校验通过后才替换已应用的范围，输入有误时保留当前报表。
+      const start = String(form.get('start'))
+      const end = String(form.get('end'))
+      const problem = rangeError(start, end)
+      warn(problem)
+      if (problem) return
+      setDates({ start, end })
       choose('CUSTOM')
     }}>
-      <label>开始日期<input required type="date" name="start" /></label>
-      <label>结束日期<input required type="date" name="end" /></label>
-      <button>应用</button><small>最长 90 天</small>
+      <label>开始日期<input required type="date" name="start" defaultValue={dates.start} /></label>
+      <label>结束日期<input required type="date" name="end" defaultValue={dates.end} /></label>
+      <button>应用</button><small>北京时间，含首尾最多 90 天</small>
+      {warning && <span role="alert">{warning}</span>}
     </form>}
     {error ? <div role="alert">{error}<button onClick={() => refresh(version + 1)}>重试</button></div>
       : data ? <Content query={query} section={page} data={data} refresh={version} /> : <p role="status">正在读取统计数据…</p>}
