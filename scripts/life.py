@@ -108,7 +108,7 @@ def maven():
 
 def run(folder, *cmd):
     print(f"[{folder.name}]", *cmd, flush=True)
-    # 长时间无响应的构建不能留下 npm 或 Taro 子进程。
+    # 长时间无响应的构建不能留下 npm 或 Vite 子进程。
     child = sp.Popen(cmd, cwd=folder, env=environment(), start_new_session=True)
     try:
         status = child.wait(timeout=600)
@@ -117,12 +117,6 @@ def run(folder, *cmd):
         raise
     if status:
         raise sp.CalledProcessError(status, cmd)
-
-
-def taro(platform, watch=False):
-    # 开发与打包使用同一套本地规则，避免离线时卡在下载配置校验文件。
-    cmd = ["node", str(ROOT / "scripts/taro-local.cjs"), "build", "--type", platform]
-    return cmd + ["--watch"] if watch else cmd
 
 
 def check_backends():
@@ -178,7 +172,7 @@ def build(check=False, action="start"):
         for folder, _, task in WEB.values():
             if task == "dev:h5":
                 run(folder, "npm", "run", "type-check")
-                run(folder, *taro("h5"))
+                run(folder, "npm", "run", "build:h5")
             else:
                 run(folder, "npm", "run", "build")
 
@@ -290,7 +284,7 @@ def check_review_schema(values):
 def ready(name, port, path):
     conn = HTTPConnection("127.0.0.1", port, timeout=2)
     try:
-        # Taro 的开发服务器仅对接受 HTML 的请求回退到首页，否则会返回 404。
+        # Vite 开发服务器仅对接受 HTML 的请求回退到首页，否则会返回 404。
         accept = "application/json" if name in API else "text/html"
         conn.request("GET", path, headers={"Accept": accept})
         response = conn.getresponse()
@@ -361,7 +355,7 @@ def start(values, action="start"):
                 pending = API.copy()
             else:
                 for name, (folder, port, task) in WEB.items():
-                    cmd = taro("h5", watch=True) if task == "dev:h5" else ["npm", "run", task]
+                    cmd = ["npm", "run", task]
                     if task == "dev":
                         cmd += ["--", "--host", "127.0.0.1", "--port", str(port), "--strictPort"]
                     with (STATE / f"{name}.log").open("w") as log:

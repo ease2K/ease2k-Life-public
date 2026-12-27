@@ -1,5 +1,5 @@
-import Taro, { useLoad, useDidShow } from '@tarojs/taro'
-import { View, Button, Text, Input } from '@tarojs/components'
+import { useContext } from 'react'
+import { goBack, PageQuery, useActivePage } from '../../navigation'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useComputed, useSignal } from '@preact/signals-react'
 import {
@@ -13,7 +13,7 @@ import {
   setDefaultAddress,
 } from '../../api/customer'
 import type { Address, AddressInput } from '../../api/customer'
-import { checkoutAddressId, goBack } from '../../components/checkout-data'
+import { checkoutAddressId } from '../../components/checkout-data'
 import { provinces } from '../../components/regions'
 import Choice from '../../components/Choice'
 import { useCustomerChange } from '../../hooks/useCustomerChange'
@@ -22,7 +22,7 @@ import { useCustomerChange } from '../../hooks/useCustomerChange'
 export default function AddressPage() {
   useSignals()
 
-  const selectMode = useSignal(false)
+  const selectMode = useContext(PageQuery).get('select') === '1'
   const addresses = useSignal<Address[]>([])
   const loading = useSignal(false)
   const processing = useSignal(false)
@@ -48,10 +48,7 @@ export default function AddressPage() {
   )
   const districts = useComputed(() => cities.value.find((city) => city[0] === form.value.cityCode)?.[2] ?? [])
 
-  useLoad((query) => {
-    selectMode.value = query?.select === '1'
-  })
-  useDidShow(() => {
+  useActivePage(() => {
     void load()
   })
   useCustomerChange(() => {
@@ -170,23 +167,17 @@ export default function AddressPage() {
   }
 
   function confirmRemove(id: number) {
-    Taro.showModal({
-      title: '删除地址',
-      content: '确定删除这个收货地址？',
-      success: (result) => {
-        if (result.confirm)
-          void mutate(async () => {
-            await removeAddress(id)
-            if (checkoutAddressId.value === id) checkoutAddressId.value = null
-          })
-      },
+    if (!window.confirm('确定删除这个收货地址？')) return
+    void mutate(async () => {
+      await removeAddress(id)
+      if (checkoutAddressId.value === id) checkoutAddressId.value = null
     })
   }
 
   return (
-    <View className="shell order-page ui-main">
-      <View className="order-header">
-        <Button
+    <div className="shell order-page ui-main">
+      <div className="order-header">
+        <button
           className="quiet control"
           disabled={processing.value}
           onClick={() => {
@@ -194,33 +185,33 @@ export default function AddressPage() {
           }}
         >
           返回
-        </Button>
-        <View className="ui-h1">
+        </button>
+        <div className="ui-h1">
           {editing.value
             ? editId.value
               ? '修改收货地址'
               : '新增收货地址'
-            : selectMode.value
+            : selectMode
               ? '选择收货地址'
               : '地址簿'}
-        </View>
-      </View>
+        </div>
+      </div>
       {editing.value ? (
-        <View className="order-panel address-panel">
-          <View className="address-fields">
-            <View className="order-field">
-              <Text>联系人</Text>
-              <Input
+        <div className="order-panel address-panel">
+          <div className="address-fields">
+            <div className="order-field">
+              <span>联系人</span>
+              <input
                 className="order-input"
-                maxlength={12}
+                maxLength={12}
                 value={form.value.consignee}
-                onInput={(event) => {
-                  form.value = { ...form.value, consignee: event.detail.value }
+                onChange={(event) => {
+                  form.value = { ...form.value, consignee: event.currentTarget.value }
                 }}
-              ></Input>
-            </View>
-            <View className="order-field">
-              <Text>称呼</Text>
+              />
+            </div>
+            <div className="order-field">
+              <span>称呼</span>
               <Choice
                 value={String(form.value.sex)}
                 options={[
@@ -231,21 +222,21 @@ export default function AddressPage() {
                   form.value = { ...form.value, sex: value }
                 }}
               />
-            </View>
-            <View className="order-field">
-              <Text>手机号</Text>
-              <Input
+            </div>
+            <div className="order-field">
+              <span>手机号</span>
+              <input
                 className="order-input"
-                maxlength={11}
-                type="number"
+                maxLength={11}
+                type="tel" inputMode="numeric"
                 value={form.value.phone}
-                onInput={(event) => {
-                  form.value = { ...form.value, phone: event.detail.value }
+                onChange={(event) => {
+                  form.value = { ...form.value, phone: event.currentTarget.value }
                 }}
-              ></Input>
-            </View>
-            <View className="order-field">
-              <Text>地址标签</Text>
+              />
+            </div>
+            <div className="order-field">
+              <span>地址标签</span>
               <Choice
                 value={String(form.value.label)}
                 options={Object.entries(addressLabels)}
@@ -254,11 +245,11 @@ export default function AddressPage() {
                 }}
                 fallback={form.value.label}
               />
-            </View>
-          </View>
-          <View className="region-fields">
-            <View className="order-field">
-              <Text>省</Text>
+            </div>
+          </div>
+          <div className="region-fields">
+            <div className="order-field">
+              <span>省</span>
               <Choice
                 value={String(form.value.provinceCode)}
                 options={provinces}
@@ -267,9 +258,9 @@ export default function AddressPage() {
                 }}
                 fallback={form.value.provinceName}
               />
-            </View>
-            <View className="order-field">
-              <Text>市</Text>
+            </div>
+            <div className="order-field">
+              <span>市</span>
               <Choice
                 disabled={!form.value.provinceCode}
                 value={String(form.value.cityCode)}
@@ -279,9 +270,9 @@ export default function AddressPage() {
                 }}
                 fallback={form.value.cityName}
               />
-            </View>
-            <View className="order-field">
-              <Text>区 / 县</Text>
+            </div>
+            <div className="order-field">
+              <span>区 / 县</span>
               <Choice
                 disabled={!form.value.cityCode}
                 value={String(form.value.districtCode)}
@@ -291,11 +282,10 @@ export default function AddressPage() {
                 }}
                 fallback={form.value.districtName}
               />
-            </View>
-          </View>
-          <View className="order-field">
-            <Text>详细地址</Text>
-            {/* H5 使用原生文本框，避免高度受限时 Taro 反复测量行数阻塞页面。 */}
+            </div>
+          </div>
+          <div className="order-field">
+            <span>详细地址</span>
             <textarea
               aria-label="详细地址"
               className="order-input order-remark"
@@ -306,57 +296,57 @@ export default function AddressPage() {
                 form.value = { ...form.value, detail: event.currentTarget.value }
               }}
             />
-          </View>
+          </div>
           {error.value ? (
-            <View className="life-error" role="alert">
+            <div className="life-error" role="alert">
               {error.value}
-            </View>
+            </div>
           ) : null}
-          <Button className="primary control" onClick={save} disabled={processing.value}>
+          <button className="primary control" onClick={save} disabled={processing.value}>
             {processing.value ? '正在保存…' : '保存地址'}
-          </Button>
-        </View>
+          </button>
+        </div>
       ) : (
-        <View className="address-panel">
+        <div className="address-panel">
           {loading.value ? (
-            <View className="life-loading" role="status">
+            <div className="life-loading" role="status">
               正在读取地址簿…
-            </View>
+            </div>
           ) : null}
           {error.value ? (
-            <View className="life-error" role="alert">
-              <Text className="life-message">{error.value}</Text>
-              <Button className="life-action control" onClick={() => load()}>
+            <div className="life-error" role="alert">
+              <span className="life-message">{error.value}</span>
+              <button className="life-action control" onClick={() => load()}>
                 重新加载
-              </Button>
-            </View>
+              </button>
+            </div>
           ) : null}
           {!loading.value && !error.value && !addresses.value.length ? (
-            <View className="life-empty" role="status">还没有收货地址。</View>
+            <div className="life-empty" role="status">还没有收货地址。</div>
           ) : null}
           {addresses.value.map((address) => (
-            <View className="order-panel address-card" key={address.id}>
-              <View className="ui-p">
-                <Text className="ui-strong">
+            <div className="order-panel address-card" key={address.id}>
+              <div className="ui-p">
+                <span className="ui-strong">
                   {address.consignee} {address.sex === '1' ? '女士' : '先生'}
-                </Text>{' '}
-                <Text className="phone">{address.phone}</Text>
-              </View>
-              <View className="ui-p">{addressText(address)}</View>
-              <View className="address-meta">
+                </span>{' '}
+                <span className="phone">{address.phone}</span>
+              </div>
+              <div className="ui-p">{addressText(address)}</div>
+              <div className="address-meta">
                 {address.label ? (
-                  <Text className="address-tag">{addressLabels[address.label] || address.label}</Text>
+                  <span className="address-tag">{addressLabels[address.label] || address.label}</span>
                 ) : null}
-                {address.isDefault === 1 ? <Text className="address-tag">默认地址</Text> : null}
-              </View>
-              <View className="order-actions">
-                {selectMode.value ? (
-                  <Button className="primary control" disabled={processing.value} onClick={() => choose(address)}>
+                {address.isDefault === 1 ? <span className="address-tag">默认地址</span> : null}
+              </div>
+              <div className="order-actions">
+                {selectMode ? (
+                  <button className="primary control" disabled={processing.value} onClick={() => choose(address)}>
                     使用此地址
-                  </Button>
+                  </button>
                 ) : null}
                 {address.isDefault !== 1 ? (
-                  <Button
+                  <button
                     className="quiet control"
                     disabled={processing.value}
                     onClick={() => {
@@ -364,26 +354,26 @@ export default function AddressPage() {
                     }}
                   >
                     设为默认
-                  </Button>
+                  </button>
                 ) : null}
-                <Button className="quiet control" disabled={processing.value} onClick={() => edit(address)}>
+                <button className="quiet control" disabled={processing.value} onClick={() => edit(address)}>
                   编辑
-                </Button>
-                <Button
+                </button>
+                <button
                   className="quiet control"
                   disabled={processing.value}
                   onClick={() => confirmRemove(address.id)}
                 >
                   删除
-                </Button>
-              </View>
-            </View>
+                </button>
+              </div>
+            </div>
           ))}
-          <Button className="primary control" disabled={loading.value || processing.value} onClick={() => edit()}>
+          <button className="primary control" disabled={loading.value || processing.value} onClick={() => edit()}>
             新增地址
-          </Button>
-        </View>
+          </button>
+        </div>
       )}
-    </View>
+    </div>
   )
 }

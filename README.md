@@ -10,7 +10,7 @@
 ![Java 21](https://img.shields.io/badge/Java-21-ED8B00)
 ![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.2-6DB33F)
 ![React](https://img.shields.io/badge/React-087EA4)
-![Taro](https://img.shields.io/badge/Taro-4-2563EB)
+![Vite](https://img.shields.io/badge/Vite-646CFF)
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE.md)
 
 [Quick start](#quick-start) · [Place an order](#place-an-order) · [Architecture](#architecture) · [Developer guide](GUIDE.md) · [Changelog](CHANGELOG.md)

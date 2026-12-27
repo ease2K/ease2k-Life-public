@@ -13,9 +13,9 @@ function declarations(selector) {
   return Object.fromEntries(rules.flatMap(rule => rule.nodes.map(node => [node.prop, node.value])))
 }
 
-test('全宽路由层覆盖 Taro 后注入的白底，五个限宽页面共用同一画布', () => {
+test('React 根节点覆盖全宽背景，五个限宽页面共用同一画布', () => {
   const page = declarations('.order-page')
-  assert.equal(declarations('body .taro_router > .taro_page')['background-color'], 'var(--paper)')
+  assert.equal(declarations('#app')['background-color'], 'var(--paper)')
   assert.equal(page.background, 'var(--paper)')
   assert.equal(page['min-height'], '100vh')
   assert.equal(page['max-width'], '1040px')
@@ -27,9 +27,20 @@ test('全宽路由层覆盖 Taro 后注入的白底，五个限宽页面共用�
 })
 
 test('搜索、清除和表单单行输入框按实际高度垂直居中', () => {
-  for (const selector of ['.menu-search taro-input-core', '.order-field taro-input-core', '.menu-search .control']) {
+  for (const selector of ['.menu-search input', '.order-field input']) {
+    assert.equal(declarations(selector)['line-height'], 'normal')
+  }
+  for (const selector of ['.menu-search', '.menu-search .control']) {
     const styles = declarations(selector)
     assert.equal(styles.display, 'flex', selector)
     assert.equal(styles['align-items'], 'center', selector)
+  }
+})
+
+test('订单评价、退款和申诉在高度受限时使用原生多行输入，避免循环测量阻塞返回', () => {
+  for (const component of ['OrderFeedback', 'RefundPanel']) {
+    const source = readFileSync(new URL(`src/components/${component}.tsx`, app), 'utf8')
+    assert.doesNotMatch(source, /\bTextarea\b/, component)
+    assert.match(source, /<textarea\b[^>]*maxLength=\{300\}/, component)
   }
 })

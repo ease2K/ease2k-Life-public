@@ -1,4 +1,3 @@
-import { View, Button, Text } from '@tarojs/components'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useSignal } from '@preact/signals-react'
 import { useEffect } from 'react'
@@ -26,21 +25,21 @@ export default function DeliveryPanel({ embedded }: { embedded?: boolean }) {
   }, [])
 
   return (
-    <View className={'delivery-page' + (embedded ? ' delivery-page-embedded' : '')}>
-      <View className="delivery-shell">
-        <View className="store-line">
-          <Text className="store-label">门店地址</Text>
+    <div className={'delivery-page' + (embedded ? ' delivery-page-embedded' : '')}>
+      <div className="delivery-shell">
+        <div className="store-line">
+          <span className="store-label">门店地址</span>
           {storeAddress.value !== null ? (
-            <Text className="store-address">{storeAddress.value}</Text>
+            <span className="store-address">{storeAddress.value}</span>
           ) : settingsError.value ? (
-            <Button className="store-retry control" onClick={loadSettings}>
+            <button className="store-retry control" onClick={loadSettings}>
               重新获取门店信息
-            </Button>
+            </button>
           ) : (
-            <Text className="store-address">正在读取门店信息</Text>
+            <span className="store-address">正在读取门店信息</span>
           )}
-        </View>
-      </View>
-    </View>
+        </div>
+      </div>
+    </div>
   )
 }

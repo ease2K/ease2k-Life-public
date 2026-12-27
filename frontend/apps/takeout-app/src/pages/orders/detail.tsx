@@ -1,9 +1,8 @@
+import { useContext } from 'react'
+import { goBack, navigate, PageQuery, useActivePage } from '../../navigation'
 import { orderEventLabels as eventLabels } from '@life/shared-types'
-import Taro, { useLoad, useDidShow, useDidHide, useUnload } from '@tarojs/taro'
-import { View, Button, Text } from '@tarojs/components'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useComputed, useSignal } from '@preact/signals-react'
-import { useRef } from 'react'
 import {
   cancelOrder,
   errorMessage,
@@ -20,7 +19,7 @@ import type { OrderEvent } from '../../api/customer'
 import RefundPanel from '../../components/RefundPanel'
 import OrderFeedback from '../../components/OrderFeedback'
 import CartLines from '../../components/CartLines'
-import { goBack, paymentTimeLeft } from '../../components/checkout-data'
+import { paymentTimeLeft } from '../../components/checkout-data'
 import { formatPrice } from '../../components/menu'
 import { reloadCart } from '../../components/order-state'
 import { useCustomerChange } from '../../hooks/useCustomerChange'
@@ -34,7 +33,7 @@ const deliveryLabels: Record<string, string> = {
 export default function OrderDetail() {
   useSignals()
 
-  const id = useSignal(0)
+  const id = Number(useContext(PageQuery).get('id'))
   const order = useSignal<CustomerOrder>()
   const delivery = useSignal<Awaited<ReturnType<typeof getDeliveryProgress>>>()
   const timeline = useSignal<OrderEvent[]>([])
@@ -45,7 +44,6 @@ export default function OrderDetail() {
   const error = useSignal('')
   const notice = useSignal('')
   const now = useSignal(Date.now())
-  const timer = useRef<ReturnType<typeof setInterval>>()
 
   const timeLeft = useComputed(() =>
     order.value?.status === 1 ? paymentTimeLeft(order.value.orderTime, now.value) : null,
@@ -81,19 +79,14 @@ export default function OrderDetail() {
       + deliveryFee.value + order.value.packAmount * 100 - Math.round(Number(order.value.amount) * 100)
     : 0)
 
-  useLoad((query) => {
-    id.value = Number(query?.id)
-  })
-  useDidShow(() => {
+  useActivePage(() => {
     now.value = Date.now()
-    clearInterval(timer.current)
-    timer.current = setInterval(() => {
+    const timer = setInterval(() => {
       now.value = Date.now()
     }, 1000)
     void load()
+    return () => clearInterval(timer)
   })
-  useDidHide(() => clearInterval(timer.current))
-  useUnload(() => clearInterval(timer.current))
   useCustomerChange(() => {
     delivery.value = undefined
     timeline.value = []
@@ -101,14 +94,14 @@ export default function OrderDetail() {
   })
 
   async function load(showError = true) {
-    if (!Number.isSafeInteger(id.value) || id.value <= 0) {
+    if (!Number.isSafeInteger(id) || id <= 0) {
       error.value = '订单号无效。'
       return false
     }
     loading.value = true
     if (showError) error.value = ''
     try {
-      order.value = await getOrder(id.value)
+      order.value = await getOrder(id)
       // 时间线异步到达，加载失败不阻塞支付或取消。
       const current = order.value
       timeline.value = []
@@ -166,177 +159,166 @@ export default function OrderDetail() {
   }
 
   function confirmCancel() {
-    Taro.showModal({
-      title: '取消订单',
-      content: '确定取消此订单？',
-      success: (result) => {
-        if (result.confirm) void action('cancel', () => cancelOrder(id.value), '订单已取消。')
-      },
-    })
+    if (!window.confirm('确定取消此订单？')) return
+    void action('cancel', () => cancelOrder(id), '订单已取消。')
   }
 
   function confirmRepeat() {
-    Taro.showModal({
-      title: '再来一单',
-      content: '上次订单的商品将替换当前账号的购物袋。',
-      success: (result) => {
-        if (result.confirm)
-          void action('repeat', async () => {
-            await repeatOrder(id.value)
-            await reloadCart()
-            Taro.reLaunch({ url: '/pages/index/index' })
-          }, '已加入购物袋。')
-      },
-    })
+    if (!window.confirm('上次订单的商品将替换当前账号的购物袋。')) return
+    void action('repeat', async () => {
+      await repeatOrder(id)
+      await reloadCart()
+      navigate('/pages/index/index', 'reset')
+    }, '已加入购物袋。')
   }
 
   return (
-    <View className="shell order-page ui-main">
-      <View className="order-header">
-        <Button className="quiet control" disabled={busy.value} onClick={() => goBack('/pages/orders/index')}>
+    <div className="shell order-page ui-main">
+      <div className="order-header">
+        <button className="quiet control" disabled={busy.value} onClick={() => goBack('/pages/orders/index')}>
           返回
-        </Button>
-        <View className="ui-h1">订单详情</View>
-      </View>
+        </button>
+        <div className="ui-h1">订单详情</div>
+      </div>
       {loading.value ? (
-        <View className="life-loading" role="status">
+        <div className="life-loading" role="status">
           正在加载订单…
-        </View>
+        </div>
       ) : null}
       {notice.value ? (
-        <View className="life-success" role="status">
+        <div className="life-success" role="status">
           {notice.value}
-        </View>
+        </div>
       ) : null}
       {error.value ? (
-        <View className="life-error checkout-alert" role="alert">
-          <Text className="life-message">{error.value}</Text>
-          <Button className="life-action control" disabled={loading.value || busy.value} onClick={() => load()}>
+        <div className="life-error checkout-alert" role="alert">
+          <span className="life-message">{error.value}</span>
+          <button className="life-action control" disabled={loading.value || busy.value} onClick={() => load()}>
             重新加载
-          </Button>
-        </View>
+          </button>
+        </div>
       ) : null}
       {order.value ? (
-        <View className="checkout-layout">
-          <View className="order-panel">
-            <View className="ui-h2">{status.value}</View>
+        <div className="checkout-layout">
+          <div className="order-panel">
+            <div className="ui-h2">{status.value}</div>
             {canPay.value && timeLeft.value !== null ? (
-              <View className="order-note ui-p">剩余支付时间 {countdown.value}</View>
+              <div className="order-note ui-p">剩余支付时间 {countdown.value}</div>
             ) : null}
-            {delivery.value && <View className="order-note ui-p">
+            {delivery.value && <div className="order-note ui-p">
               {deliveryLabels[delivery.value.state]}{delivery.value.name ? ' · ' + delivery.value.name : ''}
-            </View>}
-            {timeline.value.length ? <View className="order-fees">
-              <View className="ui-h2">订单进度</View>
+            </div>}
+            {timeline.value.length ? <div className="order-fees">
+              <div className="ui-h2">订单进度</div>
               {timeline.value.map((event) => (
-                <View key={event.eventType} className="row-container">
-                  <View className="ui-dt">{eventLabels[event.eventType] ?? '状态更新'}</View>
-                  <View className="ui-dd">{event.occurredAt.replace('T', ' ')}</View>
-                </View>
+                <div key={event.eventType} className="row-container">
+                  <div className="ui-dt">{eventLabels[event.eventType] ?? '状态更新'}</div>
+                  <div className="ui-dd">{event.occurredAt.replace('T', ' ')}</div>
+                </div>
               ))}
-            </View> : null}
-            <View className="order-fees">
-              {discount.value > 0 && <View className="row-container">
-                <View className="ui-dt">外卖券抵扣</View>
-                <View className="ui-dd">−¥{formatPrice(discount.value)}</View>
-              </View>}
-              <View className="row-container">
-                <View className="ui-dt">订单号</View>
-                <View className="ui-dd">{order.value.number}</View>
-              </View>
-              <View className="row-container">
-                <View className="ui-dt">下单时间</View>
-                <View className="ui-dd">{order.value.orderTime}</View>
-              </View>
-              <View className="row-container">
-                <View className="ui-dt">收货地址</View>
-                <View className="ui-dd">{order.value.address}</View>
-              </View>
+            </div> : null}
+            <div className="order-fees">
+              {discount.value > 0 && <div className="row-container">
+                <div className="ui-dt">外卖券抵扣</div>
+                <div className="ui-dd">−¥{formatPrice(discount.value)}</div>
+              </div>}
+              <div className="row-container">
+                <div className="ui-dt">订单号</div>
+                <div className="ui-dd">{order.value.number}</div>
+              </div>
+              <div className="row-container">
+                <div className="ui-dt">下单时间</div>
+                <div className="ui-dd">{order.value.orderTime}</div>
+              </div>
+              <div className="row-container">
+                <div className="ui-dt">收货地址</div>
+                <div className="ui-dd">{order.value.address}</div>
+              </div>
               {order.value.consignee || order.value.phone ? (
-                <View className="row-container">
-                  <View className="ui-dt">收货人</View>
-                  <View className="ui-dd">
+                <div className="row-container">
+                  <div className="ui-dt">收货人</div>
+                  <div className="ui-dd">
                     {order.value.consignee} {order.value.phone}
-                  </View>
-                </View>
+                  </div>
+                </div>
               ) : null}
-              <View className="row-container">
-                <View className="ui-dt">配送时间</View>
-                <View className="ui-dd">
+              <div className="row-container">
+                <div className="ui-dt">配送时间</div>
+                <div className="ui-dd">
                   {order.value.deliveryStatus === 1 ? '立即配送' : order.value.estimatedDeliveryTime}
-                </View>
-              </View>
-              <View className="row-container">
-                <View className="ui-dt">餐具</View>
-                <View className="ui-dd">
+                </div>
+              </div>
+              <div className="row-container">
+                <div className="ui-dt">餐具</div>
+                <div className="ui-dd">
                   {order.value.tablewareStatus === 1
                     ? '按餐量提供'
                     : order.value.tablewareNumber
                       ? order.value.tablewareNumber + ' 份'
                       : '无需餐具'}
-                </View>
-              </View>
+                </div>
+              </div>
               {order.value.remark ? (
-                <View className="row-container">
-                  <View className="ui-dt">备注</View>
-                  <View className="ui-dd">{order.value.remark}</View>
-                </View>
+                <div className="row-container">
+                  <div className="ui-dt">备注</div>
+                  <div className="ui-dd">{order.value.remark}</div>
+                </div>
               ) : null}
-            </View>
-          </View>
-          <View className="order-panel">
-            <View className="ui-h2">订单明细</View>
+            </div>
+          </div>
+          <div className="order-panel">
+            <div className="ui-h2">订单明细</div>
             <CartLines lines={lines.value}></CartLines>
-            <View className="order-fees">
-              <View className="row-container">
-                <View className="ui-dt">配送费</View>
-                <View className="ui-dd">¥{formatPrice(deliveryFee.value)}</View>
-              </View>
-              <View className="row-container">
-                <View className="ui-dt">打包费</View>
-                <View className="ui-dd">¥{formatPrice(order.value.fees?.packing ?? order.value.packAmount * 100)}</View>
-              </View>
-            </View>
-            <View className="bag-total">
-              <Text>{canPay.value ? '待支付' : '订单金额'}</Text>
-              <Text className="price ui-strong">¥{formatPrice(Math.round(Number(order.value.amount) * 100))}</Text>
-            </View>
+            <div className="order-fees">
+              <div className="row-container">
+                <div className="ui-dt">配送费</div>
+                <div className="ui-dd">¥{formatPrice(deliveryFee.value)}</div>
+              </div>
+              <div className="row-container">
+                <div className="ui-dt">打包费</div>
+                <div className="ui-dd">¥{formatPrice(order.value.fees?.packing ?? order.value.packAmount * 100)}</div>
+              </div>
+            </div>
+            <div className="bag-total">
+              <span>{canPay.value ? '待支付' : '订单金额'}</span>
+              <span className="price ui-strong">¥{formatPrice(Math.round(Number(order.value.amount) * 100))}</span>
+            </div>
             {canPay.value ? (
-              <Button className="primary control" disabled={busy.value || loading.value} onClick={pay}>
+              <button className="primary control" disabled={busy.value || loading.value} onClick={pay}>
                 {pending.value === 'pay' ? '正在支付…' : '模拟支付'}
-              </Button>
+              </button>
             ) : null}
-            <View className="order-actions">
+            <div className="order-actions">
               {order.value.status === 2 ? (
-                <Button
+                <button
                   className="quiet control"
                   disabled={busy.value || loading.value}
                   onClick={() => {
-                    action('remind', () => remindOrder(id.value), '已提醒商家。')
+                    action('remind', () => remindOrder(id), '已提醒商家。')
                   }}
                 >
                   {pending.value === 'remind' ? '正在催单…' : '催单'}
-                </Button>
+                </button>
               ) : null}
               {order.value.status === 1 || order.value.status === 2 ? (
-                <Button className="quiet control" disabled={busy.value || loading.value} onClick={confirmCancel}>
+                <button className="quiet control" disabled={busy.value || loading.value} onClick={confirmCancel}>
                   {pending.value === 'cancel' ? '正在取消…' : '取消订单'}
-                </Button>
+                </button>
               ) : null}
               {order.value.status === 5 || order.value.status === 6 ? (
-                <Button className="quiet control" disabled={busy.value || loading.value} onClick={confirmRepeat}>
+                <button className="quiet control" disabled={busy.value || loading.value} onClick={confirmRepeat}>
                   {pending.value === 'repeat' ? '正在加入购物袋…' : '再来一单'}
-                </Button>
+                </button>
               ) : null}
-            </View>
-          </View>
+            </div>
+          </div>
           {order.value.status === 5 && order.value.payStatus === 1 &&
             <>
               {order.value.payMethod === 3 && Number(order.value.amount) > 0 && <RefundPanel key={'refund-' + order.value.id} id={order.value.id} />}
               <OrderFeedback key={order.value.id} id={order.value.id} />
             </>}
-        </View>
+        </div>
       ) : null}
-    </View>
+    </div>
   )
 }

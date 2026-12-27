@@ -1,8 +1,7 @@
-import Taro from '@tarojs/taro'
-import { View, Button, Text, Image, Input } from '@tarojs/components'
+import { navigate } from '../navigation'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useComputed, useSignal } from '@preact/signals-react'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { customerSession } from '../api/customer'
 import { returnToLife } from '../api/platform'
 import logo from '../assets/e-code.png'
@@ -31,6 +30,7 @@ import DeliveryPanel from './DeliveryPanel'
 export default function CustomerMenu() {
   useSignals()
 
+  const preview = useRef<HTMLDialogElement>(null)
   const categories = useSignal<Category[]>([])
   const items = useSignal<MenuItem[]>([])
   const activeCategory = useSignal<number | null>(null)
@@ -114,7 +114,7 @@ export default function CustomerMenu() {
     const line = plainLines.value.get(item.key)
     if (change === -1 && !line) return
     const updated = await (line ? adjustQuantity(line.key, change) : addItem(item))
-    if (!updated && cartError.value) Taro.showToast({ title: cartError.value, icon: 'none' })
+    if (!updated && cartError.value) window.alert(cartError.value)
   }
 
   async function addSelectedItem() {
@@ -129,7 +129,7 @@ export default function CustomerMenu() {
       const open = await fetchShopStatus().catch(() => null)
       bagOpen.value = false
       if (open === null) {
-        Taro.showModal({ title: '营业状态查询失败', content: shopStatusError, showCancel: false })
+        window.alert(shopStatusError)
         return
       }
       isOpen.value = open
@@ -137,34 +137,29 @@ export default function CustomerMenu() {
         showShopClosed()
         return
       }
-      Taro.navigateTo({ url: '/pages/checkout/index' })
+      navigate('/pages/checkout/index')
     } finally {
       checkingCheckout.value = false
     }
   }
 
   function showOrders() {
-    Taro.navigateTo({ url: '/pages/orders/index' })
+    navigate('/pages/orders/index')
   }
 
   function showAddresses() {
-    Taro.navigateTo({ url: '/pages/address/index' })
+    navigate('/pages/address/index')
   }
 
   function confirmClearCart() {
-    Taro.showModal({
-      title: '清空购物袋',
-      content: '将清空当前账号的购物袋。',
-      success: (result) => {
-        if (result.confirm) void clearCart()
-      },
-    })
+    if (!window.confirm('将清空当前账号的购物袋。')) return
+    void clearCart()
   }
 
   function backToMenu() {
     keyword.value = ''
     activeCategory.value = null
-    Taro.pageScrollTo({ scrollTop: 0, duration: 0 })
+    window.scrollTo(0, 0)
   }
 
   useEffect(() => {
@@ -173,7 +168,7 @@ export default function CustomerMenu() {
       if (!(event.target as Element)?.closest?.('.account-menu')) moreOpen.value = false
     }
     function escape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !preview.current?.open) {
         moreOpen.value = false
         selectedItem.value = null
         bagOpen.value = false
@@ -190,19 +185,19 @@ export default function CustomerMenu() {
   }, [])
 
   return (
-    <View className="customer-h5">
-      <View className="topline">
-        <View className="shell header">
-          <Button className="brand control" onClick={backToMenu}>
-            <Image className="brand-logo" src={logo} mode="aspectFit" aria-hidden="true" />
-            <Text>ease2k</Text><Text className="brand-product">Takeout</Text>
-          </Button>
-          <View className="customer-actions" aria-label="顾客账号">
-            <Button className="quiet control" onClick={showOrders}>
+    <div className="customer-h5">
+      <div className="topline">
+        <div className="shell header">
+          <button className="brand control" onClick={backToMenu}>
+            <img className="brand-logo" src={logo} alt="" aria-hidden="true" />
+            <span>ease2k</span><span className="brand-product">Takeout</span>
+          </button>
+          <div className="customer-actions" aria-label="顾客账号">
+            <button className="quiet control" onClick={showOrders}>
               我的订单
-            </Button>
-            <View className="account-menu">
-              <Button
+            </button>
+            <div className="account-menu">
+              <button
                 className="quiet more-toggle control"
                 aria-expanded={moreOpen.value}
                 onClick={() => {
@@ -210,8 +205,8 @@ export default function CustomerMenu() {
                 }}
               >
                 更多
-              </Button>
-              <View
+              </button>
+              <div
                 className={'account-links' + (moreOpen.value ? ' is-open' : '')}
                 id="account-links"
                 onClick={() => {
@@ -219,65 +214,65 @@ export default function CustomerMenu() {
                 }}
               >
                 {/* 更新日志无需登录，访客也可直接查看。 */}
-                <Button className="quiet control" onClick={() => Taro.navigateTo({ url: '/pages/changes/index' })}>
+                <button className="quiet control" onClick={() => navigate('/pages/changes/index')}>
                   更新日志
-                </Button>
-                <Button className="quiet control" onClick={showAddresses}>
+                </button>
+                <button className="quiet control" onClick={showAddresses}>
                   地址簿
-                </Button>
+                </button>
                 {customerSession.value?.kind === 'life' ? (
-                  <Button className="quiet control" disabled={cartBusy.value} onClick={() => returnToLife()}>
+                  <button className="quiet control" disabled={cartBusy.value} onClick={() => returnToLife()}>
                     返回 Life
-                  </Button>
+                  </button>
                 ) : null}
-              </View>
-            </View>
-          </View>
-        </View>
-      </View>
-      <View className="shell ui-main">
-        <View className="hero" aria-labelledby="hero-title">
-          <Image className="hero-photo ui-img" src={kitchen} mode="aspectFill"></Image>
-          <View className="hero-copy">
-            <Text className={'status' + (!isOpen.value ? ' status-muted' : '')}>{shopStatus.value}</Text>
-            <View className="ui-h1" id="hero-title">
-              <Text className="headline-line">今天吃点</Text>
-              <Text className="headline-line">热乎的</Text>
-            </View>
-            {isOpen.value ? <View className="ui-p">在售菜品与套餐</View> : null}
-          </View>
-        </View>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="shell ui-main">
+        <div className="hero" aria-labelledby="hero-title">
+          <img className="hero-photo ui-img" src={kitchen} alt="" />
+          <div className="hero-copy">
+            <span className={'status' + (!isOpen.value ? ' status-muted' : '')}>{shopStatus.value}</span>
+            <div className="ui-h1" id="hero-title">
+              <span className="headline-line">今天吃点</span>
+              <span className="headline-line">热乎的</span>
+            </div>
+            {isOpen.value ? <div className="ui-p">在售菜品与套餐</div> : null}
+          </div>
+        </div>
         <DeliveryPanel embedded></DeliveryPanel>
         {phase.value === 'closed' ? (
-          <View className="life-empty" role="status">
-            <Text>本店已打烊，仍可查看历史订单。</Text>
-            <Button className="life-action control" disabled={busy.value} onClick={() => load()}>
+          <div className="life-empty" role="status">
+            <span>本店已打烊，仍可查看历史订单。</span>
+            <button className="life-action control" disabled={busy.value} onClick={() => load()}>
               {busy.value ? '正在查询…' : '刷新营业状态'}
-            </Button>
-          </View>
+            </button>
+          </div>
         ) : phase.value === 'checking' ? (
-          <View className="life-loading" role="status">正在查询营业状态…</View>
+          <div className="life-loading" role="status">正在查询营业状态…</div>
         ) : phase.value === 'unavailable' ? (
-          <View className="life-error" role="alert">
-            <Text className="life-message">{shopStatusError}</Text>
-            <Button className="life-action control" onClick={() => load()}>重新加载</Button>
-          </View>
+          <div className="life-error" role="alert">
+            <span className="life-message">{shopStatusError}</span>
+            <button className="life-action control" onClick={() => load()}>重新加载</button>
+          </div>
         ) : (
-          <View className="ordering-layout">
-            <View className="menu" aria-labelledby="menu-heading">
-              <View className="section-heading">
-                <View className="ui-h2" id="menu-heading">菜单</View>
-                <View className="menu-search">
-                  <Input value={keyword.value} placeholder="搜索菜品或套餐" aria-label="搜索本店商品"
-                    confirmType="search" maxlength={80} onInput={event => { keyword.value = event.detail.value }} />
-                  {keyword.value && <Button className="control" onClick={() => { keyword.value = '' }}>清除</Button>}
-                </View>
-              </View>
+          <div className="ordering-layout">
+            <div className="menu" aria-labelledby="menu-heading">
+              <div className="section-heading">
+                <div className="ui-h2" id="menu-heading">菜单</div>
+                <div className="menu-search">
+                  <input value={keyword.value} placeholder="搜索菜品或套餐" aria-label="搜索本店商品"
+                    enterKeyHint="search" maxLength={80} onChange={event => { keyword.value = event.currentTarget.value }} />
+                  {keyword.value && <button className="control" onClick={() => { keyword.value = '' }}>清除</button>}
+                </div>
+              </div>
               {keyword.value.trim() && phase.value === 'ready' &&
-                <View role="status" className="menu-matches">找到 {filteredMenu.value.length} 件商品</View>}
+                <div role="status" className="menu-matches">找到 {filteredMenu.value.length} 件商品</div>}
               {categories.value.length ? (
-                <View className="tabs" aria-label="菜品分类" role="group">
-                  <Button
+                <div className="tabs" aria-label="菜品分类" role="group">
+                  <button
                     className={activeCategory.value === null ? 'tab control active' : 'tab control'}
                     aria-pressed={activeCategory.value === null}
                     onClick={() => {
@@ -285,9 +280,9 @@ export default function CustomerMenu() {
                     }}
                   >
                     全部
-                  </Button>
+                  </button>
                   {categories.value.map((category) => (
-                    <Button
+                    <button
                       className={activeCategory.value === category.id ? 'tab control active' : 'tab control'}
                       key={category.id}
                       aria-pressed={activeCategory.value === category.id}
@@ -296,86 +291,86 @@ export default function CustomerMenu() {
                       }}
                     >
                       {category.name}
-                    </Button>
+                    </button>
                   ))}
-                </View>
+                </div>
               ) : null}
               {phase.value === 'failed' ? (
-                <View className="life-error" role="alert">
-                  <Text className="life-message">菜单加载失败。</Text>
-                  <Button className="life-action control" onClick={() => load()}>重新加载</Button>
-                </View>
+                <div className="life-error" role="alert">
+                  <span className="life-message">菜单加载失败。</span>
+                  <button className="life-action control" onClick={() => load()}>重新加载</button>
+                </div>
               ) : phase.value === 'loading' ? (
-                <View className="life-loading" role="status">正在加载菜单…</View>
+                <div className="life-loading" role="status">正在加载菜单…</div>
               ) : phase.value === 'empty' ? (
-                <View className="life-empty" role="status">
+                <div className="life-empty" role="status">
                   {keyword.value.trim() && items.value.length ? '未找到匹配商品，请更换关键词或分类' : items.value.length ? '当前分类暂无在售商品' : '本店暂无在售商品'}
                   {items.value.length ? (
-                    <Button className="life-action control" onClick={() => { keyword.value = ''; activeCategory.value = null }}>
+                    <button className="life-action control" onClick={() => { keyword.value = ''; activeCategory.value = null }}>
                       查看全部商品
-                    </Button>
+                    </button>
                   ) : (
-                    <Button className="life-action control" onClick={() => load()}>刷新菜单</Button>
+                    <button className="life-action control" onClick={() => load()}>刷新菜单</button>
                   )}
-                </View>
+                </div>
               ) : (
-                <View className="menulist">
+                <div className="menulist">
                   {filteredMenu.value.map((item) => (
-                    <View className="dish" key={item.key}>
+                    <div className="dish" key={item.key}>
                       {item.image && !missingImages.value.has(item.key) ? (
-                        <Image
+                        <img
                           className="dish-photo ui-img"
                           src={item.image}
-                          mode="aspectFill"
+                          alt=""
                           onError={() => {
                             missingImages.value = new Set(missingImages.value).add(item.key)
                           }}
-                        ></Image>
+                        />
                       ) : (
-                        <View className="dish-photo dish-placeholder" aria-hidden="true">
+                        <div className="dish-photo dish-placeholder" aria-hidden="true">
                           暂无图片
-                        </View>
+                        </div>
                       )}
-                      <View className="dish-info">
-                        <View>
-                          <View className="dish-name ui-h3">
-                            <Button
+                      <div className="dish-info">
+                        <div>
+                          <div className="dish-name ui-h3">
+                            <button
                               className="control"
                               aria-label={'查看详情：' + item.name}
                               onClick={() => openItem(item)}
                             >
                               {item.name}
-                            </Button>
-                          </View>
-                          {item.description ? <View className="dish-desc ui-p">{item.description}</View> : null}
-                        </View>
-                        <View className="dish-footer">
-                          <Text className="price ui-strong">
-                            <Text className="unit">¥</Text>
+                            </button>
+                          </div>
+                          {item.description ? <div className="dish-desc ui-p">{item.description}</div> : null}
+                        </div>
+                        <div className="dish-footer">
+                          <span className="price ui-strong">
+                            <span className="unit">¥</span>
                             {formatPrice(item.unitPrice)}
-                          </Text>
+                          </span>
                           {!item.flavors.length && !item.drinks.length && plainLines.value.has(item.key) ? (
-                            <View className="quantity">
-                              <Button
+                            <div className="quantity">
+                              <button
                                 className="control"
                                 disabled={refreshingCart.value}
                                 aria-label={'减少' + item.name}
                                 onClick={() => addFromMenu(item, -1)}
                               >
                                 −
-                              </Button>
-                              <Text>{plainLines.value.get(item.key)?.quantity}</Text>
-                              <Button
+                              </button>
+                              <span>{plainLines.value.get(item.key)?.quantity}</span>
+                              <button
                                 className="details add-icon control"
                                 disabled={refreshingCart.value}
                                 aria-label={'增加' + item.name}
                                 onClick={() => addFromMenu(item)}
                               >
-                                <Text className="add-symbol" aria-hidden="true" />
-                              </Button>
-                            </View>
+                                <span className="add-symbol" aria-hidden="true" />
+                              </button>
+                            </div>
                           ) : (
-                            <Button
+                            <button
                               className={
                                 'details control' +
                                 (!item.flavors.length && !item.drinks.length ? ' add-icon' : '')
@@ -391,99 +386,99 @@ export default function CustomerMenu() {
                               onClick={() => addFromMenu(item)}
                             >
                               {item.drinks.length ? '选饮品' : item.flavors.length ? '选口味' : (
-                                <Text className="add-symbol" aria-hidden="true" />
+                                <span className="add-symbol" aria-hidden="true" />
                               )}
-                            </Button>
+                            </button>
                           )}
-                        </View>
-                      </View>
-                    </View>
+                        </div>
+                      </div>
+                    </div>
                   ))}
-                </View>
+                </div>
               )}
-            </View>
-            <View className="desktop-bag" aria-label="购物袋">
-              <View className="bag-heading">
-                <View className="ui-h2">购物袋</View>
-                <Text className="item-count">{cartCount.value} 件</Text>
-              </View>
+            </div>
+            <div className="desktop-bag" aria-label="购物袋">
+              <div className="bag-heading">
+                <div className="ui-h2">购物袋</div>
+                <span className="item-count">{cartCount.value} 件</span>
+              </div>
               {cartCount.value ? (
                 <CartLines editable lines={cart.value}></CartLines>
               ) : (
-                <View className="bag-empty ui-p">选几道菜，加入购物袋。</View>
+                <div className="bag-empty ui-p">选几道菜，加入购物袋。</div>
               )}
               {customerSession.value && guestCart.value.length ? (
-                <View className="order-note ui-p">有本机选品，可在结算时导入。</View>
+                <div className="order-note ui-p">有本机选品，可在结算时导入。</div>
               ) : null}
               {cartError.value ? (
-                <View className="life-error" role="alert">
-                  <Text className="life-message">{cartError.value}</Text>
-                  <Button className="life-action control" onClick={() => reloadCart(true)}>
+                <div className="life-error" role="alert">
+                  <span className="life-message">{cartError.value}</span>
+                  <button className="life-action control" onClick={() => reloadCart(true)}>
                     重新加载
-                  </Button>
-                </View>
+                  </button>
+                </div>
               ) : null}
-              <View className="bag-total" aria-live="polite">
-                <Text>菜品小计</Text>
-                <Text className="price ui-strong">¥{formatPrice(cartSubtotal.value)}</Text>
-              </View>
-              <Button
+              <div className="bag-total" aria-live="polite">
+                <span>菜品小计</span>
+                <span className="price ui-strong">¥{formatPrice(cartSubtotal.value)}</span>
+              </div>
+              <button
                 className="primary control"
                 disabled={!canCheckout.value || cartBusy.value || checkingCheckout.value}
                 onClick={checkout}
               >
                 去结算
-              </Button>
+              </button>
               {customerSession.value && cartCount.value ? (
-                <Button className="quiet control" disabled={cartBusy.value} onClick={confirmClearCart}>
+                <button className="quiet control" disabled={cartBusy.value} onClick={confirmClearCart}>
                   清空购物袋
-                </Button>
+                </button>
               ) : null}
-            </View>
-          </View>
+            </div>
+          </div>
         )}
-      </View>
+      </div>
       {isOpen.value ? (
-        <View className="mobile-bag">
-          <View className="shell mobile-bag-inner">
-            <Button
+        <div className="mobile-bag">
+          <div className="shell mobile-bag-inner">
+            <button
               className="cart-toggle control"
               aria-label="查看购物袋"
               onClick={() => {
                 bagOpen.value = true
               }}
             >
-              <Text className="bag-icon" aria-hidden="true"></Text>
-              <Text className="mobile-bag-info" aria-live="polite">
-                <Text className="price ui-strong">¥{formatPrice(cartSubtotal.value)}</Text>
-                <Text className="ui-small">
+              <span className="bag-icon" aria-hidden="true"></span>
+              <span className="mobile-bag-info" aria-live="polite">
+                <span className="price ui-strong">¥{formatPrice(cartSubtotal.value)}</span>
+                <span className="ui-small">
                   {cartCount.value ? '购物袋 · ' + cartCount.value + ' 件' : '购物袋为空'}
-                </Text>
-              </Text>
-            </Button>
-            <Button
+                </span>
+              </span>
+            </button>
+            <button
               className="primary control"
               disabled={!canCheckout.value || cartBusy.value || checkingCheckout.value}
               onClick={checkout}
             >
               去结算
-            </Button>
-          </View>
-        </View>
+            </button>
+          </div>
+        </div>
       ) : null}
       {selectedItem.value ? (
-        <View
+        <div
           className="modal-layer"
           onClick={() => {
             selectedItem.value = null
           }}
         >
-          <View className="ui-dialog" onClick={(event) => event.stopPropagation()}>
-            <View className="dialog-head">
-              <View className="ui-h2" id="dish-name">
+          <div className="ui-dialog" onClick={(event) => event.stopPropagation()}>
+            <div className="dialog-head">
+              <div className="ui-h2" id="dish-name">
                 {selectedItem.value.name}
-              </View>
-              <Button
+              </div>
+              <button
                 className="close control"
                 aria-label="关闭"
                 onClick={() => {
@@ -491,31 +486,31 @@ export default function CustomerMenu() {
                 }}
               >
                 ×
-              </Button>
-            </View>
+              </button>
+            </div>
             {selectedItem.value.image && !missingImages.value.has(selectedItem.value!.key) ? (
-              <Image
-                className="detail-photo ui-img"
-                onClick={() => {
-                  const image = selectedItem.value?.image
-                  if (image) void Taro.previewImage({ urls: [image] })
-                }}
-                src={selectedItem.value.image}
-                mode="aspectFill"
-                onError={() => {
-                  missingImages.value = new Set(missingImages.value).add(selectedItem.value!.key)
-                }}
-              ></Image>
+              <>
+                <button className="control preview-trigger" aria-label="查看商品大图" onClick={() => preview.current?.showModal()}>
+                  <img className="detail-photo ui-img" alt={selectedItem.value.name} src={selectedItem.value.image}
+                    onError={() => {
+                      missingImages.value = new Set(missingImages.value).add(selectedItem.value!.key)
+                    }} />
+                </button>
+                <dialog ref={preview} aria-label="商品大图" className="photo-preview" onClick={() => preview.current?.close()}>
+                  <img alt={selectedItem.value.name} src={selectedItem.value.image} />
+                  <button className="control" aria-label="关闭大图">×</button>
+                </dialog>
+              </>
             ) : null}
             {selectedItem.value.description ? (
-              <View className="detail-desc ui-p">{selectedItem.value.description}</View>
+              <div className="detail-desc ui-p">{selectedItem.value.description}</div>
             ) : null}
             {selectedItem.value.flavors.map((group, index) => (
-              <View className="flavor-field" key={group.id}>
-                <View className="ui-legend">{group.name}</View>
-                <View className="flavor-options">
+              <div className="flavor-field" key={group.id}>
+                <div className="ui-legend">{group.name}</div>
+                <div className="flavor-options">
                   {group.options.map((option) => (
-                    <Button
+                    <button
                       className={
                         'flavor-choice control' + (selectedOptions.value[index] === option ? ' is-selected' : '')
                       }
@@ -527,19 +522,19 @@ export default function CustomerMenu() {
                       }}
                     >
                       {option}
-                    </Button>
+                    </button>
                   ))}
-                </View>
-              </View>
+                </div>
+              </div>
             ))}
             {selectedDrinks.value.map((_, index) => (
-              <View className="flavor-field" key={'drink-' + index}>
-                <View className="ui-legend">
+              <div className="flavor-field" key={'drink-' + index}>
+                <div className="ui-legend">
                   {selectedDrinks.value.length === 1 ? '套餐饮品' : '第 ' + (index + 1) + ' 杯饮品'}
-                </View>
-                <View className="flavor-options">
+                </div>
+                <div className="flavor-options">
                   {selectedItem.value!.drinks.map((drink) => (
-                    <Button
+                    <button
                       className={
                         'flavor-choice control' +
                         (selectedDrinks.value[index] === drink.name ? ' is-selected' : '')
@@ -553,45 +548,45 @@ export default function CustomerMenu() {
                     >
                       {drink.name}
                       {drink.extraCents ? ` +¥${formatPrice(drink.extraCents)}` : ''}
-                    </Button>
+                    </button>
                   ))}
-                </View>
-              </View>
+                </div>
+              </div>
             ))}
             {cartError.value ? (
-              <View className="life-error" role="alert">
+              <div className="life-error" role="alert">
                 {cartError.value}
-              </View>
+              </div>
             ) : null}
-            <View className="detail-action">
-              <Text key={detailPrice.value} className="price detail-price ui-strong">
-                <Text className="unit">¥</Text>
+            <div className="detail-action">
+              <span key={detailPrice.value} className="price detail-price ui-strong">
+                <span className="unit">¥</span>
                 {formatPrice(detailPrice.value)}
-              </Text>
-              <Button
+              </span>
+              <button
                 className="primary control"
                 disabled={missingOption.value || cartBusy.value}
                 onClick={addSelectedItem}
               >
                 加入购物袋
-              </Button>
-            </View>
-          </View>
-        </View>
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
       {bagOpen.value ? (
-        <View
+        <div
           className="modal-layer"
           onClick={() => {
             bagOpen.value = false
           }}
         >
-          <View className="ui-dialog" onClick={(event) => event.stopPropagation()}>
-            <View className="dialog-head">
-              <View className="ui-h2" id="cart-title">
+          <div className="ui-dialog" onClick={(event) => event.stopPropagation()}>
+            <div className="dialog-head">
+              <div className="ui-h2" id="cart-title">
                 购物袋
-              </View>
-              <Button
+              </div>
+              <button
                 className="close control"
                 aria-label="关闭"
                 onClick={() => {
@@ -599,43 +594,43 @@ export default function CustomerMenu() {
                 }}
               >
                 ×
-              </Button>
-            </View>
+              </button>
+            </div>
             {cartCount.value ? (
               <CartLines editable lines={cart.value}></CartLines>
             ) : (
-              <View className="bag-empty ui-p">选几道菜，加入购物袋。</View>
+              <div className="bag-empty ui-p">选几道菜，加入购物袋。</div>
             )}
             {customerSession.value && guestCart.value.length ? (
-              <View className="order-note ui-p">有本机选品，可在结算时导入。</View>
+              <div className="order-note ui-p">有本机选品，可在结算时导入。</div>
             ) : null}
             {cartError.value ? (
-              <View className="life-error" role="alert">
-                <Text className="life-message">{cartError.value}</Text>
-                <Button className="life-action control" onClick={() => reloadCart(true)}>
+              <div className="life-error" role="alert">
+                <span className="life-message">{cartError.value}</span>
+                <button className="life-action control" onClick={() => reloadCart(true)}>
                   重新加载
-                </Button>
-              </View>
+                </button>
+              </div>
             ) : null}
-            <View className="bag-total" aria-live="polite">
-              <Text>菜品小计</Text>
-              <Text className="price ui-strong">¥{formatPrice(cartSubtotal.value)}</Text>
-            </View>
-            <Button
+            <div className="bag-total" aria-live="polite">
+              <span>菜品小计</span>
+              <span className="price ui-strong">¥{formatPrice(cartSubtotal.value)}</span>
+            </div>
+            <button
               className="primary control"
               disabled={!canCheckout.value || cartBusy.value || checkingCheckout.value}
               onClick={checkout}
             >
               去结算
-            </Button>
+            </button>
             {customerSession.value && cartCount.value ? (
-              <Button className="quiet control" disabled={cartBusy.value} onClick={confirmClearCart}>
+              <button className="quiet control" disabled={cartBusy.value} onClick={confirmClearCart}>
                 清空购物袋
-              </Button>
+              </button>
             ) : null}
-          </View>
-        </View>
+          </div>
+        </div>
       ) : null}
-    </View>
+    </div>
   )
 }

@@ -1,12 +1,10 @@
-import Taro, { useDidShow } from '@tarojs/taro'
-import { View, Button, Text } from '@tarojs/components'
+import { goBack, navigate, useActivePage } from '../../navigation'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useSignal } from '@preact/signals-react'
 import { useRef } from 'react'
 import { errorMessage, listOrders, orderStatuses } from '../../api/customer'
 import type { CustomerOrder } from '../../api/customer'
 import CartLines from '../../components/CartLines'
-import { goBack } from '../../components/checkout-data'
 import { formatPrice } from '../../components/menu'
 import { drafts } from '../../components/order-state'
 import Choice from '../../components/Choice'
@@ -25,7 +23,7 @@ export default function OrdersPage() {
   const dateFormat = { format: (time: number) => new Date(time).toLocaleString() }
   const revision = useRef(0)
 
-  useDidShow(() => {
+  useActivePage(() => {
     void load(true)
   })
   useCustomerChange((current, previous) => {
@@ -65,20 +63,20 @@ export default function OrdersPage() {
   }
 
   function showOrder(id: number) {
-    Taro.navigateTo({ url: '/pages/orders/detail?id=' + id })
+    navigate('/pages/orders/detail?id=' + id)
   }
 
   return (
-    <View className="shell order-page ui-main">
-      <View className="order-header">
-        <Button className="quiet control" onClick={() => goBack()}>
+    <div className="shell order-page ui-main">
+      <div className="order-header">
+        <button className="quiet control" onClick={() => goBack()}>
           返回菜单
-        </Button>
-        <View className="ui-h1">我的订单</View>
-      </View>
-      <View className="live-orders">
-        <View className="order-field order-filter">
-          <Text>订单状态</Text>
+        </button>
+        <div className="ui-h1">我的订单</div>
+      </div>
+      <div className="live-orders">
+        <div className="order-field order-filter">
+          <span>订单状态</span>
           <Choice
             value={String(filter.value ?? '')}
             options={[['', '全部'], ...Object.entries(orderStatuses)]}
@@ -86,101 +84,101 @@ export default function OrdersPage() {
               filterOrders(value)
             }}
           />
-        </View>
+        </div>
         {!loading.value && !error.value && !orders.value.length ? (
-          <View className="life-empty" role="status">
+          <div className="life-empty" role="status">
             {filter.value ? (
               <>
-                <Text>暂无{orderStatuses[filter.value]}订单</Text>
-                <Button className="life-action control" onClick={() => filterOrders('')}>清除筛选</Button>
+                <span>暂无{orderStatuses[filter.value]}订单</span>
+                <button className="life-action control" onClick={() => filterOrders('')}>清除筛选</button>
               </>
             ) : (
               <>
-                <Text>你还没有在本店下过单</Text>
-                <Button className="life-action control" onClick={() => Taro.reLaunch({ url: '/pages/index/index' })}>
+                <span>你还没有在本店下过单</span>
+                <button className="life-action control" onClick={() => navigate('/pages/index/index', 'reset')}>
                   去点餐
-                </Button>
+                </button>
               </>
             )}
-          </View>
+          </div>
         ) : null}
         {orders.value.length ? (
-          <View className="draft-list">
+          <div className="draft-list">
             {orders.value.map((order) => (
-              <View className="order-panel order-list-card" key={order.id}>
-                <View className="row-container">
-                  <View className="ui-h2">
+              <div className="order-panel order-list-card" key={order.id}>
+                <div className="row-container">
+                  <div className="ui-h2">
                     {order.orderDishes || order.orderDetailList?.map((item) => item.name).join('、') || '订单'}
-                  </View>
-                  <View className="order-note ui-p">
+                  </div>
+                  <div className="order-note ui-p">
                     {order.orderTime} · {orderStatuses[order.status] || '状态待确认'}
-                  </View>
-                </View>
-                <View className="order-actions">
-                  <Text className="price ui-strong">¥{formatPrice(Math.round(Number(order.amount) * 100))}</Text>
-                  <Button className="quiet control" onClick={() => showOrder(order.id)}>
+                  </div>
+                </div>
+                <div className="order-actions">
+                  <span className="price ui-strong">¥{formatPrice(Math.round(Number(order.amount) * 100))}</span>
+                  <button className="quiet control" onClick={() => showOrder(order.id)}>
                     {order.status === 1 ? '查看并支付' : '查看详情'}
-                  </Button>
-                </View>
-              </View>
+                  </button>
+                </div>
+              </div>
             ))}
-          </View>
+          </div>
         ) : null}
         {/* 追加失败时在原位置重试同一页，已加载的订单和本机草稿保持可用。 */}
         {loading.value ? (
-          <View className="life-loading" role="status">
+          <div className="life-loading" role="status">
             {page.value ? '正在加载更多订单…' : '正在加载订单…'}
-          </View>
+          </div>
         ) : error.value ? (
-          <View className="life-error" role="alert">
-            <Text className="life-message">{error.value}</Text>
-            <Button className="life-action control" onClick={() => load(page.value === 0)}>
+          <div className="life-error" role="alert">
+            <span className="life-message">{error.value}</span>
+            <button className="life-action control" onClick={() => load(page.value === 0)}>
               重新加载
-            </Button>
-          </View>
+            </button>
+          </div>
         ) : orders.value.length < total.value ? (
-          <Button className="quiet control" onClick={() => load(false)}>加载更多</Button>
+          <button className="quiet control" onClick={() => load(false)}>加载更多</button>
         ) : null}
-      </View>
+      </div>
       {drafts.value.length ? (
-        <View className="local-drafts" aria-labelledby="draft-title">
-          <View className="ui-h2" id="draft-title">
+        <div className="local-drafts" aria-labelledby="draft-title">
+          <div className="ui-h2" id="draft-title">
             本机草稿
-          </View>
-          <View className="order-note ui-p">这些草稿尚未提交。</View>
-          <View className="draft-list">
+          </div>
+          <div className="order-note ui-p">这些草稿尚未提交。</div>
+          <div className="draft-list">
             {drafts.value.map((draft) => (
               <details className="draft" key={draft.id}>
                 <summary>
-                  <Text>
-                    <Text className="ui-strong">{draft.lines.map((line) => line.name).join('、')}</Text>
-                    <Text className="ui-small">{dateFormat.format(draft.createdAt)}</Text>
-                  </Text>
-                  <Text className="draft-amount">
-                    <Text className="ui-small">未提交</Text>
-                    <Text className="price ui-strong">¥{formatPrice(draft.subtotal)}</Text>
-                  </Text>
+                  <span>
+                    <span className="ui-strong">{draft.lines.map((line) => line.name).join('、')}</span>
+                    <span className="ui-small">{dateFormat.format(draft.createdAt)}</span>
+                  </span>
+                  <span className="draft-amount">
+                    <span className="ui-small">未提交</span>
+                    <span className="price ui-strong">¥{formatPrice(draft.subtotal)}</span>
+                  </span>
                 </summary>
-                <View className="draft-detail">
+                <div className="draft-detail">
                   <CartLines lines={draft.lines}></CartLines>
-                  <View className="order-fees">
-                    <View className="row-container">
-                      <View className="ui-dt">收货地址</View>
-                      <View className="ui-dd">{draft.address}</View>
-                    </View>
+                  <div className="order-fees">
+                    <div className="row-container">
+                      <div className="ui-dt">收货地址</div>
+                      <div className="ui-dd">{draft.address}</div>
+                    </div>
                     {draft.remark ? (
-                      <View className="row-container">
-                        <View className="ui-dt">备注</View>
-                        <View className="ui-dd">{draft.remark}</View>
-                      </View>
+                      <div className="row-container">
+                        <div className="ui-dt">备注</div>
+                        <div className="ui-dd">{draft.remark}</div>
+                      </div>
                     ) : null}
-                  </View>
-                </View>
+                  </div>
+                </div>
               </details>
             ))}
-          </View>
-        </View>
+          </div>
+        </div>
       ) : null}
-    </View>
+    </div>
   )
 }

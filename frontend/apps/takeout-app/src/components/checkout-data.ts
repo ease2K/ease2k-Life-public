@@ -1,5 +1,4 @@
 import { signal } from '@preact/signals-react'
-import Taro from '@tarojs/taro'
 import { customerSession } from '../api/customer'
 
 export const checkoutAddressId = signal<number | null>(null)
@@ -30,9 +29,4 @@ export function paymentTimeLeft(orderTime: string, now = Date.now()) {
   const stamped = orderTime.replace(' ', 'T')
   const timestamp = Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(stamped) ? stamped : `${stamped}+08:00`)
   return Number.isFinite(timestamp) ? Math.max(0, Math.ceil((timestamp + 900_000 - now) / 1000)) : null
-}
-
-export function goBack(fallback = '/pages/index/index') {
-  if (Taro.getCurrentPages().length > 1) Taro.navigateBack()
-  else Taro.reLaunch({ url: fallback })
 }
