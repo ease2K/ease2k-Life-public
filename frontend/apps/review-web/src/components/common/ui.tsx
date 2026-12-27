@@ -82,6 +82,7 @@ export function Status({
   q,
   empty,
   emptyAction,
+  errorMessage = "加载失败，请稍后重试。",
   preview = false,
   children,
 }: {
@@ -94,6 +95,7 @@ export function Status({
   };
   empty?: string;
   emptyAction?: ReactNode;
+  errorMessage?: string;
   preview?: boolean;
   children?: ReactNode;
 }) {
@@ -114,7 +116,7 @@ export function Status({
     );
   // 追加页失败由列表底部单独重试，保留已读内容和滚动位置。
   if (q.isError && !q.isFetchNextPageError)
-    return <LoadError message="加载失败，请稍后重试。" q={q} />;
+    return <LoadError message={errorMessage} q={q} />;
   return empty ? (
     <div className="life-empty" role="status">
       {empty}

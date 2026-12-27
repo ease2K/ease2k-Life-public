@@ -4,6 +4,11 @@ export const changes = [
     "date": "2026-12-27",
     "items": [
       {
+        "kind": "优化",
+        "tone": "improved",
+        "text": "统一登录和商铺筛选样式，精简手机上的订单操作。"
+      },
+      {
         "kind": "修复",
         "tone": "fixed",
         "text": "调整菜品或套餐库存时，若库存已变化，可在弹窗中核对最新库存后重试，无需重新输入数量。"

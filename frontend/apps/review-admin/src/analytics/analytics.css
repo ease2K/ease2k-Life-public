@@ -1,17 +1,17 @@
-.analytics { display: grid; gap: 18px; min-width: 0; grid-template-columns: minmax(0,1fr); --panel: white }
+.analytics { display: grid; gap: 14px; min-width: 0; grid-template-columns: minmax(0,1fr); --panel: white }
 .an-actions, .an-head, .an-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
 .an-actions { align-items: end }
 .an-actions button { padding: 7px 13px }
 .an-actions [aria-pressed=true] { background: var(--blue); border-color: transparent; color: white }
 .an-metrics, .an-grid { display: grid; gap: 16px; grid-template-columns: repeat(4,minmax(0,1fr)) }
 .an-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) }
-.an-card, .an-grid section { padding: 20px; border: 1px solid var(--line); border-radius: 14px; min-width: 0; background: var(--panel) }
+.an-card, .an-grid section { padding: 16px; border: 1px solid var(--line); border-radius: 14px; min-width: 0; background: var(--panel) }
 .an-card { display: block; font-weight: 500; color: inherit; overflow-wrap: anywhere }
-.an-card strong { display: block; font-size: clamp(21px, 1.9vw, 30px); letter-spacing: -.03em; margin: 8px 0 }
+.an-card strong { display: block; font-size: clamp(21px, 1.9vw, 30px); letter-spacing: -.03em; margin: 5px 0 }
 .an-up { color: #087d62 }
 .an-down { color: #b34239 }
 .an-chart, .an-empty { height: 260px; margin-top: 12px; color: var(--muted) }
-.an-empty { display: grid; place-items: center }
+.an-empty { display: grid; place-items: center; height: 140px; background: var(--life-canvas); border-radius: 10px }
 .an-head, .an-row { justify-content: space-between; min-height: 38px }
 .an-row { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); color: inherit; overflow-wrap: anywhere }
 .analytics h2 { font-size: 17px }
@@ -43,4 +43,35 @@
   .analytics { --panel: #182438 }
   .an-up { color: #5edbb6 }
   .an-down { color: #ffa6a1 }
+}
+
+/* 根据指标数量配平行宽，手机端奇数项先突出首项，避免末行孤立。 */
+.an-period { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0; }
+.an-card:first-child { background: var(--life-selected); border-color: transparent; }
+.an-card:first-child strong { color: var(--life-primary-hover); }
+.an-actions button:last-child { margin-left: auto; }
+.an-grid { align-items: start; }
+@media (min-width: 1121px) {
+  .an-metrics:is([data-count="3"], [data-count="6"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .an-metrics[data-count="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+  .an-metrics[data-count="7"] > :first-child { grid-column: span 2; }
+}
+@media (max-width: 1120px) {
+  .an-metrics:has(> :last-child:nth-child(odd)) > :first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .analytics { gap: 12px; }
+  .an-actions { gap: 6px; }
+  .an-actions button { padding-inline: 10px; min-height: 40px; }
+  .an-card strong { font-size: 20px; }
+  .an-chart { height: 220px; }
+  .an-actions label { min-width: 0; max-width: 100%; }
+}
+@media (prefers-color-scheme: dark) {
+  .analytics .an-card:first-child { background: #20385f; }
+  .analytics .an-card:first-child strong { color: #a9caff; }
+}
+
+@media (prefers-color-scheme: dark) {
+  .shell:has(.analytics) :is(.quick-trigger, .drawer-trigger) { color: #dbe8ff; }
 }

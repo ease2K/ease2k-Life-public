@@ -77,8 +77,10 @@ export default function Reports() {
           </form>
           <button className="button primary" onClick={() => { void download.run(() => exportReport(range)) }} disabled={download.busy}><Download size={16} />{download.busy ? '正在导出…' : '导出运营报表'}</button>
         </div>
-        <p className="muted">当前报表及导出范围（北京时间） {range.begin} 至 {range.end}
-          {(draft.begin !== range.begin || draft.end !== range.end) && ' · 新日期尚未查询'}
+        <p className="muted report-period">
+          <span>报表与导出范围（北京时间）</span>
+          <span>{range.begin} 至 {range.end}</span>
+          {(draft.begin !== range.begin || draft.end !== range.end) && <strong>新日期尚未查询</strong>}
         </p>
         <ErrorNotice message={error || download.error} />
       </section>

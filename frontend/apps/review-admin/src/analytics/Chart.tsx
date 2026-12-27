@@ -21,21 +21,38 @@ export function Chart({ title, rows, mode = 'bar', action }: {
       axisLabel: { hideOverlap: true, width: 90, overflow: 'truncate' } }
     const scale = { type: 'value', splitLine: { lineStyle: { color: '#95a4be33' } } }
     const textStyle = { color: getComputedStyle(ref.current).color }
+    const axisColors = (color: string) => ({ axisLabel: { color }, axisLine: { lineStyle: { color } } })
+    // 图表文字由 SVG 绘制，系统切换深浅色时同步刷新轴与图例。
+    const scheme = matchMedia('(prefers-color-scheme: dark)')
+    const updateTheme = () => {
+      if (!ref.current) return
+      const style = { color: getComputedStyle(ref.current).color }
+      const axisStyle = axisColors(style.color)
+      chart.setOption(pie
+        ? { legend: { textStyle: style, pageTextStyle: style, pageIconColor: style.color } }
+        : { xAxis: axisStyle, yAxis: axisStyle })
+    }
+    scheme.addEventListener('change', updateTheme)
     chart.setOption({
       color: ['#396fea', '#13a38d', '#eb9942', '#956bea', '#e46278'],
       textStyle,
       animation: !matchMedia('(prefers-reduced-motion: reduce)').matches,
       tooltip: { trigger: pie ? 'item' : 'axis', renderMode: 'richText', confine: true },
-      grid: { top: 16, bottom: 30, left: mode === 'bar' ? 100 : 58, right: 20 },
-      ...(pie ? { legend: { bottom: 0, textStyle } } : mode === 'bar'
+      grid: { top: 16, bottom: 12, left: 8, right: 18, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel' },
+      ...(pie ? { legend: { type: 'scroll', bottom: 0, textStyle } } : mode === 'bar'
         ? { yAxis: { ...axis, inverse: true }, xAxis: scale } : { xAxis: axis, yAxis: scale }),
       series: [{ type: mode, radius: ['48%', '73%'], center: ['50%', '44%'], label: { show: false },
         barMaxWidth: 16, showSymbol: rows.length < 12, areaStyle: { opacity: 0.09 },
         data: rows.map(row => ({ name: row.label, value: row.amount })) }],
     })
+    updateTheme()
     const observer = new ResizeObserver(() => chart.resize())
     observer.observe(ref.current)
-    return () => { observer.disconnect(); chart.dispose() }
+    return () => {
+      scheme.removeEventListener('change', updateTheme)
+      observer.disconnect()
+      chart.dispose()
+    }
   }, [rows, mode, empty])
   return <section><div className="an-head"><h2>{title}</h2>{action}</div>
     {empty ? <p className="an-empty">暂无数据</p> : <div ref={ref} className="an-chart" role="img"

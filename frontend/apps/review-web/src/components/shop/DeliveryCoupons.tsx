@@ -1,4 +1,4 @@
-import { LoadError } from "../common/ui";
+import { Status } from "../common/ui";
 import { couponPaths } from "@life/shared-api";
 import type { DeliveryCoupon } from "@life/shared-types";
 import { yuanFromFen } from "@life/shared-utils";
@@ -31,31 +31,37 @@ export function DeliveryCoupons({ shop }: { shop?: number }) {
     onError: (error) => notify(error.message),
     onSettled: () => client.invalidateQueries({ queryKey: ["delivery-coupons"] }),
   });
-  if (offers.isError) return <LoadError message="外卖券加载失败。" q={offers} />;
-  if (!offers.data?.length) return null;
+  // 商户页只省略已确认无券的区域，个人中心始终保留标题和查询结果。
+  if (shop && offers.isSuccess && !offers.data?.length) return null;
   return (
     <section>
       {!shop && <h2>我的外卖券</h2>}
-      {offers.data.map((c) => (
-        <article className="coupon" key={c.id}>
-          <div className="between">
-            <h3>{shop ? c.title || "本店外卖券" : [c.name, c.title].filter(Boolean).join(" · ")}</h3>
-            {c.state !== "NEW" && <span>{labels[c.state]}</span>}
-          </div>
-          <div className="price">满 ¥{yuanFromFen(c.minimum)} 减 ¥{yuanFromFen(c.discount)}</div>
-          <p className="muted">仅抵本店商品，每人限领一张，每单限用一张</p>
-          <p className="muted">{c.expires} 前有效（北京时间）</p>
-          {!signed ? (
-            <Link className="primary inline-block mt-3" to="/login" state={{ from: "/shops/" + shop }}>登录领取</Link>
-          ) : ["NEW", "AVAILABLE", "RETURNED"].includes(c.state) && (
-            <button className="primary mt-3" disabled={action.isPending} onClick={() => action.mutate(c)}>
-              {action.isPending && action.variables.id === c.id
-                ? action.variables.state === "NEW" ? "正在领取…" : "正在打开…"
-                : c.state === "NEW" ? "免费领取" : "去点餐"}
-            </button>
-          )}
-        </article>
-      ))}
+      <Status
+        q={offers}
+        errorMessage="外卖券加载失败。"
+        empty={!offers.data?.length ? "暂无外卖券" : ""}
+      >
+        {offers.data?.map((c) => (
+          <article className="coupon" key={c.id}>
+            <div className="between">
+              <h3>{shop ? c.title || "本店外卖券" : [c.name, c.title].filter(Boolean).join(" · ")}</h3>
+              {c.state !== "NEW" && <span>{labels[c.state]}</span>}
+            </div>
+            <div className="price">满 ¥{yuanFromFen(c.minimum)} 减 ¥{yuanFromFen(c.discount)}</div>
+            <p className="muted">仅抵本店商品，每人限领一张，每单限用一张</p>
+            <p className="muted">{c.expires} 前有效（北京时间）</p>
+            {!signed ? (
+              <Link className="primary inline-block mt-3" to="/login" state={{ from: "/shops/" + shop }}>登录领取</Link>
+            ) : ["NEW", "AVAILABLE", "RETURNED"].includes(c.state) && (
+              <button className="primary mt-3" disabled={action.isPending} onClick={() => action.mutate(c)}>
+                {action.isPending && action.variables.id === c.id
+                  ? action.variables.state === "NEW" ? "正在领取…" : "正在打开…"
+                  : c.state === "NEW" ? "免费领取" : "去点餐"}
+              </button>
+            )}
+          </article>
+        ))}
+      </Status>
     </section>
   );
 }

@@ -186,7 +186,11 @@ function Offers({ id }: { id: number }) {
         店铺优惠
       </h2>
       <DeliveryCoupons shop={id} />
-      <Status q={q} empty={!q.data?.length ? "暂无其他优惠券" : ""}>
+      <Status
+        q={q}
+        errorMessage="到店券加载失败。"
+        empty={!q.data?.length ? "暂无到店券" : ""}
+      >
         {q.data?.map((v) => (
           <div className="coupon" key={v.id}>
             <h3>{v.title}</h3>
@@ -335,9 +339,10 @@ export function ShopDetail() {
                   复制链接
                 </button>
               </div>
-              <Gallery grid images={s.images} title={s.name} />
-              <section className="split">
-                <div>
+              {/* 桌面并排展示照片与到店操作，手机按相同顺序阅读。 */}
+              <section className="shop-summary">
+                <Gallery grid images={s.images} title={s.name} />
+                <div className="shop-info">
                   <div className="between mb-3 flex-wrap">
                     <h2>到店信息</h2>
                     {s.services?.some(

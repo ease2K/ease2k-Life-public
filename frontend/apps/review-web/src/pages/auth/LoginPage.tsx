@@ -102,10 +102,12 @@ export function Login() {
         } else login.mutate(data);
       }}
     >
-      <img width="74" src="/favicon.svg" alt="ease2k" />
-      <h1>{resetting ? "设置或重置密码" : "登录 ease2k Review"}</h1>
+      <h1 className="row">
+        <img width="48" src="/favicon.svg" alt="" />
+        {resetting ? "设置或重置密码" : "登录 ease2k Review"}
+      </h1>
       {!resetting && (
-        <div className="row">
+        <div className="row login-method">
           {(["code", "password"] as const).map((tab) => (
             <button
               key={tab}

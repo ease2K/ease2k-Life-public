@@ -49,11 +49,11 @@ function Shell() {
             ease2k <span>Review</span>
           </Link>
           <CityPicker />
-          <Link className="search" to="/search" aria-label="搜索商户">
+          {pathname !== "/search" && <Link className="search" to="/search" aria-label="搜索商户">
             {/* 小屏保留搜索图标，为城市选择框留出空间。 */}
             <Search size={19} />
             <span>搜索商户</span>
-          </Link>
+          </Link>}
           <nav className="tabs" aria-label="主导航">
             <NavLink to="/">
               <Compass />

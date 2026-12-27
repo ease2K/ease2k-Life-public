@@ -65,6 +65,62 @@ class LauncherTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "5173"):
             life.preflight()
 
+    @patch.object(life.sys, "stderr")
+    @patch.object(life.sp, "run")
+    def test_review_schema(self, run, stderr):
+        # 模拟已迁移、缺索引和部分升级三种情况，防止表存在但列缺失时误报正常。
+        rows = {f"{kind}\t{table}\t{name}"
+                for kind, migrations in (("column", life.REVIEW_COLUMNS), ("index", life.REVIEW_INDEXES))
+                for tables in migrations.values() for table, names in tables.items() for name in names.split()}
+        values = {"MYSQL_PASSWORD": "sample-password", "MAIL_PASSWORD": "private"}
+        run.return_value.stdout = "\n".join(rows)
+        life.check_review_schema(values)
+        stderr.write.assert_not_called()
+        cmd = run.call_args.args[0]
+        self.assertIn("ease2k_life_review", cmd)
+        self.assertIn("-h127.0.0.1", cmd)
+        self.assertNotIn("sample-password", str(cmd))
+        self.assertNotIn("MAIL_PASSWORD", run.call_args.kwargs["env"])
+        self.assertNotRegex(run.call_args.kwargs["input"].upper(), r"ALTER|UPDATE|INSERT|DELETE|CREATE|DROP")
+        # 旧库可能同时缺少关注去重和统计索引，分别指明对应迁移。
+        rows.remove("index\ttb_follow\tuk_user_follow")
+        rows.remove("index\ttb_blog_like\tidx_like_created")
+        run.return_value.stdout = "\n".join(rows)
+        life.check_review_schema(values)
+        self.assertIn("follow-indexes.sql", str(stderr.write.call_args_list))
+        self.assertIn("analytics-indexes.sql", str(stderr.write.call_args_list))
+        rows.remove("column\ttb_voucher\tvalid_days")
+        rows.remove("column\ttb_voucher_order\tvoucher_title")
+        run.return_value.stdout = "\n".join(row for row in rows if "blog_like_outbox" not in row)
+        with self.assertRaises(ValueError) as error:
+            life.check_review_schema(values)
+        for name in ("voucher-trade.sql", "valid_days", "voucher_title", "blog-likes.sql", "blog_like_outbox"):
+            self.assertIn(name, str(error.exception))
+
+    @patch.object(life.sys, "stderr")
+    @patch.object(life.sp, "run", side_effect=FileNotFoundError)
+    def test_missing_mysql_client(self, run, stderr):
+        # 本机仅安装服务器时应提示未验证，仍可继续用 JDBC 启动。
+        life.check_review_schema({"MYSQL_PASSWORD": "sample-password"})
+        self.assertIn("未能检查", str(stderr.write.call_args_list))
+
+    def test_schema_only_on_backend_start(self):
+        # 前端和离线检查不依赖业务数据库，后端启动时在构建前拦截缺失迁移。
+        for action in ("frontend", "check", "backend", "start"):
+            with self.subTest(action=action), patch.object(life.sys, "argv", ["life.py", action]), patch.multiple(
+                    life, STATE=MagicMock(), config=MagicMock(), preflight=MagicMock(), local_keys=MagicMock(),
+                    build=MagicMock(), start=MagicMock(), check_review_schema=MagicMock()), patch.object(
+                    life.os, "umask"):
+                if action in ("backend", "start"):
+                    life.check_review_schema.side_effect = ValueError("缺失迁移")
+                    with self.assertRaisesRegex(ValueError, "缺失迁移"):
+                        life.main()
+                    life.build.assert_not_called()
+                    life.start.assert_not_called()
+                else:
+                    life.main()
+                    life.check_review_schema.assert_not_called()
+
     @patch.object(life.time, "sleep")
     @patch.object(life, "ready", return_value=True)
     @patch.object(life.sp, "Popen")

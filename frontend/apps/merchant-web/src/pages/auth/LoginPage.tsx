@@ -28,11 +28,11 @@ export function Login({ onLogin, expired }: { onLogin: (value: Session) => void;
   return (
     <main className="login">
       <div className="login-cover">
-        <Brand />
         <div className="login-cover-copy"><h2>统一管理后台</h2><p>管理商铺服务、门店经营与员工权限。</p></div>
       </div>
       <div className="login-body">
-        <form className="login-form" onSubmit={submit}>
+        <form className="login-form admin-entry" onSubmit={submit}>
+          <Brand />
           <div><h1>管理后台登录</h1><p>使用平台、店长或员工账号登录。</p></div>
           <fieldset disabled={operation.busy}>
             <Field label="管理账号"><input name="username" autoComplete="username" placeholder="输入管理账号" required /></Field>

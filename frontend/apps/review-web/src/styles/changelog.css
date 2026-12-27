@@ -54,6 +54,8 @@
   gap: 12px;
   line-height: 1.8;
   font-size: 15px;
+  /* 版本号和长标识符允许在词内折行，避免撑宽日期网格。 */
+  overflow-wrap: anywhere;
   color: #41434b;
 }
 .log-day li + li {
@@ -61,7 +63,7 @@
 }
 .log-day strong {
   margin-right: 10px;
-  color: #191919;
+  color: var(--life-ink);
   font-weight: 600;
 }
 .log-kind {

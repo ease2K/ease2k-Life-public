@@ -268,6 +268,11 @@ function Admin({ session, access, home, path, search, onLogout }: {
             <details className="account">
               <summary aria-label="员工账号菜单"><span className="account-name">{role} · {userName}</span><span className="avatar" aria-hidden="true">{userName?.charAt(0).toUpperCase() || '员'}</span><ChevronDown size={15} aria-hidden="true" /></summary>
               <div className="account-menu">
+                {/* 窄屏把低频日志移入账号菜单，保留营业状态和快捷导航。 */}
+                <button type="button" className="text-button account-changes" onClick={event => {
+                  event.currentTarget.closest('details')!.open = false
+                  setDialog('changes')
+                }}><History size={16} />更新日志</button>
                 <button type="button" className="text-button" onClick={(event) => { event.currentTarget.closest('details')!.open = false; setDialog('password') }}><KeyRound size={16} />修改密码</button>
                 <button type="button" className="text-button" onClick={signOut} disabled={logout.busy}><LogOut size={16} />{logout.busy ? '正在退出…' : '退出登录'}</button>
               </div>

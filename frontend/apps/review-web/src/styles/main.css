@@ -14,7 +14,7 @@
   --gap: 24px;
   font-family: "Inter Variable", "PingFang SC", "Noto Sans SC", sans-serif;
   font-size: 14px;
-  color: #191919;
+  color: var(--life-ink);
 }
 button,
 summary {
@@ -51,7 +51,7 @@ h2 {
   gap: 8px;
 }
 h3 {
-  font-weight: 500;
+  font-weight: 600;
   font-size: 15px;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -184,7 +184,7 @@ header {
   border-color: currentColor;
 }
 .homeCategories {
-  padding: 18px 0 14px;
+  padding: 16px 0 12px;
   border-bottom: 1px solid var(--line);
 }
 .sceneCategories,
@@ -225,14 +225,13 @@ header {
 }
 .sceneSubcategories {
   gap: 9px;
-  margin-top: 13px;
+  margin-top: 6px;
 }
 .sceneSubcategories a {
   flex: 0 0 auto;
-  padding: 6px 12px;
-  border-radius: 999px;
-  color: #62646b;
-  background: #f5f6f8;
+  padding: 7px 10px;
+  border-radius: var(--control-radius);
+  color: var(--life-muted);
   font-size: 13px;
 }
 .sceneSubcategories a:hover {
@@ -264,7 +263,7 @@ header {
 }
 .sortOptions [aria-pressed="true"] {
   color: var(--blue);
-  background: #eff6ff;
+  background: var(--life-selected);
   box-shadow: inset 0 0 0 1px currentColor;
   font-weight: 600;
 }
@@ -438,7 +437,7 @@ header {
   overflow-wrap: anywhere;
   left: 50%;
   transform: translateX(-50%);
-  background: #191919;
+  background: var(--life-ink);
   color: white;
   padding: 12px 20px;
   border-radius: 14px;
@@ -460,16 +459,16 @@ header {
   padding: 5px 5px 5px 18px;
   border: 1px solid var(--line);
   border-radius: 99px;
-  margin: 32px auto;
+  margin: 24px 0 16px;
 }
 .history {
   max-width: 720px;
-  margin: auto;
+  margin-inline: 0;
 }
 .history .pill:hover,
 .search:hover {
   color: var(--blue);
-  background: #eff6ff;
+  background: var(--life-selected);
 }
 .searchForm:focus-within {
   border-color: var(--blue);
@@ -769,7 +768,7 @@ textarea {
     --gap: 12px;
   }
   .wrap {
-    width: calc(100% - 32px);
+    width: calc(100% - 2 * var(--life-gutter));
   }
   h1 {
     font-size: 23px;
@@ -805,7 +804,11 @@ textarea {
     width: 100%;
     background: white;
     border-top: 1px solid var(--line);
-    justify-content: space-around;
+    /* 五个入口平分底栏，窄屏不叠加桌面导航的固定间距。 */
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+    justify-items: center;
     padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
   }
   .tabs a,
@@ -813,7 +816,8 @@ textarea {
     flex-direction: column;
     gap: 2px;
     font-size: 12px;
-    min-width: 56px;
+    width: min(100%, 56px);
+    min-width: 0;
     padding: 4px;
     border-radius: 16px;
   }
@@ -827,7 +831,7 @@ textarea {
     gap: 16px;
   }
   .homeCategories {
-    padding: 12px 0;
+    padding: 10px 0 4px;
   }
   .sceneCategories,
   .sceneSubcategories {
@@ -901,7 +905,7 @@ textarea {
   transition: color .16s ease, background-color .16s ease;
 }
 .tabs a.active:not(.create) {
-  background: #eff6ff;
+  background: var(--life-selected);
   color: var(--blue);
 }
 @media (min-width: 761px) {
@@ -909,7 +913,7 @@ textarea {
 }
 @media (hover: hover) {
   .pill:not(:disabled):hover, .more:enabled:hover {
-    background: #eff6ff;
+    background: var(--life-selected);
     color: var(--blue);
   }
 }
@@ -1001,7 +1005,7 @@ body:has(dialog[open]) {
 }
 .cityOptions button:hover,
 .cityOptions button[aria-pressed="true"] {
-  background: #eff6ff;
+  background: var(--life-selected);
   color: var(--blue);
 }
 @media (min-width: 761px) and (max-width: 1160px), (max-width: 480px) {
@@ -1037,7 +1041,7 @@ dialog.report-dialog {
   height: auto;
   padding: 24px;
   background: white;
-  color: #191919;
+  color: var(--life-ink);
   border-radius: var(--panel-radius);
 }
 .report-dialog form { display: grid; gap: 16px; }
@@ -1060,7 +1064,7 @@ dialog.report-dialog {
 }
 .profile-links a:hover, .profile-links [aria-current] {
   color: var(--blue);
-  background: #eff6ff;
+  background: var(--life-selected);
 }
 .profile-links [aria-current] { box-shadow: inset 0 0 0 1px var(--blue); }
 .voucher-code {
@@ -1090,3 +1094,84 @@ dialog.report-dialog {
   .uploads img { animation: photo-in 220ms ease-out; }
 }
 @keyframes photo-in { from { opacity: .3; } }
+
+/* 搜索页只保留可输入的搜索框，结果与筛选沿同一条左边线。 */
+.top .tabs { margin-left: auto; }
+.discovery { justify-content: flex-start; }
+.discovery > .link { margin-left: auto; }
+.shop-summary { display: grid; gap: 20px; margin-top: 18px; }
+.shop-info { overflow-wrap: anywhere; }
+.shop-info .row { flex-wrap: wrap; }
+.shop-info svg { width: 19px; }
+.shop-summary #offers { position: static; padding: 18px; }
+@media (min-width: 961px) {
+  .shop-summary {
+    grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr);
+    grid-template-rows: auto 1fr;
+    column-gap: var(--life-gutter);
+    align-items: start;
+  }
+  .shop-summary .gallery { grid-row: span 2; height: clamp(360px, 33vw, 460px); }
+  .shop-info { padding-top: 6px; }
+}
+@media (max-width: 760px) {
+  .homeCategories + section { margin-top: 16px; }
+  .discovery { flex-direction: row; align-items: center; gap: 8px; }
+  .discovery .sortOptions { order: 1; width: 100%; }
+  .discovery > .link { min-height: 36px; gap: 2px; font-size: 13px; }
+  .shopHeading + .cards { margin-top: 12px; }
+  .shop-summary .gallery { height: clamp(190px, 60vw, 340px); }
+  .shop-summary { margin-top: 12px; gap: 16px; }
+  .searchForm { margin-top: 16px; }
+  .tile .between { gap: 4px; }
+  .tile .rating { font-size: 13px; gap: 2px; }
+}
+
+/* 账号身份与签到共用头部，长昵称换行时保留设置入口。 */
+.profile-head {
+  display: grid;
+  gap: 20px;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--line);
+}
+.identity { min-width: 0; gap: 12px; }
+.identity > svg { width: 42px; height: 42px; color: var(--blue); }
+.profile-head a { flex: none; min-height: 44px; }
+.profile-head section { margin: 0; padding: 14px 16px; background: var(--life-selected); border-radius: var(--panel-radius); }
+.profile-head section h2, .account-settings .identity { font-size: 17px; }
+.profile-head section button { flex: none; background: white; color: var(--blue-hover); }
+.profile-head section .primary { background: var(--blue); color: white; }
+.profile-links a { background: white; padding: 12px 0; gap: 6px; }
+.profile-links { margin: 16px 0; }
+.account-settings .back { margin: 0; }
+.password-link, .sign-out { min-height: 48px; padding: 12px; }
+.password-link { border-block: 1px solid var(--line); }
+.password-link svg:last-child { margin-left: auto; }
+.sign-out { color: #a43137; justify-content: center; }
+.login-method { padding: 4px; background: var(--soft); border-radius: 12px; }
+.login-method button { flex: 1; border-radius: 9px; padding-inline: 6px; }
+.login-method [aria-pressed="true"] { background: white; box-shadow: 0 1px 4px #17233a1a; }
+.login label, .editor label { font-weight: 600; }
+.login input, .editor :is(input, textarea) { font-weight: 400; }
+.editor small, .editor .muted { font-size: 13px; font-weight: 400; color: var(--life-muted); }
+.editor > p { margin-top: -12px; }
+.editor .uploads label { color: var(--blue-hover); border: 1px dashed #96b5e9; background: var(--life-selected); }
+.editor .uploads label:only-child { grid-column: 1 / -1; aspect-ratio: auto; min-height: 104px; cursor: pointer; }
+@media (min-width: 761px) {
+  .profile-head { grid-template-columns: 1fr minmax(320px, 38%); align-items: center; }
+  .login { padding: 32px; border: 1px solid var(--line); border-radius: var(--panel-radius); }
+  .editor .form > .primary { justify-self: end; min-width: 160px; }
+}
+@media (max-width: 760px) {
+  .form, .editor { margin-block: 24px; gap: 16px; }
+  .profile-head { padding: 16px 0; gap: 12px; }
+  .profile-links a { font-size: 13px; }
+  .editor > p { margin-top: -8px; }
+  .otp-slots { gap: 3px; }
+}
+
+/* 紧凑状态栏仍保留完整文案，极窄屏可自然换行。 */
+@media (max-width: 480px) {
+  .voucher-tabs { gap: 4px; }
+  .voucher-tabs button { font-size: 13px; padding-inline: 7px; border-radius: 9px; }
+}

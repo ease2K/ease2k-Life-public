@@ -286,12 +286,15 @@ export default function CheckoutPage() {
     </View>
   )
 
+  const emptyCart = shopOpen.value && !loading.value && !error.value && !cartError.value && cartReady.value && !cartCount.value
   return (
     <View className="shell order-page ui-main">
       <View className="order-header">
-        <Button className="quiet control" disabled={submitting.value} onClick={() => goBack()}>
-          返回菜单
-        </Button>
+        {!emptyCart && (
+          <Button className="quiet control" disabled={submitting.value} onClick={() => goBack()}>
+            返回菜单
+          </Button>
+        )}
         <View className="ui-h1">确认订单</View>
       </View>
       {shopOpen.value && guestCart.value.length ? (
@@ -329,7 +332,8 @@ export default function CheckoutPage() {
           </Button>
         </View>
       ) : null}
-      {shopOpen.value && !loading.value && !error.value && !cartError.value && cartReady.value && !cartCount.value ? (
+      {/* 空购物袋保留正文入口，正常结算仍通过页头返回。 */}
+      {emptyCart ? (
         <View className="life-empty" role="status">
           购物袋还是空的
           <Button className="life-action control" onClick={() => Taro.reLaunch({ url: '/pages/index/index' })}>

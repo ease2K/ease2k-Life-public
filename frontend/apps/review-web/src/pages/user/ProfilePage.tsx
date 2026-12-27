@@ -7,6 +7,9 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   CalendarCheck,
+  ChevronRight,
+  KeyRound,
+  LogOut,
   Settings,
   UserCircle,
   Ticket,
@@ -137,44 +140,47 @@ export function Profile({ settings = false }: { settings?: boolean }) {
     },
     onError: (e) => notify(e.message),
   });
+  const IdentityTitle = settings ? "h2" : "h1";
   const identity = (
-    <h1 className="row">
+    <IdentityTitle className="row identity">
       {me.data?.icon ? (
         <Photo className="portrait" src={photos(me.data.icon)[0]} />
       ) : (
         <UserCircle />
       )}
       {me.data?.nickName || "个人中心"}
-    </h1>
+    </IdentityTitle>
   );
   if (settings)
     return (
-      <div className="form">
+      <div className="form account-settings">
         <Back />
         <h1>账户设置</h1>
         {identity}
-        <Link className="pill" to="/login" state={{ resetPassword: true }}>
-          设置或重置密码
+        <Link className="row password-link" to="/login" state={{ resetPassword: true }}>
+          <KeyRound size={18} />设置或重置密码<ChevronRight size={18} />
         </Link>
         <button
-          className="pill"
+          className="row sign-out"
           disabled={logout.isPending}
           onClick={() => logout.mutate()}
         >
-          退出登录
+          <LogOut size={18} />退出登录
         </button>
       </div>
     );
   return (
     <>
-      <section className="between">
-        {identity}
-        <Link className="row" to="/settings">
-          <Settings />
-          账户设置
-        </Link>
-      </section>
-      {signed && <DailySign />}
+      <div className="profile-head">
+        <div className="between">
+          {identity}
+          <Link className="row" to="/settings">
+            <Settings size={18} />
+            账户设置
+          </Link>
+        </div>
+        {signed && <DailySign />}
+      </div>
       <nav className="profile-links" aria-label="个人中心">
         {sections.map(({ key, label, icon: Icon }) => (
           <Link

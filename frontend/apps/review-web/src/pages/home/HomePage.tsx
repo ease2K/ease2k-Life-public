@@ -44,7 +44,7 @@ export function Home() {
     <>
       <Categories home />
       <section>
-        <div className="between shopHeading">
+        <div className="between shopHeading discovery">
           <h2>
             {nearby
               ? (city || "") + "附近商家"
