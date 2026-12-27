@@ -1,6 +1,16 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-27",
+    "items": [
+      {
+        "kind": "修复",
+        "tone": "fixed",
+        "text": "加入购物袋后，即使网络响应较慢，也不会误关新打开的商品详情或丢失重新选择的规格。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-26",
     "items": [
       {

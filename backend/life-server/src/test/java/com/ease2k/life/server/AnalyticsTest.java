@@ -72,7 +72,7 @@ class AnalyticsTest {
      */
     @Test
     void simultaneousMiss() throws Exception {
-        var cache = new AnalyticsCacheService(mock(StringRedisTemplate.class, RETURNS_DEEP_STUBS));
+        var cache = new AnalyticsCacheService(mock(StringRedisTemplate.class));
         var first = new java.util.concurrent.CompletableFuture<Map<String, Object>>();
         var entered = new java.util.concurrent.CountDownLatch(1);
         try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
@@ -81,17 +81,44 @@ class AnalyticsTest {
                 return first.orTimeout(5, java.util.concurrent.TimeUnit.SECONDS).join();
             }));
             assertThat(entered.await(3, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            // 先让一个等待者中断，后续正常请求仍须复用首个查询。
+            var canceled = pool.submit(() -> {
+                Thread.currentThread().interrupt();
+                assertThatThrownBy(() -> cache.get("todos", null, Map::of)).isInstanceOf(AnalyticsException.class);
+                return Thread.currentThread().isInterrupted();
+            });
+            assertThat(canceled.get(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             var waiter = new java.util.concurrent.FutureTask<>(() -> cache.get("todos", null, () -> {
                 throw new AssertionError("重复回源");
             }));
             var thread = Thread.ofPlatform().start(waiter);
             try {
                 org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(3))
-                        .until(() -> thread.getState() == Thread.State.WAITING);
+                        .until(() -> thread.getState() == Thread.State.TIMED_WAITING);
             } finally {
                 first.complete(Map.of("reports", 1));
             }
             assertThat(waiter.get()).isSameAs(owner.get());
         }
+    }
+
+    /**
+     * 不同周期的用户查询占满独立额度，概览仍可回源，退出后额度恢复。
+     */
+    @Test
+    void separateBudgets() {
+        var redis = mock(StringRedisTemplate.class);
+        when(redis.opsForValue()).thenThrow(new IllegalStateException());
+        var cache = new AnalyticsCacheService(redis);
+        var today = AnalyticsRange.resolve("TODAY", null, null, now);
+        var yesterday = today.previous();
+        var earlier = yesterday.previous();
+        // 嵌套不同键持有两个许可，无需依赖线程调度或延时。
+        var result = cache.get("users", today, () -> cache.get("users", yesterday, () -> {
+            assertThatThrownBy(() -> cache.get("users", earlier, Map::of)).isInstanceOf(AnalyticsException.class);
+            return cache.get("overview", today, () -> Map.of("ok", 1));
+        }));
+        assertThat(result).containsEntry("ok", 1);
+        assertThat(cache.get("users", earlier, () -> Map.of("ok", 2))).containsEntry("ok", 2);
     }
 }

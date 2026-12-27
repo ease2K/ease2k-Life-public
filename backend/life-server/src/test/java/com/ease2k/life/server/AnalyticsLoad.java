@@ -134,4 +134,56 @@ final class AnalyticsLoad {
             }
         }
     }
+
+    /**
+     * 四个独立缓存服务共享一个临时 Redis，同步制造跨实例冷启动和热读。
+     * @param service 统计服务
+     * @param redis 隔离缓存
+     * @param now 北京时间
+     * @throws Exception 报表、屏障或并发任务异常
+     */
+    static void cache(com.ease2k.life.server.analytics.PlatformAnalyticsService service,
+                      org.springframework.data.redis.core.StringRedisTemplate redis, java.time.LocalDateTime now)
+            throws Exception {
+        var end = now.toLocalDate().minusDays(1);
+        var json = new tools.jackson.databind.json.JsonMapper();
+        var nodes = java.util.stream.IntStream.range(0, 4)
+                .mapToObj(i -> new com.ease2k.life.server.analytics.AnalyticsCacheService(redis)).toList();
+        try (var pool = Executors.newFixedThreadPool(4)) {
+            for (String section : java.util.List.of("overview", "users")) {
+                int days = section.equals("users") ? 90 : 30;
+                var r = AnalyticsRange.resolve("CUSTOM", end.minusDays(days - 1L).toString(), end.toString(), now);
+                var reference = service.report(section, r);
+                reference.remove("generatedAt");
+                var expected = json.readTree(json.writeValueAsString(reference));
+                for (boolean cold : new boolean[]{true, false}) {
+                    var calls = new java.util.concurrent.atomic.AtomicInteger();
+                    long[] times = new long[40];
+                    for (int batch = 0; batch < 10; batch++) {
+                        String name = "bench:" + section + ":" + (cold ? batch : 9);
+                        var gate = new java.util.concurrent.CyclicBarrier(4);
+                        var tasks = nodes.stream().<Callable<Long>>map(node -> () -> {
+                            gate.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                            long start = System.nanoTime();
+                            var result = node.get(name, r, () -> {
+                                calls.incrementAndGet();
+                                return service.report(section, r);
+                            });
+                            long elapsed = System.nanoTime() - start;
+                            var copy = new java.util.LinkedHashMap<>(result);
+                            copy.remove("generatedAt");
+                            assertThat(json.readTree(json.writeValueAsString(copy))).isEqualTo(expected);
+                            return elapsed;
+                        }).toList();
+                        int i = 4 * batch;
+                        for (var future : pool.invokeAll(tasks)) times[i++] = future.get();
+                    }
+                    Arrays.sort(times);
+                    System.out.printf("CACHE %s cold=%s queries=%d P50=%.2fms P95=%.2fms%n",
+                            section, cold, calls.get(), times[19] / 1e6, times[37] / 1e6);
+                    assertThat(calls.get()).isEqualTo(cold ? 10 : 0);
+                }
+            }
+        }
+    }
 }

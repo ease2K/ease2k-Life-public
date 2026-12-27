@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.ease2k.life.user.dto.UserDTO;
 import com.ease2k.life.review.entity.Follow;
 import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.session.ResultHandler;
 
 import java.util.List;
 
@@ -29,10 +29,9 @@ public interface FollowMapper extends BaseMapper<Follow> {
     List<UserDTO> common(@Param("user") Long user, @Param("other") Long other);
 
     /**
-     * 查询笔记发布时需要投递的粉丝
-     * @param author 作者 ID
-     * @return 去重的收件人 ID
+     * 按唯一关注关系流式读取粉丝，不在应用中保留整份收件人列表。
+     * @param author 作者编号
+     * @param handler 逐行接收粉丝编号
      */
-    @Select("SELECT user_id FROM tb_follow WHERE follow_user_id = #{author}")
-    List<Long> fans(Long author);
+    void fans(@Param("author") Long author, ResultHandler<Long> handler);
 }

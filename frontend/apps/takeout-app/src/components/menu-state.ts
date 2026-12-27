@@ -1,3 +1,7 @@
+import type { Signal } from '@preact/signals-react'
+import type { MenuItem } from './menu'
+import type { addItem as addCartItem } from './order-state'
+
 // 营业状态未知时不能展示旧菜单，已打烊也不应提示网络异常。
 export function menuState(open: boolean | null, loading: boolean, failed: boolean, visible: number) {
   if (open === null) return loading ? 'checking' : 'unavailable'
@@ -17,4 +21,29 @@ export function searchMenu<T extends { name: string; description?: string; categ
     const text = [item.name, item.description].join(' ').toLowerCase()
     return words.every(word => text.includes(word))
   })
+}
+
+// 提交详情页当前选中的商品、口味和饮品。
+export async function addMenuSelection(
+  selectedItem: Signal<MenuItem | null>,
+  selectedOptions: Signal<string[]>,
+  selectedDrinks: Signal<string[]>,
+  addItem: typeof addCartItem,
+) {
+  const item = selectedItem.value
+  if (!item) return
+  // 每次打开详情或改选规格都会创建新数组，引用也能区分同一商品的两次打开。
+  const options = selectedOptions.value
+  const drinks = selectedDrinks.value
+  const added = await addItem(
+    item,
+    item.flavors.map((group, index) => ({
+      groupId: group.id,
+      value: options[index],
+    })),
+    drinks,
+  )
+  if (added && selectedItem.value === item && selectedOptions.value === options && selectedDrinks.value === drinks) {
+    selectedItem.value = null
+  }
 }

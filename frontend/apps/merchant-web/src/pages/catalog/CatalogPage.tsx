@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ImageOff, Plus, Search, Trash2, Upload } from 'lucide-react'
+import { stockText, stockUpdate, type Stock } from './stock'
 import { api } from '../../api'
 import type { Category, Flavor, Id, Product, SetmealDish } from '../../api'
 import { Confirm, dateText, ErrorNotice, Field, FormActions, Modal, money, PageState, Pagination, Status, Table, useOperation, usePage, useResource } from '../../components/common/ui'
@@ -11,7 +12,7 @@ const setmealDishesRequired = '请至少添加一道菜品。'
 const flavorOptionsRequired = '请填写完整的口味名称和可选项。'
 const imageFormatUnsupported = '请选择 JPEG 或 PNG 图片。'
 
-type Kind = 'dish' | 'setmeal'
+type Kind = Stock['kind']
 const names = { dish: '菜品', setmeal: '套餐' }
 
 function useCategories(type: number) {
@@ -19,14 +20,54 @@ function useCategories(type: number) {
   return useResource(load)
 }
 
-type Stock = { kind: Kind; productId: Id; available: number }
 const loadStock = (signal: AbortSignal) => api<Stock[]>('/merchant/stock', { signal })
+
+// 每次打开独立管理保存状态，避免上一次失败的提示带到其他商品。
+function StockEditor({ editing, latest, loading, error, reload, onClose }: {
+  editing: Stock & { name: string }; latest?: Stock; loading: boolean; error: string
+  reload: () => void; onClose: () => void
+}) {
+  const save = useOperation()
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const values = new FormData(event.currentTarget)
+    const body = stockUpdate(editing, latest, Number(values.get('available')), values.has('confirmed'))
+    if (!body) return
+    void save.run(async () => {
+      try {
+        await api('/merchant/stock', { method: 'PUT', body })
+      } finally {
+        // 失败也重新核对库存，刷新期间保留输入并撤销上次确认。
+        reload()
+      }
+    }, onClose)
+  }
+
+  return (
+    <Modal title={'调整库存 · ' + editing.name} onClose={onClose} busy={save.busy}>
+      <form onSubmit={submit}>
+        <Field label="可售份数（-1 不限量，0 售罄）"><input name="available" type="number" min="-1"
+          max="2147483647" step="1" required defaultValue={editing.available} /></Field>
+        <ErrorNotice message={save.error} />
+        {loading && <p role="status">正在核对库存…</p>}
+        {!loading && !latest && <ErrorNotice message={error || '未找到该商品的库存，请重新加载。'} retry={reload} />}
+        {latest && latest.available !== editing.available && (
+          <label className="checkbox" key={latest.available}>
+            <input type="checkbox" name="confirmed" required />
+            <span>库存已从「{stockText(editing.available)}」变为「{stockText(latest.available)}」，我已核对并确认调整为输入的数量。</span>
+          </label>
+        )}
+        <FormActions onClose={onClose} busy={save.busy} disabled={!latest} />
+      </form>
+    </Modal>
+  )
+}
 
 export function Catalog({ kind, canEdit, canStock }: { kind: Kind; canEdit: boolean; canStock: boolean }) {
   const title = names[kind]
   const stock = useResource(loadStock)
   const [editing, setEditing] = useState<Stock & { name: string }>()
-  const save = useOperation()
   const inventory = new Map(stock.data?.filter((item) => item.kind === kind).map((item) => [String(item.productId), item]))
   const list = usePage<Product>(`/${kind}/page`, {}, 'page', true)
   const categories = useCategories(kind === 'dish' ? 1 : 2)
@@ -89,7 +130,7 @@ export function Catalog({ kind, canEdit, canStock }: { kind: Kind; canEdit: bool
             <td>{row.categoryName || categories.data?.find((category) => String(category.id) === String(row.categoryId))?.name || '—'}</td>
             <td>{money(row.price)}</td>
             <td>{item ? <button disabled={!canStock} type="button" className="text-button" onClick={() => setEditing({ ...item, name: row.name })}>
-              {item.available < 0 ? '不限量' : item.available === 0 ? '售罄' : item.available + ' 份'}{canStock && ' · 调整'}
+              {stockText(item.available)}{canStock && ' · 调整'}
             </button> : '—'}</td><td><Status active={row.status === 1}>{row.status === 1 ? '起售' : '停售'}</Status></td>
             <td>{dateText(row.updateTime)}</td>
             <td>{canEdit ? <div className="row-actions">
@@ -105,25 +146,8 @@ export function Catalog({ kind, canEdit, canStock }: { kind: Kind; canEdit: bool
         )})}
       </Table>
       <ErrorNotice message={stock.error} retry={stock.reload} />
-      {canStock && editing && <Modal title={'调整库存 · ' + editing.name} onClose={() => setEditing(undefined)}>
-        <form onSubmit={(event) => {
-          event.preventDefault()
-          const available = Number(new FormData(event.currentTarget).get('available'))
-          // 提交页面读取的旧值，冲突后重新加载，防止覆盖并发订单。
-          void save.run(async () => {
-            try {
-              await api('/merchant/stock', { method: 'PUT', body: {
-                kind, productId: editing.productId, expected: editing.available, available,
-              } })
-            } finally { stock.reload() }
-          }, () => setEditing(undefined))
-        }}>
-          <Field label="可售份数（-1 不限量，0 售罄）"><input name="available" type="number" min="-1"
-            max="2147483647" step="1" required defaultValue={editing.available} /></Field>
-          <ErrorNotice message={save.error} />
-          <FormActions onClose={() => setEditing(undefined)} busy={save.busy} />
-        </form>
-      </Modal>}
+      {canStock && editing && <StockEditor editing={editing} latest={inventory.get(String(editing.productId))}
+        loading={stock.loading} error={stock.error} reload={stock.reload} onClose={() => setEditing(undefined)} />}
       <PageState {...list} total={list.data?.total} />
       {list.data && <Pagination {...list} total={list.data.total} />}
       {canEdit && confirmation && <Confirm {...confirmation} onClose={() => setConfirmation(undefined)} onDone={() => { setConfirmation(undefined); setSelected(new Set()); list.reload() }} />}

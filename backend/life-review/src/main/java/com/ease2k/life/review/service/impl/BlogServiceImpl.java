@@ -40,6 +40,10 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
     private final BlogLikeMapper likes;
     private final BlogLikeRanking ranking;
     private final FollowMapper follows;
+    // 控制每次流水线的命令和回复数量。容量默认关闭，保留原有历史消息。
+    private static final int FEED_BATCH = 256;
+    @org.springframework.beans.factory.annotation.Value("${review.feed.max-entries:0}")
+    private int feedLimit;
     private final ShopService shops;
     private final UserDirectory users;
     private final StringRedisTemplate redis;
@@ -71,19 +75,37 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
                 .setImages(images).setLiked(0).setComments(0);
         if (!save(blog)) throw new BlogException(SAVE_FAILED);
         // 投递失败时回滚笔记。跨存储部分写入的孤立 ID 会在读取时被过滤。
-        List<Long> fans = follows.fans(blog.getUserId());
-        if (!fans.isEmpty()) {
-            long timestamp = System.currentTimeMillis();
-            byte[] member = blog.getId().toString().getBytes(StandardCharsets.UTF_8);
-            redis.executePipelined((RedisCallback<Object>) connection -> {
-                for (Long fan : fans) {
-                    byte[] key = (FEED_KEY + fan).getBytes(StandardCharsets.UTF_8);
-                    connection.zSetCommands().zAdd(key, timestamp, member);
-                }
-                return null;
-            });
-        }
+        long timestamp = System.currentTimeMillis();
+        byte[] member = blog.getId().toString().getBytes(StandardCharsets.UTF_8);
+        List<Long> batch = new ArrayList<>(FEED_BATCH);
+        follows.fans(blog.getUserId(), row -> {
+            batch.add(row.getResultObject());
+            if (batch.size() == FEED_BATCH) {
+                deliver(batch, timestamp, member);
+                batch.clear();
+            }
+        });
+        if (!batch.isEmpty()) deliver(batch, timestamp, member);
         return blog.getId();
+    }
+
+    /**
+     * 同一笔记所有批次共用分数。启用容量限制时按排名从最旧端淘汰，同分沿用 Redis 字典序。
+     * @param fans 当前批次粉丝
+     * @param timestamp 发布时间毫秒
+     * @param member 笔记编号
+     */
+    private void deliver(List<Long> fans, long timestamp, byte[] member) {
+        redis.executePipelined((RedisCallback<Object>) connection -> {
+            for (Long fan : fans) {
+                byte[] key = (FEED_KEY + fan).getBytes(StandardCharsets.UTF_8);
+                connection.zSetCommands().zAdd(key, timestamp, member);
+                if (feedLimit > 0) {
+                    connection.zSetCommands().zRemRange(key, 0, -1L - feedLimit);
+                }
+            }
+            return null;
+        });
     }
 
     /**

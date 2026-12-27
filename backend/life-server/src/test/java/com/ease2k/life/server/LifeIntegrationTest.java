@@ -2035,6 +2035,9 @@ class LifeIntegrationTest {
                         @Autowired @Qualifier("takeoutSessions") SqlSessionFactory takeoutSessions) throws Exception {
         var now = java.time.LocalDateTime.now(com.ease2k.life.server.analytics.AnalyticsRange.ZONE);
         var window = com.ease2k.life.server.analytics.AnalyticsRange.resolve("LAST_30_DAYS", null, null, now);
+        if (Boolean.getBoolean("life.test.analytics-cache")) {
+            AnalyticsLoad.cache(analyticsService, redis, now);
+        }
         if (Boolean.getBoolean("life.test.analytics-reports")) {
             AnalyticsLoad.reports(analyticsService, now);
         }
@@ -2076,6 +2079,50 @@ class LifeIntegrationTest {
             java.util.Arrays.sort(cold);
             java.util.Arrays.sort(warm);
             System.out.printf("P38 %dd MockMvc P95 cold=%.2fms warm=%.2fms%n", days, cold[18] / 1e6, warm[18] / 1e6);
+        }
+    }
+
+    /**
+     * 在隔离 Redis 模拟旧持有者失去租约、失败释放与缓存命中。
+     */
+    @Test
+    void analyticsLease() {
+        var first = new com.ease2k.life.server.analytics.AnalyticsCacheService(redis);
+        var next = new com.ease2k.life.server.analytics.AnalyticsCacheService(redis);
+        String key = "life:analytics:v1:lease-test";
+        assertThatThrownBy(() -> first.get("lease-test", null, () -> {
+            throw new IllegalStateException("模拟回源失败");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(redis.hasKey(key)).isFalse();
+        var slow = first.get("lease-test", null, () -> {
+            // 强制本次测试键过期，后继先完成，旧持有者只能向本次请求返回自己的结果。
+            redis.delete(key);
+            next.get("lease-test", null, () -> java.util.Map.of("count", 2));
+            return java.util.Map.of("count", 1);
+        });
+        assertThat(slow).containsEntry("count", 1);
+        assertThat(next.get("lease-test", null, () -> {
+            throw new AssertionError("不应再次回源");
+        })).containsEntry("count", 2);
+    }
+
+    /**
+     * 在一次性 Redis 真实触发 WRONGTYPE，保留异类键。仅损坏的字符串允许安全重建。
+     */
+    @Test
+    void analyticsRecovery() {
+        var cache = new com.ease2k.life.server.analytics.AnalyticsCacheService(redis);
+        String name = "recovery";
+        String key = "life:analytics:v1:" + name;
+        redis.opsForHash().put(key, "other", "keep");
+        assertThat(cache.get(name, null, () -> java.util.Map.of("count", 1))).containsEntry("count", 1);
+        assertThat(redis.opsForHash().get(key, "other")).isEqualTo("keep");
+        redis.delete(key);
+        for (String raw : List.of("null", "{", "[]", "{}")) {
+            redis.opsForValue().set(key, raw);
+            assertThat(cache.get(name, null, () -> java.util.Map.of("count", 2))).containsEntry("count", 2);
+            assertThat(redis.getExpire(key)).isBetween(1L, 15L);
+            assertThat(cache.get(name, null, java.util.Map::of)).containsEntry("count", 2);
         }
     }
 }

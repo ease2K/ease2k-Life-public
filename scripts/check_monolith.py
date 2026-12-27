@@ -145,11 +145,11 @@ def check_blog_likes(mysql_port, redis_port, redis, query):
     # 混合请求和计数回滚是点赞死锁修复的回归场景，不能只核对总数。
     required = ("concurrentLikes", "concurrentToggles", "mixedLikeRequests",
                 "failedAdjustmentRollsBackRemoval", "databaseFallback",
-                "followAndDeliver", "followWithoutUserLock", "followReplayPreservesRecord",
+                "followAndDeliver", "followWithoutUserLock", "followReplayPreservesRecord", "feedBatches",
                 "mixedFollowRequests", "scrollTies")
     check_review(mysql_port, redis_port, "BlogControllerTest,BlogIntegrationTest",
                  {"review.BlogControllerTest": (2, ()),
-                  "review.BlogIntegrationTest": (20, required)})
+                  "review.BlogIntegrationTest": (21, required)})
     # 停止本轮缓存后重跑降级场景，不能复用在线阶段的同名报告。
     shutdown(redis)
     check_review(mysql_port, redis_port, "BlogIntegrationTest#databaseFallback",
@@ -161,7 +161,7 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--load", nargs="?", const="local", choices=("local", "redis"),
                        help="独立运行 HTTP 压测，默认开启本地菜单缓存，redis 组关闭本地缓存")
-    modes.add_argument("--analytics-load", nargs="?", const="indexed", choices=("baseline", "indexed", "reports"), help="在一次性双库验证统计和评论查询性能")
+    modes.add_argument("--analytics-load", nargs="?", const="indexed", choices=("baseline", "indexed", "reports", "cache"), help="在一次性双库验证统计和评论查询性能")
     modes.add_argument("--blog-likes", action="store_true", help="在临时库验证点赞迁移、并发与 Redis 停机降级")
     modes.add_argument("--voucher-trade", action="store_true", help="验证到店券交易与库存补偿")
     modes.add_argument("--seckill", action="store_true", help="在临时库验证秒杀并发、重放、补偿和恢复")
@@ -305,7 +305,7 @@ def main():
         diagnostic = []
         if args.analytics_load:
             isolated_sql({}, (ROOT / "scripts/analytics_load.sql").read_text(), True)
-            if args.analytics_load in ("indexed", "reports"):
+            if args.analytics_load in ("indexed", "reports", "cache"):
                 apply_indexes()
                 # 只读本次临时实例的统计页，估算二级索引空间成本。
                 print(isolated_sql({}, """
@@ -317,9 +317,9 @@ def main():
                                          'tb_voucher_order','tb_voucher_order_log','life_merchant_application')
                       AND index_name <> 'PRIMARY' ORDER BY table_name,index_name
                 """), flush=True)
-            if args.analytics_load == "reports":
+            if args.analytics_load in ("reports", "cache"):
                 isolated_sql({}, (ROOT / "scripts/analytics_buyers.sql").read_text(), True)
-                diagnostic.append("-Dlife.test.analytics-reports=true")
+                diagnostic.append(f"-Dlife.test.analytics-{args.analytics_load}=true")
             else:
                 diagnostic.append("-Dlife.test.analytics-load=true")
             test += "#analyticsPlans"
@@ -346,8 +346,8 @@ def main():
         if args.analytics_load:
             verify_report(report, previous, 1, ("analyticsPlans(SqlSessionFactory, SqlSessionFactory)",))
             return
-        verify_report(report, previous, 1 if args.load else 30, () if args.load else (
-            "voucherTrade(DataSource)", "analytics", "analyticsPlans(SqlSessionFactory, SqlSessionFactory)"))
+        verify_report(report, previous, 1 if args.load else 32, () if args.load else (
+            "voucherTrade(DataSource)", "analytics", "analyticsLease", "analyticsRecovery", "analyticsPlans(SqlSessionFactory, SqlSessionFactory)"))
         if args.mq:
             check_reconciliation(isolated_sql)
 

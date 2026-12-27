@@ -44,6 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.url=jdbc:mysql://127.0.0.1:${sale.test.port}/review_sale_test?serverTimezone=UTC",
         "spring.datasource.username=root", "spring.datasource.password=",
         "spring.data.redis.host=127.0.0.1", "spring.data.redis.port=${cache.test.port}", "spring.data.redis.password=",
+        "review.feed.max-entries=32",
         "review.blog-likes.initial-ms=3600000",
         "review.seckill.consumer=false", "review.email-hmac-secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "logging.level.com.ease2k.life.review=INFO"
@@ -710,5 +711,43 @@ class BlogIntegrationTest {
         mvc.perform(get("/blog/" + blog)).andExpect(jsonPath("$.data.comments").value(21));
         login(2);
         mvc.perform(put(like + "?liked=false")).andExpect(jsonPath("$.data").value(0));
+    }
+
+    /**
+     * 一次性库构造跨批次粉丝。用同一条笔记的投递分数和收件箱大小核对批次边界。
+     * @throws Exception 发布失败
+     */
+    @Test
+    void feedBatches() throws Exception {
+        var keys = java.util.stream.LongStream.rangeClosed(380001, 384097)
+                .mapToObj(id -> FEED_KEY + id).toList();
+        try {
+            sql.update("""
+                    INSERT INTO tb_follow(user_id,follow_user_id)
+                    WITH RECURSIVE seq(n) AS (SELECT 0 UNION ALL SELECT n+1 FROM seq WHERE n<64)
+                    SELECT 380001+a.n*65+b.n,1 FROM seq a CROSS JOIN seq b WHERE a.n*65+b.n<4097
+                    """);
+            // 只有首个收件箱超限，同分成员从最小字典序开始移除，其他收件人不受影响。
+            for (int i = 10; i < 42; i++) redis.opsForZSet().add(keys.getFirst(), "old" + i, 1);
+            long start = System.nanoTime();
+            long id = publish();
+            System.out.printf("FEED fans=4097 elapsed=%.2fms%n", (System.nanoTime() - start) / 1e6);
+            assertThat(redis.opsForZSet().zCard(keys.getFirst())).isEqualTo(32);
+            assertThat(redis.opsForZSet().score(keys.getFirst(), "old10")).isNull();
+            assertThat(redis.opsForZSet().score(keys.getFirst(), "old11")).isNotNull();
+            assertThat(redis.opsForZSet().zCard(keys.getLast())).isOne();
+            var scores = redis.executePipelined((org.springframework.data.redis.core.RedisCallback<Object>) connection -> {
+                for (String key : keys) {
+                    connection.zSetCommands().zScore(key.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                            Long.toString(id).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                return null;
+            });
+            assertThat(scores).hasSize(4097).doesNotContainNull().containsOnly(scores.getFirst());
+        } finally {
+            sql.update("DELETE FROM tb_follow WHERE user_id BETWEEN 380001 AND 384097 AND follow_user_id=1");
+            redis.delete(keys);
+            UserHolder.removeUser();
+        }
     }
 }

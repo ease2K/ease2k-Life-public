@@ -24,7 +24,7 @@ import {
 } from './order-state'
 import { fetchMenu, fetchShopStatus, formatPrice, shopStatusError, showShopClosed } from './menu'
 import type { Category, MenuItem } from './menu'
-import { menuState, searchMenu } from './menu-state'
+import { addMenuSelection, menuState, searchMenu } from './menu-state'
 import DeliveryPanel from './DeliveryPanel'
 
 // 菜单和弹层状态属于当前页面，购物袋与结算页共享。
@@ -118,17 +118,8 @@ export default function CustomerMenu() {
   }
 
   async function addSelectedItem() {
-    const item = selectedItem.value
-    if (!item || missingOption.value) return
-    const added = await addItem(
-      item,
-      item.flavors.map((group, index) => ({
-        groupId: group.id,
-        value: selectedOptions.value[index],
-      })),
-      selectedDrinks.value,
-    )
-    if (added) selectedItem.value = null
+    if (missingOption.value) return
+    await addMenuSelection(selectedItem, selectedOptions, selectedDrinks, addItem)
   }
 
   async function checkout() {
