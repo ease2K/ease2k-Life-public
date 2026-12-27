@@ -1,4 +1,3 @@
-import { View, Button, Text } from '@tarojs/components'
 import { useSignals } from '@preact/signals-react/runtime'
 import { formatPrice } from './menu'
 import { adjustQuantity, refreshingCart } from './order-state'
@@ -9,43 +8,43 @@ export default function CartLines({ lines, editable }: { lines: CartLine[]; edit
   useSignals()
 
   return (
-    <View className="cart-lines" aria-label="已选菜品">
+    <div className="cart-lines" aria-label="已选菜品">
       {lines.map((line) => (
-        <View className="cart-line" key={line.key}>
-          <View className="row-container">
-            <Text className="ui-strong">{line.name}</Text>
+        <div className="cart-line" key={line.key}>
+          <div className="row-container">
+            <span className="ui-strong">{line.name}</span>
             {line.displayFlavor || line.drink || line.options.length ? (
-              <View className="cart-options ui-p">
+              <div className="cart-options ui-p">
                 {line.displayFlavor || line.drink || line.options.map((option) => option.value).join('、')}
-              </View>
+              </div>
             ) : null}
-            <Text className="cart-unit">¥{formatPrice(line.unitPrice)}</Text>
-          </View>
+            <span className="cart-unit">¥{formatPrice(line.unitPrice)}</span>
+          </div>
           {editable ? (
-            <View className="quantity">
-              <Button
+            <div className="quantity">
+              <button
                 className="control"
                 disabled={refreshingCart.value}
                 aria-label={'减少' + line.name}
                 onClick={() => adjustQuantity(line.key, -1)}
               >
                 −
-              </Button>
-              <Text aria-label={'数量 ' + line.quantity}>{line.quantity}</Text>
-              <Button
+              </button>
+              <span aria-label={'数量 ' + line.quantity}>{line.quantity}</span>
+              <button
                 className="control"
                 disabled={refreshingCart.value}
                 aria-label={'增加' + line.name}
                 onClick={() => adjustQuantity(line.key, 1)}
               >
                 +
-              </Button>
-            </View>
+              </button>
+            </div>
           ) : (
-            <Text className="cart-unit">× {line.quantity}</Text>
+            <span className="cart-unit">× {line.quantity}</span>
           )}
-        </View>
+        </div>
       ))}
-    </View>
+    </div>
   )
 }

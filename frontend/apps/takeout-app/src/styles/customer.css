@@ -1,4 +1,4 @@
-:root, page {
+:root {
   color-scheme: light;
   font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   color: var(--ink);
@@ -19,7 +19,7 @@
   --corner-large: var(--life-panel-radius);
 }
 
-view, text, button, input, textarea, image, taro-view-core, taro-text-core, taro-button-core, taro-input-core, taro-textarea-core, taro-image-core {
+*, *::before, *::after {
   box-sizing: border-box;
 }
 
@@ -55,7 +55,7 @@ body {
   margin-inline: auto;
 }
 
-/* 统一 Taro 组件在网页中的默认间距。 */
+/* 统一原生按钮的默认间距。 */
 .control {
   width: auto;
   appearance: none;
@@ -69,9 +69,7 @@ body {
   cursor: pointer;
 }
 
-/* Taro H5 在可用按钮上也会保留 disabled="false"。 */
-.control:disabled,
-.control[disabled]:not([disabled="false"]) {
+.control:disabled {
   cursor: default;
   opacity: .5;
 }
@@ -110,6 +108,7 @@ body {
 }
 
 .brand-logo {
+  object-fit: contain;
   flex: none;
   width: 48px;
   height: 32px;
@@ -419,7 +418,7 @@ body {
   border-radius: 12px;
 }
 
-.customer-h5 :is(.primary, .details, .quantity .control):not([disabled]:not([disabled="false"])):active {
+.customer-h5 :is(.primary, .details, .quantity .control):not(:disabled):active {
   transform: scale(.96);
 }
 
@@ -469,7 +468,7 @@ body {
     linear-gradient(currentColor, currentColor) center / 4px 100% no-repeat;
 }
 
-.details.add-icon:hover:not([disabled]:not([disabled="false"])) {
+.details.add-icon:hover:not(:disabled) {
   --action-color: var(--primary-hover);
 }
 
@@ -537,12 +536,12 @@ body {
   transition: background-color .18s ease, transform .18s ease;
 }
 
-.primary:hover:not([disabled]:not([disabled="false"])) {
+.primary:hover:not(:disabled) {
   --action-color: var(--primary-hover);
 }
 
 /* 真正不可操作时用灰底区分，避免将禁用态误认成浅蓝色主按钮。 */
-.customer-h5 :is(.primary, .add-icon)[disabled]:not([disabled="false"]) {
+.customer-h5 :is(.primary, .add-icon):disabled {
   --action-color: #e2e8f0;
   color: #526175 !important;
   opacity: 1;
@@ -1159,7 +1158,7 @@ body {
     content: "";
   }
 
-  /* 只在购物袋内上下排列价格和件数，不改变其他 Taro 元素的布局。 */
+  /* 只在购物袋内上下排列价格和件数，不改变其他元素的布局。 */
   .mobile-bag-info {
     display: grid;
     gap: 2px;
@@ -1494,14 +1493,14 @@ body {
 .ui-small { font-size: .83em; }
 .control::after { border: 0; }
 .control { box-sizing: border-box; }
-page, body { font-size: 16px; }
-/* H5 的自定义元素默认占满整行，菜单按钮和金额需要按内容排版。 */
+body { font-size: 16px; }
+/* 菜单按钮和金额需要按内容排版。 */
 .customer-h5, .order-page { min-height: 100vh; background: var(--paper); }
 .tabs .tab, .dish-footer .details:not(.add-icon), .account-menu .quiet, .flavor-choice.control { width: auto; }
 .price.ui-strong { display: inline-flex; align-items: baseline; }
 .price .unit { display: inline; }
-/* 路由启动后会注入白底，画布要覆盖整个页面，内容仍由 shell 限宽。 */
-body .taro_router > .taro_page { background-color: var(--paper); }
+/* 页面内容限宽，根节点始终覆盖整个画布。 */
+#app { min-height: 100vh; background-color: var(--paper); }
 .dish-photo.ui-img { height: auto; }
 
 
@@ -1526,12 +1525,21 @@ body .taro_router > .taro_page { background-color: var(--paper); }
 .menu-search { display: flex; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--corner-small); margin-bottom: 10px; padding-inline: 12px; }
 .menu-search:focus-within { border-color: var(--primary); }
 .menu-search > :first-child { flex: 1; min-width: 0; height: 44px; font-size: 16px; }
-/* H5 的原生输入框比 Taro 外层矮，随容器居中，不影响多行备注和选择器。 */
-.menu-search taro-input-core,
-.order-field taro-input-core {
-  display: flex;
-  align-items: center;
+/* 单行控件使用浏览器原生行盒，保持文字垂直居中。 */
+.menu-search input {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  outline: none;
+  padding: 0;
+  line-height: normal;
 }
+.order-field input { line-height: normal; }
+.preview-trigger { display: block; width: 100%; }
+.photo-preview { max-width: 96vw; padding: 0; border: 0; background: transparent; }
+.photo-preview::backdrop { background: rgb(0 0 0 / 80%); }
+.photo-preview img { display: block; max-width: 94vw; max-height: 88vh; }
+.photo-preview button { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; background: #fff; font-size: 24px; }
 .menu-search .control { display: flex; align-items: center; width: auto; min-height: 40px; color: var(--primary); background: transparent; }
 .menu-matches { display: block; color: var(--muted); font-size: 13px; margin-bottom: 6px; }
 .detail-photo { cursor: zoom-in; }

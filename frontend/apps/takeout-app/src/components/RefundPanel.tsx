@@ -1,5 +1,3 @@
-import { Button, Input, Text, Textarea, View } from '@tarojs/components'
-import { useDidShow } from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { refundStates } from '@life/shared-types'
 import { appealRefund, applyRefund, errorMessage, getRefund } from '../api/customer'
@@ -36,7 +34,6 @@ export default function RefundPanel({ id }: { id: number }) {
     void load()
     return () => { sequence.current++ }
   }, [load])
-  useDidShow(() => { void load() })
 
   const appeal = data?.state === 'REJECTED'
   const canSubmit = reason.trim() && (appeal || (/^[0-9]{1,10}([.][0-9]{1,2})?$/.test(amount) &&
@@ -61,40 +58,47 @@ export default function RefundPanel({ id }: { id: number }) {
     await load()
   }
 
-  return <View className="order-panel">
-    <View className="row-container">
-      <Text className="ui-h2">售后退款</Text>
-      <Button className="quiet control" disabled={busy} onClick={() => void load()}>{busy ? '处理中…' : '刷新进度'}</Button>
-    </View>
-    {error ? <View className="life-error" role="alert">{error}</View> : data && <>
+  return <div className="order-panel">
+    <div className="row-container">
+      <span className="ui-h2">售后退款</span>
+      <button className="quiet control" disabled={busy} onClick={() => void load()}>{busy ? '处理中…' : '刷新进度'}</button>
+    </div>
+    {error ? <div className="life-error" role="alert">{error}</div> : data && <>
       {data.state && <>
-        <View className="ui-strong">{refundStates[data.state]} · ¥{Number(data.amount).toFixed(2)}</View>
-        <View className="order-note">{data.createdAt} · {data.reason}</View>
-        {data.merchantNote && <View className="order-note">商家 · {data.merchantAt} · {data.merchantNote}</View>}
-        {data.appeal && <View className="order-note">申诉 · {data.appealedAt} · {data.appeal}</View>}
-        {data.platformNote && <View className="order-note">平台 · {data.platformAt} · {data.platformNote}</View>}
+        <div className="ui-strong">{refundStates[data.state]} · ¥{Number(data.amount).toFixed(2)}</div>
+        <div className="order-note">{data.createdAt} · {data.reason}</div>
+        {data.merchantNote && <div className="order-note">商家 · {data.merchantAt} · {data.merchantNote}</div>}
+        {data.appeal && <div className="order-note">申诉 · {data.appealedAt} · {data.appeal}</div>}
+        {data.platformNote && <div className="order-note">平台 · {data.platformAt} · {data.platformNote}</div>}
       </>}
       {(!data.state || appeal) && (!editing ?
-        <Button className="quiet control" disabled={busy} onClick={() => {
+        <button className="quiet control" disabled={busy} onClick={() => {
           setAmount(Number(data.paid).toFixed(2))
           setReason('')
           setEditing(true)
-        }}>{appeal ? '申请平台介入' : '申请退款'}</Button>
-        : <View className="order-field">
+        }}>{appeal ? '申请平台介入' : '申请退款'}</button>
+        : <div className="order-field">
           {!appeal && <>
-            <Text className="ui-strong">退款金额（元）</Text>
-            <Input type="digit" value={amount} disabled={busy} onInput={event => setAmount(event.detail.value)} />
-            <Text className="order-note">最多 ¥{Number(data.paid).toFixed(2)}，可改为部分金额。每单只能申请一次，模拟退款不退券。</Text>
+            <span className="ui-strong">退款金额（元）</span>
+            <input inputMode="decimal" className="order-input" aria-label="退款金额" value={amount} disabled={busy} onChange={event => setAmount(event.currentTarget.value)} />
+            <span className="order-note">最多 ¥{Number(data.paid).toFixed(2)}，可改为部分金额。每单只能申请一次，模拟退款不退券。</span>
           </>}
-          <Textarea maxlength={300} disabled={busy} value={reason} placeholder={appeal ? '补充申诉理由' : '填写退款原因'}
-            onInput={event => setReason(event.detail.value)} />
-          <View className="row-container">
-            <Button className="quiet control" disabled={busy} onClick={() => setEditing(false)}>取消</Button>
-            <Button className="primary control" disabled={busy || !canSubmit} onClick={() => void submit()}>
+          <textarea
+            className="order-input order-remark"
+            aria-label={appeal ? '补充申诉理由' : '填写退款原因'}
+            placeholder={appeal ? '补充申诉理由' : '填写退款原因'}
+            maxLength={300}
+            disabled={busy}
+            value={reason}
+            onChange={event => setReason(event.currentTarget.value)}
+          />
+          <div className="row-container">
+            <button className="quiet control" disabled={busy} onClick={() => setEditing(false)}>取消</button>
+            <button className="primary control" disabled={busy || !canSubmit} onClick={() => void submit()}>
               {appeal ? '提交申诉' : '提交退款申请'}
-            </Button>
-          </View>
-        </View>)}
+            </button>
+          </div>
+        </div>)}
     </>}
-  </View>
+  </div>
 }

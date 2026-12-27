@@ -1,5 +1,4 @@
 import { yuanFromFen } from '@life/shared-utils'
-import Taro from '@tarojs/taro'
 import { endpoint } from '../api/platform'
 
 // 两端按同一接口读取菜品、套餐和分类。
@@ -58,22 +57,12 @@ interface Result<T> {
   data: T
 }
 
-function get<T>(path: string): Promise<T> {
-  return new Promise((resolve, reject) => {
-    Taro.request({
-      url: endpoint(path),
-      timeout: 10000,
-      success(response) {
-        const result = response.data as Result<T> | null
-        if (response.statusCode === 200 && result?.code === 1 && result.data != null) {
-          resolve(result.data)
-        } else {
-          reject(new Error(menuApiResponseInvalid))
-        }
-      },
-      fail: reject,
-    })
-  })
+// 超时覆盖响应体读取，避免弱网下菜单一直处于加载状态。
+async function get<T>(path: string): Promise<T> {
+  const response = await fetch(endpoint(path), { signal: AbortSignal.timeout(10_000) })
+  const result: Result<T> | null = await response.json()
+  if (response.status !== 200 || result?.code !== 1 || result.data == null) throw new Error(menuApiResponseInvalid)
+  return result.data
 }
 
 function parseFlavor(group: DishFlavor): FlavorGroup[] {
@@ -139,7 +128,7 @@ export async function fetchShopStatus() {
 export const shopStatusError = '暂时无法确认营业状态，请稍后重试。'
 
 export function showShopClosed() {
-  Taro.showModal({ title: '本店已打烊', content: '请在营业后再下单。', showCancel: false })
+  window.alert('本店已打烊，请在营业后再下单。')
 }
 
 export function formatPrice(cents: number) {

@@ -1,5 +1,3 @@
-import { Button, Text, Textarea, View } from '@tarojs/components'
-import { useDidShow } from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { OrderReview } from '@life/shared-types'
 import { errorMessage, getOrderReview, publishOrderReview } from '../api/customer'
@@ -35,7 +33,6 @@ export default function OrderFeedback({ id }: { id: number }) {
     void load()
     return () => { sequence.current++ }
   }, [load])
-  useDidShow(() => { void load() })
 
   async function publish() {
     if (pending.current || !rating || !content.trim()) return
@@ -52,36 +49,43 @@ export default function OrderFeedback({ id }: { id: number }) {
     }
   }
 
-  return <View className="order-panel">
-    <View className="ui-h2">订单评价</View>
-    {loading ? <View className="order-note">正在读取评价…</View>
-      : error ? <View className="life-error" role="alert"><Text>{error}</Text>
-        <Button className="quiet control" onClick={() => void load()}>重新查询</Button></View>
+  return <div className="order-panel">
+    <div className="ui-h2">订单评价</div>
+    {loading ? <div className="order-note">正在读取评价…</div>
+      : error ? <div className="life-error" role="alert"><span>{error}</span>
+        <button className="quiet control" onClick={() => void load()}>重新查询</button></div>
       : review ? <>
-        <View className="row-container"><Text className="ui-strong">{'★'.repeat(review.rating)} · 已购</Text>
-          <Text className="order-note">{review.createdAt}</Text></View>
-        <View className="ui-p" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{review.content}</View>
-        {review.reply && <View className="order-field">
-          <Text className="ui-strong">商家回复 · {review.repliedAt}</Text>
-          <View className="ui-p" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{review.reply}</View>
-        </View>}
+        <div className="row-container"><span className="ui-strong">{'★'.repeat(review.rating)} · 已购</span>
+          <span className="order-note">{review.createdAt}</span></div>
+        <div className="ui-p" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{review.content}</div>
+        {review.reply && <div className="order-field">
+          <span className="ui-strong">商家回复 · {review.repliedAt}</span>
+          <div className="ui-p" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{review.reply}</div>
+        </div>}
       </> : <>
-        <View className="row-container">
-          <View style={{ display: 'flex' }}>
-            {[1, 2, 3, 4, 5].map(star => <Button key={star} className="quiet control"
+        <div className="row-container">
+          <div style={{ display: 'flex' }}>
+            {[1, 2, 3, 4, 5].map(star => <button key={star} className="quiet control"
               aria-label={star + ' 星'} disabled={saving} onClick={() => setRating(star)}
-              style={{ padding: '0 6px', minWidth: 0, fontSize: '24px' }}>{star <= rating ? '★' : '☆'}</Button>)}
-          </View>
-          <Text className="order-note">{labels[rating]}</Text>
-        </View>
-        <View className="order-field">
-          <Textarea value={content} disabled={saving} maxlength={300} placeholder="说说口味、包装或配送体验"
-            onInput={event => setContent(event.detail.value)} />
-        </View>
-        <View className="order-note">评价将匿名公开，每单限评一次。请勿填写联系方式或地址。{content.length}/300</View>
-        <Button className="primary control" disabled={saving || !rating || !content.trim()} onClick={publish}>
+              style={{ padding: '0 6px', minWidth: 0, fontSize: '24px' }}>{star <= rating ? '★' : '☆'}</button>)}
+          </div>
+          <span className="order-note">{labels[rating]}</span>
+        </div>
+        <div className="order-field">
+          <textarea
+            className="order-input order-remark"
+            aria-label="订单评价内容"
+            placeholder="说说口味、包装或配送体验"
+            maxLength={300}
+            disabled={saving}
+            value={content}
+            onChange={event => setContent(event.currentTarget.value)}
+          />
+        </div>
+        <div className="order-note">评价将匿名公开，每单限评一次。请勿填写联系方式或地址。{content.length}/300</div>
+        <button className="primary control" disabled={saving || !rating || !content.trim()} onClick={publish}>
           {saving ? '正在发布…' : '发布评价'}
-        </Button>
+        </button>
       </>}
-  </View>
+  </div>
 }

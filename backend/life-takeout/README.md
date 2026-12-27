@@ -1,6 +1,6 @@
 # ease2k-Takeout
 
-![Java 21](https://img.shields.io/badge/Java-21-ED8B00) ![Spring Boot 4.2](https://img.shields.io/badge/Spring_Boot-4.2-6DB33F) ![React 18](https://img.shields.io/badge/React-18-087EA4) ![Taro 4.3.3](https://img.shields.io/badge/Taro-4.3.3-0066F5)
+![Java 21](https://img.shields.io/badge/Java-21-ED8B00) ![Spring Boot 4.2](https://img.shields.io/badge/Spring_Boot-4.2-6DB33F) ![React 18](https://img.shields.io/badge/React-18-087EA4) ![Vite 8.4.0](https://img.shields.io/badge/Vite-8.4.0-0066F5)
 
 ease2k-Takeout 是一套可以在浏览器中体验完整点餐流程的外卖系统。顾客用 H5 页面选餐下单，商家在 React 工作台实时接单、更新配送进度，并按日期查看营业额和热销商品。
 
@@ -34,7 +34,7 @@ ease2k-Takeout 是一套可以在浏览器中体验完整点餐流程的外卖�
 ```mermaid
 flowchart TB
     %% 将通知和缓存用途放入节点，避免长标签遮挡连线
-    H5["H5 顾客端<br/>React / Taro"]
+    H5["H5 顾客端<br/>React / Vite"]
     Admin["商家管理端 · React<br/>来单与催单通知"]
 
     API["Spring Boot<br/>业务接口<br/>定时处理超时订单"]
@@ -62,7 +62,7 @@ flowchart TB
 | 目录 | 职责 |
 | --- | --- |
 | [merchant-web](../../frontend/apps/merchant-web/) | React、TypeScript、Vite 实现的商家工作台 |
-| [takeout-app](../../frontend/apps/takeout-app/) | React 18、TypeScript、Taro 4.3.3 构建 H5 |
+| [takeout-app](../../frontend/apps/takeout-app/) | React 18、TypeScript、Vite 8.4.0 构建 H5 |
 | [takeout-service](takeout-service/) | HTTP 接口、业务服务、持久化实体、依赖实体的请求与响应对象、MyBatis Mapper、WebSocket 与定时任务 |
 | [takeout-common](takeout-common/) | 鉴权工具、配置属性、异常类型和通用返回结构 |
 | [takeout-model](takeout-model/) | 不依赖持久化实体的请求、响应与消息对象 |
@@ -148,7 +148,7 @@ npm run dev:h5
 
 ### 4. 顾客端构建
 
-顾客端使用 React 18 和 Taro 4.3.3，Node.js 要求为 22.12 或更高版本。在 `../../frontend/apps/takeout-app/` 下执行以下命令。构建产物输出到 `dist/build/h5/`，生产 H5 部署路径为 `/h5/`。
+顾客端使用 React 18 和 Vite 8.4.0，Node.js 要求为 22.12 或更高版本。在 `../../frontend/apps/takeout-app/` 下执行以下命令。构建产物输出到 `dist/build/h5/`，生产 H5 部署路径为 `/h5/`。
 
 ```bash
 npm run type-check

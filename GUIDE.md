@@ -293,7 +293,7 @@ P38 功能可直接运行在 P37 结构上。P38.2 增加查询索引，已按�
 
 手动构建时在 Life 根目录运行 `npm --prefix frontend ci`，再运行 `npm --prefix frontend test` 和 `npm --prefix frontend run build`。单端构建可分别使用 `build:review`、`build:review-admin`、`build:customer`、`build:admin`。锁文件采用嵌套安装，保留四端独立的 React 和 Vite 版本。
 
-统一入口使用当前 Taro Doctor 随包提供的本地校验规则，无需联网拉取配置规则。仍会校验项目配置。单独构建 H5 可在 frontend/apps/takeout-app 下运行 `node ../../../scripts/taro-local.cjs build --type h5`，加 `--watch` 启动开发服务。原项目 npm 脚本保留原有的联网校验行为。
+点餐端由 React DOM 渲染，在仓库根目录运行 `npm --prefix frontend run dev:takeout` 启动 Vite（127.0.0.1:5174）。运行 `npm --prefix frontend run build:customer` 检查类型并构建到 `frontend/apps/takeout-app/dist/build/h5/`。生产环境保留 `/h5/` 和原有哈希路由，`/user/` 请求仍走同源代理。
 
 ## 后端统一构建
 

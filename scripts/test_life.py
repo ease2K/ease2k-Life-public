@@ -147,7 +147,7 @@ class LauncherTest(unittest.TestCase):
         self.assertIn("5175", popen.call_args_list[3].args[0])
         self.assertIn("5176", popen.call_args_list[4].args[0])
         self.assertEqual(popen.call_args_list[4].kwargs["cwd"], life.FRONTEND / "apps/review-admin")
-        self.assertEqual(popen.call_args_list[2].args[0], life.taro("h5", watch=True))
+        self.assertEqual(popen.call_args_list[2].args[0], ["npm", "run", "dev:h5"])
 
     @patch.object(life, "maven", return_value="mvn")
     def test_independent_ports(self, maven):
@@ -205,10 +205,22 @@ class LauncherTest(unittest.TestCase):
                 self.assertEqual(run.call_count, 3)
 
     def test_local_schema(self):
-        # 无效配置仍必须失败，避免离线模式意外取消配置校验。
-        life.run(life.ROOT, "node", "-e",
-                 "require('./scripts/taro-local.cjs')({}).then(r => { if (r.isValid) process.exit(1) })")
-
+        # 通过真正的 Vite 配置解析检查 H5 部署目录和本地代理，配置无效时必须报错。
+        life.run(life.WEB["customer"][0], "node", "--input-type=module", "-e", """
+            import assert from 'node:assert/strict'
+            import { resolve } from 'node:path'
+            import { resolveConfig } from 'vite'
+            const build = await resolveConfig({}, 'build')
+            assert.equal(build.base, '/h5/')
+            assert.equal(resolve(build.root, build.build.outDir), resolve('dist/build/h5'))
+            const dev = await resolveConfig({}, 'serve')
+            assert.equal(dev.base, '/')
+            assert.equal(dev.server.port, 5174)
+            assert.equal(dev.server.strictPort, true)
+            assert.equal(dev.server.host, '127.0.0.1')
+            assert.equal(dev.server.proxy['/user/'].target, 'http://127.0.0.1:8080')
+            await assert.rejects(resolveConfig({ configFile: false, mode: 'local' }, 'build'), /local/)
+        """)
 
     @patch.object(life, "ready", return_value=True)
     @patch.object(life.sp, "Popen")
