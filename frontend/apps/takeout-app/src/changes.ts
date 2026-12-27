@@ -4,6 +4,11 @@ export const changes = [
     "date": "2026-12-27",
     "items": [
       {
+        "kind": "优化",
+        "tone": "improved",
+        "text": "订单详情分开排列退款操作，增大评分按钮间距，小屏下评分说明自动换行。"
+      },
+      {
         "kind": "重构",
         "tone": "changed",
         "text": "点餐、结算和订单页改用浏览器原生控件，支持键盘选择和查看商品大图。"
