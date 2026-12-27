@@ -124,7 +124,7 @@ function Detail({ id, close }: { id: string; close: () => void }) {
             {notice}
           </p>
         )}
-        <Status q={q}>
+        <Status q={q} errorMessage="到店券订单详情加载失败。">
           {o && (
             <>
               <strong>
@@ -292,7 +292,7 @@ export function MyOrders() {
   return (
     <section id="orders">
       <h2>我的到店券订单</h2>
-      <div className="flex flex-wrap gap-2 my-3">
+      <div className="voucher-tabs flex flex-wrap gap-2 my-3">
         {[0, 1, 2, 3, -1].map((n) => (
           <button
             key={n}
@@ -306,7 +306,11 @@ export function MyOrders() {
           </button>
         ))}
       </div>
-      <Status q={q} empty={!q.data?.length ? "暂无优惠券订单" : ""}>
+      <Status
+        q={q}
+        errorMessage="到店券订单加载失败。"
+        empty={!q.data?.length ? "暂无到店券订单" : ""}
+      >
         {q.data?.map((o) => (
           <article className="coupon" key={o.id}>
             <div className="between">

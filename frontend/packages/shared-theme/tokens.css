@@ -1,5 +1,10 @@
 /* 共享品牌色、圆角与操作反馈，各应用保留语义变量。 */
 :root {
+  --life-ink: #17233a;
+  --life-muted: #536176;
+  --life-line: #d8dfea;
+  --life-selected: #eff6ff;
+  --life-gutter: clamp(16px, 4vw, 48px);
   --life-primary: #2563eb;
   --life-primary-hover: #174fc9;
   --life-canvas: #f7f8fa;
@@ -15,7 +20,7 @@
   flex-wrap: wrap;
   gap: 8px 12px;
   min-width: 0;
-  color: #536176;
+  color: var(--life-muted);
   font-size: 14px;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -77,5 +82,5 @@
 }
 .life-action::after { border: 0; }
 .life-action:focus-visible { outline: 3px solid var(--life-primary); outline-offset: 2px; }
-.life-action:enabled:hover, .life-action:active { background: #eff6ff; }
+.life-action:enabled:hover, .life-action:active { background: var(--life-selected); }
 .life-action:disabled { opacity: .6; cursor: default; }

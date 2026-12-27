@@ -266,14 +266,12 @@ export default function CustomerMenu() {
           <View className="ordering-layout">
             <View className="menu" aria-labelledby="menu-heading">
               <View className="section-heading">
-                <View className="ui-h2" id="menu-heading">
-                  菜单
+                <View className="ui-h2" id="menu-heading">菜单</View>
+                <View className="menu-search">
+                  <Input value={keyword.value} placeholder="搜索菜品或套餐" aria-label="搜索本店商品"
+                    confirmType="search" maxlength={80} onInput={event => { keyword.value = event.detail.value }} />
+                  {keyword.value && <Button className="control" onClick={() => { keyword.value = '' }}>清除</Button>}
                 </View>
-              </View>
-              <View className="menu-search">
-                <Input value={keyword.value} placeholder="搜索本店菜品、套餐或描述" aria-label="搜索本店商品"
-                  confirmType="search" maxlength={80} onInput={event => { keyword.value = event.detail.value }} />
-                {keyword.value && <Button className="control" onClick={() => { keyword.value = '' }}>清除</Button>}
               </View>
               {keyword.value.trim() && phase.value === 'ready' &&
                 <View role="status" className="menu-matches">找到 {filteredMenu.value.length} 件商品</View>}

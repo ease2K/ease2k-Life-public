@@ -1,19 +1,19 @@
 :root {
   font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  color: #17233a;
+  color: var(--life-ink);
   background: var(--canvas);
   font-synthesis: none;
   --navy: #172644;
   --primary: var(--life-primary);
   --primary-hover: var(--life-primary-hover);
-  --primary-soft: #eff6ff;
+  --primary-soft: var(--life-selected);
   --nav-text: #394763;
   --canvas: var(--life-canvas);
   --surface-subtle: #f0f4fa;
   --success: #086253;
   --success-soft: #e5f4ef;
-  --muted: #536176;
-  --border: #d8dfea;
+  --muted: var(--life-muted);
+  --border: var(--life-line);
   --control-border: #aebacd;
   --surface: #fff;
   --danger: #a43137;
@@ -61,7 +61,7 @@ svg { flex-shrink: 0; }
 .success-text { color: var(--success); }
 .service-note { color: var(--muted); padding: 26px 20px; text-align: center; }
 
-.brand { display: flex; align-items: center; gap: 5px; color: #191919; white-space: nowrap; font-size: 21px; font-weight: 500; letter-spacing: -.05em; }
+.brand { display: flex; align-items: center; gap: 5px; color: var(--life-ink); white-space: nowrap; font-size: 21px; font-weight: 500; letter-spacing: -.05em; }
 .brand strong { font-weight: 750; }
 .brand img { width: 52px; height: 52px; flex: none; }
 
@@ -69,7 +69,7 @@ svg { flex-shrink: 0; }
 .login-cover {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 48px;
   min-height: 530px;
   padding: clamp(26px, 3.3vw, 58px);
@@ -78,17 +78,14 @@ svg { flex-shrink: 0; }
     url('../assets/login-takeout.webp') center / cover var(--navy);
   --corner: 22px;
 }
-/* 照片上增加白色衬底，保留标志的原色与透明边。 */
-.login-cover .brand { align-self: flex-start; padding: 0 16px 0 8px; background: var(--surface); border-radius: var(--panel-radius); font-size: clamp(22px, 2vw, 28px); }
 .login-cover h2 { font-size: clamp(24px, 3vw, 40px); }
 .login-cover p { margin-top: 8px; font-size: 16px; }
 .login-body { display: grid; place-items: center; padding: 48px clamp(24px, 5vw, 86px); }
-.login-form { display: grid; gap: 26px; width: min(100%, 480px); }
+.login-form { display: grid; gap: 20px; }
 .login-form fieldset { gap: 20px; }
-.login-form h1 { margin-bottom: 10px; font-size: clamp(32px, 4vw, 52px); }
+.login-form h1 { margin-bottom: 6px; }
 .login-form p { color: var(--muted); font-size: 16px; }
-.login-form input { min-height: 50px; }
-.login-submit { justify-content: space-between; min-height: 52px; font-size: 16px; }
+.login-submit { justify-content: center; font-size: 16px; }
 .password-field { display: block; position: relative; }
 .password-field input { padding-right: 48px; }
 .password-field button { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); }
@@ -366,15 +363,10 @@ dialog::backdrop { background: #17264488; }
   .dashboard-grid { grid-auto-flow: row; }
   .dashboard-grid > .panel + .panel { border-inline-start: 0; border-block-start: 1px solid var(--border); }
   .report-grid { grid-template-columns: 1fr; }
-  .login { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; padding: 12px; }
-  .login-cover { min-height: clamp(162px, 42vw, 245px); padding: 18px 20px; gap: 24px; background-position: center, center 60%; --corner: 16px; }
-  .login-cover .brand { font-size: 18px; padding-right: 12px; }
-  .login-cover .brand img { width: 40px; height: 40px; }
-  .login-cover h2 { font-size: 23px; }
-  .login-cover p { display: none; }
-  .login-body { align-items: start; padding: 30px 12px 24px; }
-  .login-form { gap: 22px; }
-  .login-form h1 { font-size: 32px; }
+  .login { display: grid; grid-template-columns: 1fr; padding: 20px; }
+  .login-cover { display: none; }
+  .login-body { padding: 0; }
+
 }
 
 @media (max-width: 640px) {
@@ -478,7 +470,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 }
 
 /* 汇总数字与表格共用等宽数字，窄屏允许指标换行。 */
-.counts.performance { gap: 12px 32px; padding-bottom: 12px; font-variant-numeric: tabular-nums; }
+.counts.performance {
+  display: grid; grid-template-columns: 1.4fr repeat(4, minmax(0, 1fr));
+  gap: 12px; align-items: center; padding-bottom: 12px; font-variant-numeric: tabular-nums;
+}
+.performance li { min-width: 0; overflow-wrap: anywhere; }
+.performance li:first-child { background: var(--primary-soft); padding: 12px; border-radius: var(--control-radius); }
 .performance li:first-child strong { color: var(--primary); }
 .revenue-share { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
 .revenue-share meter { width: 96px; }
@@ -508,9 +505,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
   .voucher-desk .section-heading h3 { width: 100%; }
 }
 @media (max-width: 470px) {
-  .topbar { align-items: flex-start; }
-  .topbar-title, .topbar-tools { width: 100%; }
-  .topbar-tools { justify-content: space-between; }
+  .topbar { padding: 6px 8px; min-height: 56px; }
+  .topbar-title, .topbar-tools { gap: 2px; }
+  .topbar .account { padding: 0; border: 0; }
+  .topbar .account summary { gap: 0; }
+  .topbar .account summary svg { display: none; }
+  .store-button .status, .topbar-tools > .status { padding-inline: 3px; font-size: 12px; }
 }
 
 /* 详情保留列表背景，确认类操作继续使用居中弹窗。 */
@@ -530,3 +530,43 @@ dialog.detail-drawer {
 
 .image-field { flex-wrap: wrap; border: 1px dashed var(--control-border); border-radius: var(--control-radius); padding: 14px; }
 .image-field[data-dragging=true] { background: var(--primary-soft); border-color: var(--primary); }
+
+.directory-list .shop-filters { padding: 16px; }
+.order-tabs select { display: none; }
+@media (max-width: 640px) {
+  .directory-list .shop-filters { padding: 12px; }
+  .order-tabs { align-items: center; gap: 4px; padding-block: 6px; }
+  .order-tabs button[data-priority=false] { display: none; }
+  .order-tabs select { display: block; margin-left: auto; max-width: 100%; font-size: 14px; padding: 6px; }
+  .order-tabs button:not(.text-button) { padding-inline: 5px; }
+  .order-tabs small { margin-left: 3px; }
+  .topbar-tools .changes-trigger { display: none; }
+}
+@media (max-width: 380px) {
+  .order-tabs button[data-priority=true]:first-child { display: none; }
+}
+@media (min-width: 641px) {
+  .account-menu .account-changes { display: none; }
+}
+
+/* 商户与平台沿用同一组经营指标，窄屏金额独占一行。 */
+@media (max-width: 1060px) {
+  .counts.performance { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .performance li:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .reports .toolbar form.filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .reports .filters .field { grid-column: span 2; }
+  .reports .filters input { min-width: 0; width: 100%; padding-inline: 4px; font-size: 14px; }
+  .reports .filters button { padding-inline: 2px; font-size: 13px; gap: 2px; }
+  .reports .filters button svg { display: none; }
+  .reports .toolbar { gap: 8px; padding-block: 12px; }
+  .report-grid .legend { gap: 6px 12px; }
+  .report-grid .trend { height: 170px; }
+}
+
+.report-period {
+  display: flex; flex-wrap: wrap; gap: 4px 12px;
+  padding: 0 16px 14px; font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.report-period strong { color: #85500d; }

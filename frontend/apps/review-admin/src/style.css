@@ -1,9 +1,9 @@
 * { box-sizing: border-box }
 :root {
   font: 14px/1.55 Inter, "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
-  color: #192339;
-  --line: #e3e8f0;
-  --muted: #596980;
+  color: var(--life-ink);
+  --line: var(--life-line);
+  --muted: var(--life-muted);
   --blue: var(--life-primary-hover);
   font-variant-numeric: tabular-nums;
 }
@@ -16,7 +16,7 @@ button, input, select, textarea {
   color: inherit;
   font: inherit;
   border: 1px solid #ccd5e1;
-  border-radius: 8px;
+  border-radius: var(--life-control-radius);
   background: white;
   padding: 9px 13px;
   min-width: 0;
@@ -49,8 +49,7 @@ input[type=checkbox] { accent-color: var(--blue); width: 17px; height: 17px }
   padding: 24px;
   background: var(--life-canvas);
 }
-.entry section { width: min(100%, 416px); padding: 36px; border: 1px solid var(--line); background: white; border-radius: 18px }
-.entry h1 { margin: 26px 0 20px }
+.entry h1 { margin: 20px 0 }
 .entry p { margin-bottom: 18px }
 .entry button { min-height: 46px }
 .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100dvh }
@@ -61,17 +60,17 @@ nav a { padding: 9px 16px; border-radius: 9px; color: #35435c }
 nav a:hover { background: white }
 nav a[aria-current], .tabs [aria-pressed=true] { background: #e2ecff; color: var(--blue) }
 .account { margin-top: auto; gap: 4px; padding: 18px 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere }
-.account strong { color: #192339; font-size: 15px }
+.account strong { color: var(--life-ink); font-size: 15px }
 .account button { margin-top: 14px }
-.shell main { width: 100%; max-width: 1440px; min-width: 0; padding: 40px clamp(24px, 4vw, 72px); margin: 0 auto }
+.shell main { width: 100%; max-width: 1440px; min-width: 0; padding: 28px var(--life-gutter); margin: 0 auto }
 /* 固定管理入口，长导航独立滚动。 */
 .shell > aside { position: sticky; top: 0; height: 100dvh; overflow: auto; padding: 24px 16px; gap: 18px }
-header { margin-bottom: 28px }
+header { margin-bottom: 20px }
 .password { max-width: 400px }
 .filters, .tabs { flex-wrap: wrap; gap: 12px; align-items: end }
 .filters label:first-child { flex: 2 1 210px }
 .filters label { flex: 1 1 120px; min-width: 0 }
-.summary { justify-content: space-between; margin: 28px 0 12px }
+.summary { justify-content: space-between; margin: 16px 0 8px }
 .summary button, .link, .danger, .tabs button { border: 0; padding: 7px 10px; color: var(--muted) }
 .link { color: var(--blue) }
 .danger { color: #b42332 }
@@ -167,7 +166,7 @@ dialog code { font-size: 16px; user-select: all }
   .review-desk .actions { bottom: -28px; border-top: 1px solid var(--line); }
   .review-queue { display: grid; gap: 8px; align-content: start; padding: 20px; background: var(--life-canvas); }
   .review-queue button { display: block; width: 100%; text-align: left; white-space: normal; border-color: transparent; }
-  .review-queue button[aria-current] { background: #eff6ff; border-color: var(--blue); color: var(--blue); opacity: 1; }
+  .review-queue button[aria-current] { background: var(--life-selected); border-color: var(--blue); color: var(--blue); opacity: 1; }
   .review-queue button strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 }
 @media (max-width: 560px) {
@@ -175,4 +174,20 @@ dialog code { font-size: 16px; user-select: all }
   .review-row > div:last-child { display: flex; justify-content: space-between; align-items: center; }
   .summary, footer { flex-wrap: wrap; gap: 8px; }
   .summary button, .tabs button { min-height: 40px; }
+}
+
+/* 商铺筛选和结果工具之间保持紧凑，避免首条记录落到屏幕下半部。 */
+@media (max-width: 640px) {
+  .shop-filters + .summary { margin-block: 8px 0; }
+  .shell main { padding-top: 14px; }
+  .filters { gap: 8px; }
+  .filters :is(input, select, button) { min-height: 44px; }
+}
+
+/* 极窄屏优先保留完整退出操作，保留品牌文字。 */
+@media (max-width: 370px) {
+  aside .brand { font-size: 14px; }
+  aside .brand img { display: none; }
+  .shell > aside { gap: 4px; padding-inline: 6px; }
+  aside .account button { gap: 4px; padding-inline: 5px; }
 }

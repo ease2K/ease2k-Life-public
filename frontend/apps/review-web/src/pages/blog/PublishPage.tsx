@@ -201,10 +201,10 @@ export function Publish() {
               </label>
             )}
           </div>
-          <p className="muted mt-2">可拖入 JPG、PNG、WebP，长按左上角手柄排序，首图为封面</p>
+          <p className="muted mt-2">首图为封面，长按手柄排序。支持 JPG、PNG、WebP</p>
         </div>
         <label>
-          标题
+          <span className="between">标题<small>{title.length} / 255</small></span>
           <input
             name="title" value={title} onChange={event => setTitle(event.target.value)}
             maxLength={255}
@@ -213,7 +213,7 @@ export function Publish() {
           />
         </label>
         <label>
-          正文
+          <span className="between">正文<small>{content.length} / 2048</small></span>
           <textarea
             name="content" value={content} onChange={event => setContent(event.target.value)}
             rows={6}

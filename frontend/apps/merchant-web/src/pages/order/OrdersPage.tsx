@@ -129,6 +129,12 @@ export function Orders({ initialStatus, initialOrderId, process, cancel }: {
     3: counts.data?.confirmed,
     4: counts.data?.deliveryInProgress,
   }
+  // 手机下拉与桌面标签共用筛选逻辑，切换布局时保持订单状态。
+  function selectStatus(value: string) {
+    setNotice('')
+    setStatus(value)
+    list.filter(orderQuery(filters, value))
+  }
   const filterCount = Number(Boolean(filters.phone)) + Number(Boolean(filters.beginTime || filters.endTime))
 
   const filtered = Boolean(status || filters.number || filterCount)
@@ -137,10 +143,15 @@ export function Orders({ initialStatus, initialOrderId, process, cancel }: {
     <section className="panel order-list">
       <div className="tabs order-tabs" aria-label="订单状态">
         {[['', '全部订单'], ...Object.entries(orderStatuses)].map(([value, label]) => (
-          <button key={value} type="button" aria-pressed={status === value} onClick={() => { setNotice(''); setStatus(value); list.filter(orderQuery(filters, value)) }}>
+          <button key={value} type="button" data-priority={['', '2', '3'].includes(value)} aria-pressed={status === value} onClick={() => selectStatus(value)}>
             {label}{countMap[value] != null && <small>{countMap[value]}</small>}
           </button>
         ))}
+        <select aria-label="切换订单状态" value={status} onChange={event => selectStatus(event.target.value)}>
+          <option value="">全部状态</option>
+          {Object.entries(orderStatuses).map(([value, label]) =>
+            <option key={value} value={value}>{label}{countMap[value] != null ? ' ' + countMap[value] : ''}</option>)}
+        </select>
       </div>
       <div className="toolbar">
         <form className={`filters order-filters${filterOpen ? ' filters-open' : ''}`} onSubmit={search} onReset={(event) => { event.preventDefault(); clearFilters(status) }}>

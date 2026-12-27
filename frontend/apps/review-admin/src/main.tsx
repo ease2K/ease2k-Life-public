@@ -115,7 +115,7 @@ function App() {
   }
 
   if (!session || !access) return <main className="entry">
-    <section><Brand /><h1>点评管理端</h1>
+    <section className="admin-entry"><Brand /><h1>点评管理端</h1>
       {error && <p className="life-error" role="alert">{error}</p>}
       {session ? error ? <div className="actions">
         <button onClick={() => setSession(readSession())}>重试</button>

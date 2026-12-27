@@ -101,8 +101,11 @@ const destinations: Record<string, string> = {
 function Content({ section, data, refresh, query }: { section: string; data: Report; refresh: number; query: string }) {
   const m = data.metrics
   return <>
-    <small>{data.startDate} 至 {data.endDate} · 北京时间 · 更新于 {data.generatedAt.replace('T', ' ')}</small>
-    <div className="an-metrics">{cards[section].map(key => {
+    <small className="an-period">
+      <span>{data.startDate} 至 {data.endDate}（北京时间）</span>
+      <span>更新于 {data.generatedAt.replace('T', ' ')}</span>
+    </small>
+    <div className="an-metrics" data-count={cards[section].length}>{cards[section].map(key => {
       const change = data.changes[key]
       const body = <>
         {labels[key]}<strong>{format(key, m[key])}</strong>

@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import type { FormEvent } from 'react'
-import { RefreshCw, Search } from 'lucide-react'
+import { ShopFilters } from '@life/admin-ui'
 import { api } from '../../api'
 import { dateText, Confirm, ErrorNotice, Field, FormActions, Modal, PageState, Pagination, Status, Table, useOperation, usePage, useResource } from '../../components/common/ui'
 import { InitialPasswordDialog, ResetPassword, Revoke } from '../employee/EmployeesPage'
@@ -24,31 +24,14 @@ export default function PlatformShops() {
   const [created, setCreated] = useState<{ username: string; initialPassword: string }>()
   const stop = shop?.service === 'ENABLED'
 
-  function search(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const values = new FormData(event.currentTarget)
-    list.filter({ keyword: String(values.get('keyword')).trim(), city: String(values.get('city')).trim(), service: String(values.get('service')) })
-  }
-
   function done() {
     select(undefined)
     list.reload()
   }
 
   return <section className="panel directory-list">
-    <div className="toolbar">
-      <form className="filters" onSubmit={search} onReset={() => list.filter({})}>
-        <Field label="商铺"><input name="keyword" maxLength={128} placeholder="名称、编号或地址" /></Field>
-        <Field label="城市"><input name="city" maxLength={64} placeholder="例如武汉" /></Field>
-        <Field label="外卖服务"><select name="service">
-          <option value="ALL">全部状态</option>
-          {Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select></Field>
-        <button className="button primary"><Search size={16} />查询</button>
-        <button type="reset" className="text-button">重置</button>
-      </form>
-      <button className="button" onClick={list.reload} disabled={list.loading}><RefreshCw size={16} />刷新</button>
-    </div>
+    <ShopFilters values={list.filters} services={labels} apply={list.filter} reset={() => list.filter({})}
+      refresh={list.reload} loading={list.loading} />
     <Table headers={['编号', '商铺名称', '城市', '门店地址', '外卖服务', '营业状态', '操作']}>
       {list.data?.records.map((row) => <tr key={row.id}>
         <td>{row.id}</td><td><strong>{row.name}</strong></td><td>{row.city}</td><td>{row.address}</td>

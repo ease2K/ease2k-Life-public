@@ -216,6 +216,77 @@ def preflight(action="start"):
         raise ValueError("\n".join(errors))
 
 
+# 只检查本地业务依赖的迁移，不在启动时改表或回填历史订单。
+REVIEW_COLUMNS = {
+    "voucher-trade.sql": {
+        "tb_voucher": "valid_days",
+        "tb_voucher_order": ("shop_id voucher_title pay_amount actual_amount valid_days pay_deadline "
+                             "expire_time verify_employee_id cancel_reason refund_reason"),
+        "tb_voucher_order_log": ("id order_id action before_status after_status operator_type operator_id "
+                                 "amount request_id remark create_time"),
+        "tb_voucher_order_outbox": ("id order_id event_type event_key payload status retry_count "
+                                    "next_retry_time last_error create_time update_time"),
+    },
+    "blog-likes.sql": {
+        "tb_blog_like": "id blog_id user_id create_time",
+        "blog_like_outbox": "blog_id version pending retry_count next_retry_time",
+    },
+}
+REVIEW_INDEXES = {
+    "follow-indexes.sql": {"tb_follow": "uk_user_follow idx_follow_user"},
+    "voucher-order-migration.sql": {"tb_voucher_order": "uk_user_voucher idx_user_order"},
+    "voucher-trade.sql": {
+        "tb_voucher_order": "idx_status_pay_deadline idx_status_expire_time idx_shop_status_id",
+        "tb_voucher_order_log": "request_id idx_trade_history",
+        "tb_voucher_order_outbox": "event_key idx_trade_retry",
+    },
+    "blog-likes.sql": {"tb_blog_like": "uk_blog_user idx_blog_time", "blog_like_outbox": "idx_outbox_poll"},
+    "analytics-indexes.sql": {
+        "tb_user": "idx_user_created", "tb_blog": "idx_blog_created_user",
+        "tb_blog_comments": "idx_comments_created_user idx_comments_thread",
+        "tb_blog_like": "idx_like_created", "tb_follow": "idx_follow_created",
+        "tb_voucher_order": "idx_voucher_created_pay", "tb_voucher_order_log": "idx_trade_action_time",
+    },
+}
+
+
+def check_review_schema(values):
+    # 双击 start.command 时 PATH 可能没有包含 MySQL 官方安装目录。
+    client = shutil.which("mysql") or "/usr/local/mysql/bin/mysql"
+    query = """
+        SELECT 'column', TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+        UNION
+        SELECT 'index', TABLE_NAME, INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
+    """
+    try:
+        result = sp.run([client, "--no-defaults", "--protocol=TCP", "-h127.0.0.1", "-P3306",
+                         "--ssl-mode=REQUIRED", "--user=" + values.get("MYSQL_USER", "root"),
+                         "-NB", "ease2k_life_review"], input=query, text=True, capture_output=True,
+                        env=dict(environment(), MYSQL_PWD=values["MYSQL_PASSWORD"]), timeout=8, check=True)
+    except (OSError, sp.SubprocessError):
+        # MySQL 客户端不是原启动依赖，无法检测时不能误报迁移缺失。
+        print("未能检查本地点评库结构，请检查 mysql 客户端、TLS 和登录配置", file=sys.stderr)
+        return
+    present = set(result.stdout.splitlines())
+    errors = []
+    for kind, migrations in (("column", REVIEW_COLUMNS), ("index", REVIEW_INDEXES)):
+        for script, tables in migrations.items():
+            missing = []
+            for table, names in tables.items():
+                absent = [name for name in names.split() if f"{kind}\t{table}\t{name}" not in present]
+                if absent:
+                    missing.append(f"{table} ({', '.join(absent)})")
+            if missing:
+                detail = f"database/review/{script} — {'、'.join(missing)}"
+                if kind == "column":
+                    errors.append("缺少表或字段，请核对 " + detail)
+                else:
+                    # 同等索引可能使用其他名称，提示人工核对，避免重复建索引。
+                    print("未找到预期索引名，请核对 " + detail, file=sys.stderr)
+    if errors:
+        raise ValueError("本地点评库结构不完整，请先备份并核对迁移，勿直接重放脚本。\n" + "\n".join(errors))
+
+
 def ready(name, port, path):
     conn = HTTPConnection("127.0.0.1", port, timeout=2)
     try:
@@ -337,6 +408,7 @@ def main():
         print("本地端口和配置项检查通过，尚未验证数据库登录")
         return
     if args.action != "frontend":
+        check_review_schema(values)
         local_keys(values)
     build(action=args.action)
     start(values, args.action)

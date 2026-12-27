@@ -1,6 +1,6 @@
-import { DataTable, LoadingRows, useViewState } from '@life/admin-ui'
+import { DataTable, ShopFilters, LoadingRows, useViewState } from '@life/admin-ui'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ChevronLeft, ChevronRight, RefreshCw, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import {
   api, decisionRequest, listPath, message, pageSize, serviceRequest, services, states,
   type Application, type Filters, type Page, type Shop,
@@ -51,18 +51,8 @@ export default function Directory({ resource }: { resource: 'shops' | 'applicati
   }
 
   return <>
-    {shops ? <form className="filters" key={JSON.stringify(filters)} onSubmit={event => {
-      event.preventDefault()
-      const values = new FormData(event.currentTarget)
-      filter({ keyword: String(values.get('keyword')), city: String(values.get('city')), service: String(values.get('service')) })
-    }} onReset={() => filter({ service: 'ALL' })}>
-      <label>商铺<input name="keyword" defaultValue={filters.keyword} maxLength={128} placeholder="名称、编号或地址" /></label>
-      <label>城市<input name="city" defaultValue={filters.city} maxLength={64} placeholder="全部城市" /></label>
-      <label>外卖服务<select name="service" defaultValue={filters.service}><option value="ALL">全部状态</option>
-        {Object.entries(services).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select></label>
-      <button className="primary"><Search size={16} />查询</button><button type="reset">重置</button>
-    </form> : <div className="tabs">
+    {shops ? <ShopFilters key={JSON.stringify(filters)} values={filters} services={services}
+      apply={filter} reset={() => filter({ service: 'ALL' })} /> : <div className="tabs">
       {Object.entries({ ...states, ALL: '全部申请' }).map(([state, label]) =>
         <button key={state} aria-pressed={filters.state === state} onClick={() => filter({ state })}>{label}</button>)}
     </div>}

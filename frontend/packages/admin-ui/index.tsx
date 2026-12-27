@@ -113,3 +113,47 @@ export function NavDrawer({ items, current }: { items: Destination[]; current: s
 
 export { DataTable, LoadingRows, CopyId } from './DataTable'
 export { ViewState, useViewState } from './ViewState'
+
+// 窄屏收起次要条件但保留表单值，按钮数量标记已填写的附加条件。
+export function ShopFilters({ values, services, apply, reset, refresh, loading }: {
+  values: Record<string, string>
+  services: Record<string, string>
+  apply: (filters: Record<string, string>) => void
+  reset: () => void
+  refresh?: () => void
+  loading?: boolean
+}) {
+  const [expanded, expand] = useState(false)
+  const [keyword, setKeyword] = useState(values.keyword ?? '')
+  const [city, setCity] = useState(values.city ?? '')
+  const [service, setService] = useState(values.service ?? 'ALL')
+  const id = useId()
+  const count = Number(Boolean(city.trim())) + Number(service !== 'ALL')
+  return <form className="shop-filters" onSubmit={event => {
+    event.preventDefault()
+    apply({ keyword: keyword.trim(), city: city.trim(), service })
+    expand(false)
+  }} onReset={event => {
+    event.preventDefault()
+    setKeyword('')
+    setCity('')
+    setService('ALL')
+    expand(false)
+    reset()
+  }}>
+    <label>商铺<input name="keyword" value={keyword} onChange={event => setKeyword(event.target.value)}
+      maxLength={128} placeholder="名称、编号或地址" /></label>
+    <button type="button" className="button shop-toggle" aria-expanded={expanded} aria-controls={id}
+      onClick={() => expand(!expanded)}>{expanded ? '收起' : '筛选'}{count > 0 && ' ' + count}</button>
+    <div id={id} className="shop-options">
+      <label>城市<input name="city" value={city} onChange={event => setCity(event.target.value)} maxLength={64} placeholder="全部城市" /></label>
+      <label>外卖服务<select name="service" value={service} onChange={event => setService(event.target.value)}>
+        <option value="ALL">全部状态</option>
+        {Object.entries(services).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
+    </div>
+    <button className="button primary">查询</button>
+    <button type="reset" className="text-button">重置</button>
+    {refresh && <button type="button" className="button" onClick={refresh} disabled={loading}>刷新</button>}
+  </form>
+}
