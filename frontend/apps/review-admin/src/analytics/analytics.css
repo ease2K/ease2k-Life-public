@@ -75,3 +75,8 @@
 @media (prefers-color-scheme: dark) {
   .shell:has(.analytics) :is(.quick-trigger, .drawer-trigger) { color: #dbe8ff; }
 }
+
+/* 窄屏按完整指标换行，避免金额与涨跌幅挤在一起。 */
+.an-compare-values { display: flex; flex-wrap: wrap; gap: 3px 12px; }
+.an-actions > strong { align-self: center; font-size: 14px; }
+.an-actions > small { align-self: center; }

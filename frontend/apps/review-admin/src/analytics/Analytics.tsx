@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { api, message } from '../platform'
 import { Chart, Trend } from './Chart'
-import { csv, download, exportComparison, exportTrend, cards, format, labels, orderStates, rangeError, ranges, type Report, type Row, type Values } from './data'
+import { compareReport, customQuery, periodDays, previousPeriod, type ComparedReport, type Period, csv, download, exportComparison, exportTrend, cards, format, labels, orderStates, rangeError, ranges, type Report, type Row, type Values } from './data'
 import './analytics.css'
 
 const root = '/platform/analytics/'
@@ -13,10 +13,15 @@ const todos = [
 ]
 
 // 请求标识和取消信号共同隔离快速切换时的旧结果。
-export function useData<T>(path: string, refresh: number): { data?: T; error?: string } {
+export function useData<T>(path: string | null, refresh: number): { data?: T; error?: string } {
   const id = path + ':' + refresh
   const [state, set] = useState<{ id: string; data?: T; error?: string }>()
   useEffect(() => {
+    // 默认上期随本期返回，只有应用自定义对比后才需要第二次查询。
+    if (!path) {
+      set(undefined)
+      return
+    }
     const controller = new AbortController()
     const signal = controller.signal
     api<T>({ path: root + path, signal }).then(data => {
@@ -98,21 +103,35 @@ const destinations: Record<string, string> = {
   paidFen: 'trade?voucher', verified: 'trade?voucher', blogs: 'content', comments: 'content',
 }
 
-function Content({ section, data, refresh, query }: { section: string; data: Report; refresh: number; query: string }) {
+function Content({ section, data, refresh, query, comparing }: {
+  section: string; data: ComparedReport; refresh: number; query: string; comparing: boolean
+}) {
+  const prior = data.comparison ?? previousPeriod(data)
+  const label = data.comparison ? '对比期' : '上期'
+  const days = periodDays({ start: data.startDate, end: data.endDate })
   const m = data.metrics
   return <>
     <small className="an-period">
-      <span>{data.startDate} 至 {data.endDate}（北京时间）</span>
+      <span>本期 {data.startDate} 至 {data.endDate}（北京时间）</span>
+      {comparing && <span>{label} {prior.start} 至 {prior.end}</span>}
       <span>更新于 {data.generatedAt.replace('T', ' ')}</span>
     </small>
+    {data.comparison && <small>
+      本期 {days} 天，对比期 {periodDays(prior)} 天。按区间总量比较，含今天的区间只统计到各自更新时间。
+      对比期更新于 {data.comparison.generatedAt.replace('T', ' ')}。趋势与排行仍展示本期。
+    </small>}
     <div className="an-metrics" data-count={cards[section].length}>{cards[section].map(key => {
       const change = data.changes[key]
       const body = <>
         {labels[key]}<strong>{format(key, m[key])}</strong>
-        <small>较上期 <b className={change == null ? '' : change > 0 ? 'an-up' : change < 0 ? 'an-down' : ''}>
-          {change == null ? '—' : (change > 0 ? '+' : '') + change + '%'}</b></small>
+        {comparing && <small className="an-compare-values">
+          <span>{label} {format(key, data.previous[key])}</span>
+          {data.comparison && <span>差额 {m[key] > data.previous[key] ? '+' : ''}{format(key, m[key] - data.previous[key])}</span>}
+          <span>较{label} <b className={change == null ? '' : change > 0 ? 'an-up' : change < 0 ? 'an-down' : ''}>
+          {change == null ? '—' : (change > 0 ? '+' : '') + change + '%'}</b></span>
+        </small>}
       </>
-      const title = '上期 ' + format(key, data.previous[key])
+      const title = comparing ? label + ' ' + format(key, data.previous[key]) : undefined
       return section === 'overview'
         ? <a key={key} className="an-card" title={title} href={'#/' + destinations[key]}>{body}</a>
         : <div key={key} className="an-card" title={title}>{body}</div>
@@ -160,17 +179,49 @@ function Content({ section, data, refresh, query }: { section: string; data: Rep
   </>
 }
 
+// 两组日期使用独立表单。未提交或校验失败的输入不改变已展示的指标和导出范围。
+function DateForm({ initial, comparison, apply }: {
+  initial?: Period; comparison?: boolean; apply: (period: Period) => void
+}) {
+  const [warning, warn] = useState('')
+  const prefix = comparison ? '对比' : '本期'
+  return <form className="an-actions" onChange={() => warn('')} onSubmit={event => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const start = String(form.get('start'))
+    const end = String(form.get('end'))
+    const problem = rangeError(start, end)
+    warn(problem)
+    if (!problem) apply({ start, end })
+  }}>
+    <label>{prefix}开始日期<input required type="date" name="start" defaultValue={initial?.start} /></label>
+    <label>{prefix}结束日期<input required type="date" name="end" defaultValue={initial?.end} /></label>
+    <button>{comparison ? '应用对比' : '应用'}</button>
+    <small>北京时间，含首尾最多 90 天{comparison && '，可与本期天数不同'}</small>
+    {warning && <span role="alert">{warning}</span>}
+  </form>
+}
+
 export default function Analytics({ section, voucher }: { section: string; voucher: boolean }) {
   // 标签由路由驱动，浏览器前进和后退也能恢复对应交易页。
   const trade = voucher ? 'vouchers' : 'takeout'
   const page = section === 'trade' ? trade : section
   const [range, choose] = useState('LAST_7_DAYS')
   const [dates, setDates] = useState({ start: '', end: '' })
-  const [warning, warn] = useState('')
   const [version, refresh] = useState(0)
-  const query = range === 'CUSTOM'
-    ? 'range=CUSTOM&startDate=' + dates.start + '&endDate=' + dates.end : 'range=' + range
-  const { data, error } = useData<Report>((section === 'audience' ? 'users' : page) + '?' + query, version)
+  const [reference, setReference] = useState<Period>()
+  const [editingReference, editReference] = useState(false)
+  const query = range === 'CUSTOM' ? customQuery(dates) : 'range=' + range
+  const endpoint = (section === 'audience' ? 'users' : page) + '?'
+  const { data, error } = useData<Report>(endpoint + query, version)
+  const otherQuery = reference && customQuery(reference)
+  // 相同自定义日期复用同一结果，避免两次读数不同。加载或失败时不回退成默认上期。
+  const samePeriod = reference && (query === otherQuery ||
+    (reference.start === data?.startDate && reference.end === data.endDate))
+  const other = useData<Report>(otherQuery && !samePeriod ? endpoint + otherQuery : null, version)
+  const baseline = samePeriod ? data : other.data
+  const compared = !reference ? data : data && baseline && compareReport(page, data, baseline)
+  const initial = reference ?? (data && previousPeriod(data))
   const [custom, edit] = useState(false)
   return <div className="analytics">
     {section === 'trade' && <div className="tabs">
@@ -178,31 +229,33 @@ export default function Analytics({ section, voucher }: { section: string; vouch
       <button aria-pressed={trade === 'vouchers'} onClick={() => location.hash = '#/trade?voucher'}>到店券交易</button>
     </div>}
     <div className="an-actions">
+      <strong>本期</strong>
       {Object.entries(ranges).map(([key, title]) => <button key={key} aria-pressed={range === key}
-        onClick={() => { edit(key === 'CUSTOM'); if (key !== 'CUSTOM') { warn(''); choose(key) } }}>{title}</button>)}
+        onClick={() => { edit(key === 'CUSTOM'); if (key !== 'CUSTOM') choose(key) }}>{title}</button>)}
       <button onClick={() => refresh(version + 1)}><RefreshCw size={15} />刷新</button>
       <button disabled={!data} onClick={() => data && download(page + '-' + data.startDate + '-' + data.endDate, exportTrend(data))}>导出趋势</button>
-      <button disabled={!data} onClick={() => data && download(page + '-对比-' + data.startDate + '-' + data.endDate,
-        exportComparison(page, data))}>导出指标对比</button>
+      <button disabled={!compared} onClick={() => compared && download(page + '-对比-' + compared.startDate + '-' + compared.endDate
+        + (reference ? '-与-' + reference.start + '-' + reference.end : ''), exportComparison(page, compared))}>导出指标对比</button>
     </div>
-    {custom && <form className="an-actions" onChange={() => warn('')} onSubmit={e => {
-      e.preventDefault()
-      const form = new FormData(e.currentTarget)
-      // 校验通过后才替换已应用的范围，输入有误时保留当前报表。
-      const start = String(form.get('start'))
-      const end = String(form.get('end'))
-      const problem = rangeError(start, end)
-      warn(problem)
-      if (problem) return
-      setDates({ start, end })
-      choose('CUSTOM')
-    }}>
-      <label>开始日期<input required type="date" name="start" defaultValue={dates.start} /></label>
-      <label>结束日期<input required type="date" name="end" defaultValue={dates.end} /></label>
-      <button>应用</button><small>北京时间，含首尾最多 90 天</small>
-      {warning && <span role="alert">{warning}</span>}
-    </form>}
+    {custom && <DateForm initial={dates} apply={period => { setDates(period); choose('CUSTOM') }} />}
+    <div className="an-actions">
+      <strong>对比期</strong>
+      <button aria-pressed={!reference} onClick={() => {
+        editReference(false)
+        setReference(undefined)
+      }}>紧邻上期</button>
+      <button aria-pressed={!!reference} aria-expanded={editingReference}
+        onClick={() => editReference(!editingReference)}>自定义对比</button>
+      {reference && <small>已应用 {reference.start} 至 {reference.end}</small>}
+    </div>
+    {editingReference && <DateForm comparison initial={initial} apply={period => {
+      setReference(period)
+      editReference(false)
+    }} />}
+    {reference && !baseline && (other.error
+      ? <div role="alert">对比期读取失败，{other.error} <button onClick={() => refresh(version + 1)}>重试</button></div>
+      : !error && <p role="status">正在读取对比期…</p>)}
     {error ? <div role="alert">{error}<button onClick={() => refresh(version + 1)}>重试</button></div>
-      : data ? <Content query={query} section={page} data={data} refresh={version} /> : <p role="status">正在读取统计数据…</p>}
+      : data ? <Content query={query} section={page} data={compared ?? data} comparing={!!compared} refresh={version} /> : <p role="status">正在读取统计数据…</p>}
   </div>
 }

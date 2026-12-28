@@ -76,19 +76,59 @@ export function download(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-// 上期为紧邻本期的等长自然日区间。直接导出服务端去重汇总，不累加每日活跃用户。
-export function exportComparison(section: string, data: Report) {
+export type Period = { start: string; end: string }
+
+export function customQuery(period: Period) {
+  return 'range=CUSTOM&startDate=' + period.start + '&endDate=' + period.end
+}
+
+export function periodDays(period: Period) {
+  return (Date.parse(period.end) - Date.parse(period.start)) / 86400000 + 1
+}
+
+// 默认对比期紧邻本期。按自然日推算，单日、跨年和闰日使用同一规则。
+export function previousPeriod(report: Report): Period {
+  const start = Date.parse(report.startDate)
+  const end = Date.parse(report.endDate)
   const day = 86400000
-  const start = Date.parse(data.startDate)
-  const duration = Date.parse(data.endDate) - start + day
-  const previousStart = new Date(start - duration).toISOString().slice(0, 10)
-  const previousEnd = new Date(start - day).toISOString().slice(0, 10)
+  return {
+    start: new Date(start - (end - start + day)).toISOString().slice(0, 10),
+    end: new Date(start - day).toISOString().slice(0, 10),
+  }
+}
+
+// 指标均为整数或整数分。按服务端 HALF_UP 规则舍入百分数，负数半分位也远离零。
+export function changePercent(current: number, base: number) {
+  if (base === 0) return null
+  const scaled = (BigInt(current) - BigInt(base)) * 10000n
+  const denominator = BigInt(Math.abs(base))
+  const magnitude = ((scaled < 0n ? -scaled : scaled) + denominator / 2n) / denominator
+  return Number((scaled < 0n) !== (base < 0) ? -magnitude : magnitude) / 100
+}
+
+// 比较区间使用独立汇总，不累加每日活跃用户。默认上期保留服务端对今日的同一时刻截断。
+export function compareReport(section: string, current: Report, reference: Report) {
+  const changes: Report['changes'] = {}
+  for (const key of cards[section]) {
+    changes[key] = changePercent(current.metrics[key], reference.metrics[key])
+  }
+  return { ...current, previous: reference.metrics, changes,
+    comparison: { start: reference.startDate, end: reference.endDate, generatedAt: reference.generatedAt } }
+}
+
+export type ComparedReport = Report & { comparison?: Period & { generatedAt: string } }
+
+export function exportComparison(section: string, data: ComparedReport) {
+  const prior = data.comparison ?? previousPeriod(data)
+  const label = data.comparison ? '对比期' : '上期'
   return csv([
-    ['指标', '本期开始', '本期结束', '本期值', '上期开始', '上期结束', '上期值', '差额', '变化率（%）', '生成时间（北京时间）'],
+    ['指标', '本期开始', '本期结束', '本期值', label + '开始', label + '结束', label + '值', '差额', '变化率（%）',
+      ...(data.comparison ? ['本期生成时间（北京时间）', '对比期生成时间（北京时间）'] : ['生成时间（北京时间）'])],
     ...cards[section].map(key => [
       labels[key] + (key.endsWith('Fen') ? '（分）' : ''),
-      data.startDate, data.endDate, data.metrics[key], previousStart, previousEnd, data.previous[key],
+      data.startDate, data.endDate, data.metrics[key], prior.start, prior.end, data.previous[key],
       data.metrics[key] - data.previous[key], data.changes[key] ?? '', data.generatedAt.replace('T', ' '),
+      ...(data.comparison ? [data.comparison.generatedAt.replace('T', ' ')] : []),
     ]),
   ])
 }
