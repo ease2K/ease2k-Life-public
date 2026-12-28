@@ -1,4 +1,4 @@
-import { navigate } from '../navigation'
+import { captureNavigation, navigate } from '../navigation'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useComputed, useSignal } from '@preact/signals-react'
 import { useEffect, useRef } from 'react'
@@ -23,7 +23,7 @@ import {
 } from './order-state'
 import { fetchMenu, fetchShopStatus, formatPrice, shopStatusError, showShopClosed } from './menu'
 import type { Category, MenuItem } from './menu'
-import { addMenuSelection, menuState, searchMenu } from './menu-state'
+import { addMenuSelection, groupMenuMatches, menuState } from './menu-state'
 import DeliveryPanel from './DeliveryPanel'
 
 // 菜单和弹层状态属于当前页面，购物袋与结算页共享。
@@ -70,7 +70,13 @@ export default function CustomerMenu() {
   )
 
   const keyword = useSignal('')
-  const filteredMenu = useComputed(() => searchMenu(items.value, activeCategory.value, keyword.value))
+  const matches = useComputed(() => groupMenuMatches(items.value, keyword.value))
+  const filteredMenu = useComputed(() => activeCategory.value === null
+    ? matches.value.all
+    : matches.value.groups.get(activeCategory.value) ?? [])
+  const searching = useComputed(() => Boolean(keyword.value.trim()))
+  const otherMatches = useComputed(() => searching.value && activeCategory.value !== null && !filteredMenu.value.length
+    ? matches.value.all.length : 0)
   const phase = useComputed(() => menuState(isOpen.value, busy.value, loadError.value, filteredMenu.value.length))
   const shopStatus = useComputed(() =>
     isOpen.value === null ? '营业状态待更新' : isOpen.value ? '营业中' : '已打烊',
@@ -124,9 +130,11 @@ export default function CustomerMenu() {
 
   async function checkout() {
     if (!canCheckout.value || cartBusy.value || checkingCheckout.value) return
+    const stillHere = captureNavigation()
     checkingCheckout.value = true
     try {
       const open = await fetchShopStatus().catch(() => null)
+      if (!stillHere()) return
       bagOpen.value = false
       if (open === null) {
         window.alert(shopStatusError)
@@ -268,7 +276,7 @@ export default function CustomerMenu() {
                   {keyword.value && <button className="control" onClick={() => { keyword.value = '' }}>清除</button>}
                 </div>
               </div>
-              {keyword.value.trim() && phase.value === 'ready' &&
+              {searching.value && phase.value === 'ready' &&
                 <div role="status" className="menu-matches">找到 {filteredMenu.value.length} 件商品</div>}
               {categories.value.length ? (
                 <div className="tabs" aria-label="菜品分类" role="group">
@@ -279,7 +287,7 @@ export default function CustomerMenu() {
                       activeCategory.value = null
                     }}
                   >
-                    全部
+                    全部{searching.value && `（${matches.value.all.length}）`}
                   </button>
                   {categories.value.map((category) => (
                     <button
@@ -290,7 +298,7 @@ export default function CustomerMenu() {
                         activeCategory.value = category.id
                       }}
                     >
-                      {category.name}
+                      {category.name}{searching.value && `（${matches.value.groups.get(category.id)?.length ?? 0}）`}
                     </button>
                   ))}
                 </div>
@@ -304,13 +312,25 @@ export default function CustomerMenu() {
                 <div className="life-loading" role="status">正在加载菜单…</div>
               ) : phase.value === 'empty' ? (
                 <div className="life-empty" role="status">
-                  {keyword.value.trim() && items.value.length ? '未找到匹配商品，请更换关键词或分类' : items.value.length ? '当前分类暂无在售商品' : '本店暂无在售商品'}
-                  {items.value.length ? (
-                    <button className="life-action control" onClick={() => { keyword.value = ''; activeCategory.value = null }}>
-                      查看全部商品
-                    </button>
+                  {otherMatches.value ? (
+                    <>
+                      当前分类没有匹配商品，其他分类有结果
+                      <button className="life-action control" onClick={() => { activeCategory.value = null }}>
+                        查看全店 {otherMatches.value} 件匹配商品
+                      </button>
+                    </>
+                  ) : items.value.length ? (
+                    <>
+                      {searching.value ? '本店没有匹配商品，请更换关键词' : '当前分类暂无在售商品'}
+                      <button className="life-action control" onClick={() => { keyword.value = ''; activeCategory.value = null }}>
+                        查看全部商品
+                      </button>
+                    </>
                   ) : (
-                    <button className="life-action control" onClick={() => load()}>刷新菜单</button>
+                    <>
+                      本店暂无在售商品
+                      <button className="life-action control" onClick={() => load()}>刷新菜单</button>
+                    </>
                   )}
                 </div>
               ) : (

@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef } from 'react'
 import { shopId } from './api/platform'
 import { createPageHistory } from './page-history'
 
-export const { pages, subscribe, navigate, goBack } = createPageHistory(window, shopId)
+export const { pages, subscribe, navigate, goBack, captureNavigation } = createPageHistory(window, shopId)
 export const PageActive = createContext(true)
 export const PageQuery = createContext(new URLSearchParams())
 

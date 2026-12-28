@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Bookmark, History } from "lucide-react";
 import {
   client,
@@ -67,7 +67,16 @@ export function ShopActions({ id }: { id: number }) {
 }
 
 export function ShopLibrary() {
-  const [history, setHistory] = useState(false);
+  // 页面返回或刷新时恢复原列表。旧链接和未知参数仍默认进入收藏。
+  const [params, update] = useSearchParams();
+  const history = params.get("view") === "history";
+  function setHistory(next: boolean) {
+    if (history === next) return;
+    const query = new URLSearchParams(params);
+    if (next) query.set("view", "history");
+    else query.delete("view");
+    update(query, { replace: true, preventScrollReset: true });
+  }
   const path = history ? visits : favorites;
   const shops = usePages<Shop>(path, {}, 10, true, history ? 10 : Infinity);
   // 把目标列表一起传给请求，切换标签不会让旧请求刷新错误的列表。

@@ -2,6 +2,7 @@ import { CopyId, useViewState } from '@life/admin-ui'
 import { orderEventLabels as eventLabels } from '@life/shared-types'
 import { useCallback, useId, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import { replaceRoute } from '../../router/navigation'
 import { Search, SlidersHorizontal } from 'lucide-react'
 import { api } from '../../api'
 import type { Id, Order } from '../../api'
@@ -63,7 +64,8 @@ export function OrderCards({ rows, actions }: { rows: Order[]; actions: (row: Or
   )
 }
 
-export function Orders({ initialStatus, initialOrderId, process, cancel }: {
+export function Orders({ source, initialStatus, initialOrderId, process, cancel }: {
+  source?: { path: string; label: string }
   initialStatus: string; initialOrderId?: Id; process: boolean; cancel: boolean
 }) {
   // 列表、移动卡片和详情共用相同操作边界。
@@ -137,10 +139,12 @@ export function Orders({ initialStatus, initialOrderId, process, cancel }: {
   }
   const filterCount = Number(Boolean(filters.phone)) + Number(Boolean(filters.beginTime || filters.endTime))
 
+  const back = source && <button type="button" className="text-button" onClick={() => replaceRoute(source.path)}>返回{source.label}</button>
   const filtered = Boolean(status || filters.number || filterCount)
 
   return (
     <section className="panel order-list">
+      {detailsId == null && back}
       <div className="tabs order-tabs" aria-label="订单状态">
         {[['', '全部订单'], ...Object.entries(orderStatuses)].map(([value, label]) => (
           <button key={value} type="button" data-priority={['', '2', '3'].includes(value)} aria-pressed={status === value} onClick={() => selectStatus(value)}>
@@ -197,7 +201,7 @@ export function Orders({ initialStatus, initialOrderId, process, cancel }: {
         ) : null}
       />
       {list.data && <Pagination {...list} total={list.data.total} />}
-      {detailsId != null && <OrderDetails allowed={allowed} id={detailsId} onClose={() => setDetailsId(undefined)} onAction={setPending} />}
+      {detailsId != null && <OrderDetails back={detailsId === initialOrderId && back} allowed={allowed} id={detailsId} onClose={() => setDetailsId(undefined)} onAction={setPending} />}
       {pending && allowed(pending.action) && <OrderConfirmation {...pending} onClose={() => setPending(undefined)} onDone={finishAction} />}
     </section>
   )
@@ -209,7 +213,9 @@ function OrderButtons({ row, onAction, allowed }: { allowed: (action: Action) =>
   ))
 }
 
-function OrderDetails({ id, onClose, onAction, allowed }: { allowed: (action: Action) => boolean; id: Id; onClose: () => void; onAction: (pending: OrderAction) => void }) {
+function OrderDetails({ id, back, onClose, onAction, allowed }: {
+  back: ReactNode
+  allowed: (action: Action) => boolean; id: Id; onClose: () => void; onAction: (pending: OrderAction) => void }) {
   const load = useCallback((signal: AbortSignal) => api<Order>(`/order/details/${encodeURIComponent(id)}`, { signal }), [id])
   // 订单明细与状态时间线分开请求，历史服务暂不可用时仍可查看订单。
   const loadTimeline = useCallback((signal: AbortSignal) => api<{ eventType: string; occurredAt: string }[]>(`/order/timeline/${encodeURIComponent(id)}`, { signal }), [id])
@@ -219,6 +225,7 @@ function OrderDetails({ id, onClose, onAction, allowed }: { allowed: (action: Ac
   return (
     <Modal drawer title="订单详情" onClose={onClose}>
       <div className="form">
+        {back}
         {details.loading && <p className="life-loading" role="status">正在加载…</p>}
         <ErrorNotice message={details.error} retry={details.reload} />
         {row && <>

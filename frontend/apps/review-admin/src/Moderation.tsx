@@ -11,9 +11,11 @@ type Item = {
 type Log = { reviewerId: number; reason: string; oldStatus: number; newStatus: number; createdAt: string }
 type Queue = { items: Item[]; hasMore: boolean }
 
-export default function Moderation({ kind }: { kind: Kind }) {
-  const [filters, setFilters] = useViewState(kind + ':filters', { state: '-1', keyword: '' })
-  const [page, setPage] = useViewState(kind + ':page', 1)
+export default function Moderation({ kind, reported }: { kind: Kind; reported: boolean }) {
+  // 用户目录进入的是临时全站队列，不覆盖审核员原来的评论筛选与页码。
+  const [filters, setFilters] = useViewState(reported ? undefined : kind + ':filters',
+    { state: reported ? '1' : '-1', keyword: '' })
+  const [page, setPage] = useViewState(reported ? undefined : kind + ':page', 1)
   const [version, refresh] = useState(0)
   const [queue, setQueue] = useState<Queue>()
   const [error, setError] = useState('')
@@ -36,6 +38,7 @@ export default function Moderation({ kind }: { kind: Kind }) {
   }, [path, version, page])
 
   return <>
+    {reported && <a className="link" href="#/users">返回用户管理</a>}
     <form className="filters" onSubmit={event => {
       event.preventDefault()
       const data = new FormData(event.currentTarget)

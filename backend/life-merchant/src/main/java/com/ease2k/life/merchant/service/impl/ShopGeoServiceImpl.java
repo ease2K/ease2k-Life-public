@@ -13,8 +13,10 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.geo.Distance;
+import org.springframework.data.geo.GeoResults;
 import org.springframework.data.geo.Point;
 import org.springframework.data.redis.connection.RedisGeoCommands.DistanceUnit;
+import org.springframework.data.redis.connection.RedisGeoCommands.GeoLocation;
 import org.springframework.data.redis.connection.RedisGeoCommands.GeoSearchCommandArgs;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.domain.geo.GeoReference;
@@ -221,19 +223,30 @@ public class ShopGeoServiceImpl implements ShopGeoService {
             throw new ShopException(INVALID_RANGE);
         }
         int start = (current - 1) * DEFAULT_PAGE_SIZE;
-        Map<Long, Double> distances = new LinkedHashMap<>();
+        GeoResults<GeoLocation<String>> hits;
         try {
             var options = GeoSearchCommandArgs.newGeoSearchArgs().includeDistance().sortAscending()
                     .limit(start + DEFAULT_PAGE_SIZE);
-            var hits = redis.opsForGeo().search(key(version(false), city, typeId),
+            hits = redis.opsForGeo().search(key(version(false), city, typeId),
                     GeoReference.fromCoordinate(x, y), new Distance(radius, DistanceUnit.METERS), options);
-            if (hits == null || hits.getContent().size() <= start) return List.of();
-            hits.getContent().stream().skip(start).forEach(hit ->
-                    distances.put(Long.valueOf(hit.getContent().getName()), hit.getDistance().getValue()));
         } catch (DataAccessException | RedisException ex) {
             log.warn("地理索引不可用，改用数据库计算距离", ex);
             return shops.nearby(typeId, city, x, y, radius, start, DEFAULT_PAGE_SIZE);
         }
+        if (hits == null) return List.of();
+        Map<Long, Double> distances = new LinkedHashMap<>();
+        // 前页的非法成员也会挤占当前页位置。检查已取回的前缀，最多 500 条，只回表本页。
+        int position = 0;
+        for (var hit : hits) {
+            String member = hit.getContent().getName();
+            Long id = memberId(member);
+            if (id == null) {
+                repairNeeded = true;
+                return shops.nearby(typeId, city, x, y, radius, start, DEFAULT_PAGE_SIZE);
+            }
+            if (position++ >= start) distances.put(id, hit.getDistance().getValue());
+        }
+        if (distances.isEmpty()) return List.of();
         // 批量回表后恢复距离顺序，旧成员已被删除或迁移时重新按数据库分页。
         Map<Long, Shop> found = new HashMap<>();
         for (Shop shop : shops.selectByIds(distances.keySet())) {
@@ -247,5 +260,19 @@ public class ShopGeoServiceImpl implements ShopGeoService {
         }
         return distances.entrySet().stream()
                 .map(entry -> found.get(entry.getKey()).setDistance(entry.getValue())).toList();
+    }
+
+    /**
+     * 仅接受索引写入时使用的正整数十进制形式，防止同一商铺的不同写法重复占位
+     * @param member Redis 地理索引成员
+     * @return 商铺编号，非法或溢出时返回 null
+     */
+    private static Long memberId(String member) {
+        try {
+            long id = Long.parseLong(member);
+            return id > 0 && Long.toString(id).equals(member) ? id : null;
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
     }
 }

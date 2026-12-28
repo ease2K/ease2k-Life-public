@@ -1175,3 +1175,27 @@ dialog.report-dialog {
   .voucher-tabs { gap: 4px; }
   .voucher-tabs button { font-size: 13px; padding-inline: 7px; border-radius: 9px; }
 }
+
+/* 长关键词只截断文字，保留独立的删除触控区。 */
+.recentTerm {
+  display: flex;
+  max-width: 100%;
+  border-radius: 99px;
+  background: var(--soft);
+}
+.recentTerm button {
+  min-height: 44px;
+  border-radius: inherit;
+  padding-inline-start: 16px;
+}
+.recentTerm button:last-child {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  padding: 0;
+  color: var(--grey);
+}
+.recentTerm button:hover {
+  color: var(--blue);
+  background: var(--life-selected);
+}

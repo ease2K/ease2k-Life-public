@@ -2,7 +2,7 @@ import { DataTable, LoadingRows } from '@life/admin-ui'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Plus, RefreshCw } from 'lucide-react'
 import { api, message } from './platform'
-import { catalogRoot as root, cities, profileValue, type Category, type Profile, type Region } from './catalog-data'
+import { catalogRoot as root, cities, profileValue, regionPreview, targetCity, type Category, type Profile, type Region } from './catalog-data'
 
 const categories = (signal: AbortSignal) => api<Category[]>({ path: root + '/categories', signal })
 const regions = (signal: AbortSignal) => api<Region[]>({ path: root + '/regions', signal })
@@ -66,19 +66,29 @@ function Editor({ title, action, save, children, close, done, danger = false }: 
   </dialog>
 }
 
-function LocationFields({ rows, city, area, wholeCity }: {
-  rows: Region[]; city?: string; area?: string; wholeCity?: boolean
+function LocationFields({ rows, city, area, wholeCity, source }: {
+  rows: Region[]; city?: string; area?: string; wholeCity?: boolean; source?: Region
 }) {
   const [value, setValue] = useState(city ?? '')
+  const [district, setDistrict] = useState(area ?? '')
+  const preview = source && regionPreview(rows, source, !!wholeCity, value, district)
   const groups = cities(rows)
-  const match = groups.find(group => group.city === value.trim())
+  const match = groups.find(group => group.city === targetCity(value))
   return <>
     <label>{wholeCity ? '目标城市' : '城市'}<input name="city" required maxLength={64} list="city-list"
       placeholder="选择或输入城市" value={value} onChange={e => setValue(e.target.value)} /></label>
     <datalist id="city-list">{groups.map(group => <option key={group.city} value={group.city} />)}</datalist>
-    {!wholeCity && <><label>区域 / 商圈<input name="area" required maxLength={128} defaultValue={area ?? ''}
+    {!wholeCity && <><label>区域 / 商圈<input name="area" required maxLength={128} value={district} onChange={e => setDistrict(e.target.value)}
       placeholder="选择或输入商圈" list="area-list" /></label>
       <datalist id="area-list">{match?.areas.map(item => <option key={item.area} value={item.area} />)}</datalist></>}
+    {source && <>
+      <p role="status">{preview
+        ? `目标：${preview.city}${wholeCity ? '（整市）' : ' / ' + preview.area}，现有 ${preview.existing} 家，调整后预计 ${preview.total} 家商铺。`
+        : '请填写与原归属不同的目标。'}</p>
+      {/* 修改目标即撤销上一次核对，不能用旧确认提交新的批量调整。 */}
+      <label className="check"><input key={JSON.stringify([value, district])} required type="checkbox"
+        name="reviewed" disabled={!preview} />已核对目标和受影响的 {source.count} 家商铺</label>
+    </>}
   </>
 }
 
@@ -191,13 +201,15 @@ export function Regions() {
         select(undefined)
         reload()
       }}
-      save={values => api({ path: root + '/regions', method: 'PUT', body: {
-        ...selected, city: values.get('city'), area: values.get('area'),
-      } })}>
+      save={values => {
+        if (!values.has('reviewed')) throw new Error('请填写不同的目标并核对受影响的商铺。')
+        return api({ path: root + '/regions', method: 'PUT', body: {
+          ...selected, city: values.get('city'), area: values.get('area'),
+        } })
+      }}>
       <strong>{selected.source.city || '未标注城市'} / {selected.wholeCity ? '全部商圈' : selected.source.area || '未标注商圈'}</strong>
-      <LocationFields rows={data ?? []} city={selected.source.city} area={selected.source.area} wholeCity={selected.wholeCity} />
+      <LocationFields rows={data ?? []} source={selected.source} city={selected.source.city} area={selected.source.area} wholeCity={selected.wholeCity} />
       <small>目标已存在时会合并归属，保留各店的地址与坐标。{selected.wholeCity && '各商圈名称保持不变。'}</small>
-      <label className="check"><input required type="checkbox" />已核对受影响的 {selected.source.count} 家商铺</label>
     </Editor>}
   </>
 }

@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.geo.Point;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -84,6 +85,38 @@ class ShopGeoIntegrationTest {
                 .andExpect(jsonPath("$.errorMsg").value(INVALID_RANGE));
         mvc.perform(get("/shop/of/type?typeId=1&city=武汉"))
                 .andExpect(jsonPath("$.data[0].id").value(1)).andExpect(jsonPath("$.data[0].distance").doesNotExist());
+    }
+
+    /**
+     * 模拟首屏前混入非法成员，验证翻页、首屏降级及后续索引重建
+     * @throws Exception 附近商铺请求失败
+     */
+    @Test
+    void invalidMemberRecovery() throws Exception {
+        geo.rebuild();
+        String active = SHOP_GEO_KEY + "active";
+        String version = redis.opsForValue().get(active);
+        String index = SHOP_GEO_KEY + version + ":武汉:0";
+        String path = "/shop/of/type?typeId=0&city=武汉&x=114.292510&y=30.582340&radius=5000";
+        var second = mapper.nearby(0, "武汉", 114.292510, 30.582340, 5000, 5, 5);
+        // 非规范编号与真实的 1 号店指向同一行，跳过前五个成员后仍会挤占分页位置。
+        try {
+            redis.opsForGeo().add(index, new Point(114.292510, 30.582340), "01");
+            mvc.perform(get(path).param("current", "2"))
+                    .andExpect(jsonPath("$.data.length()").value(5))
+                    .andExpect(jsonPath("$.data[0].id").value(second.getFirst().getId()));
+            mvc.perform(get(path)).andExpect(jsonPath("$.data[0].id").value(1));
+            String repaired = redis.opsForValue().get(active);
+            assertThat(repaired).isNotNull().isNotEqualTo(version);
+            redis.opsForGeo().add(SHOP_GEO_KEY + repaired + ":武汉:0", new Point(114.292510, 30.582340), "bad");
+            mvc.perform(get(path)).andExpect(jsonPath("$.data.length()").value(5))
+                    .andExpect(jsonPath("$.data[0].id").value(1));
+            mvc.perform(get(path)).andExpect(jsonPath("$.data[0].id").value(1));
+            assertThat(redis.opsForValue().get(active)).isNotNull().isNotEqualTo(repaired);
+        } finally {
+            // 断言失败时也清理测试入口，避免污染同一临时实例中的其他用例。
+            redis.delete(active);
+        }
     }
 
     /**

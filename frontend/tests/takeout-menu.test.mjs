@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { addMenuSelection } from '../apps/takeout-app/src/components/menu-state.ts'
+import { addMenuSelection, groupMenuMatches } from '../apps/takeout-app/src/components/menu-state.ts'
 
 // 模拟详情弹窗的信号和慢请求，手动控制购物袋写入完成的时机。
 function startAdd() {
@@ -46,4 +46,20 @@ test('加购期间重新选择口味或饮品，保留新的选择', async () =>
     await state.finish(true)
     assert.equal(state.selected.value, state.item)
   }
+})
+
+// 当前分类为空时仍能拿到其他分类的匹配结果，菜品和套餐允许同号。
+test('按全店搜索结果分组，保留菜单顺序和商品引用', () => {
+  const items = [
+    { id: 1, name: '牛肉面', categoryId: 1 },
+    { id: 1, name: '鸡肉套餐', description: 'A款', categoryId: 2 },
+    { id: 2, name: '鸡肉卷 A', categoryId: 2 },
+  ]
+  const { all, groups } = groupMenuMatches(items, ' 鸡肉 a ')
+  assert.deepEqual(all, items.slice(1))
+  assert.equal(groups.has(1), false)
+  assert.deepEqual(groups.get(2), all)
+  assert.equal(groups.get(2)[0], items[1])
+  assert.equal(groupMenuMatches(items, '没有').groups.size, 0)
+  assert.deepEqual(groupMenuMatches(items, ' ').all, items)
 })

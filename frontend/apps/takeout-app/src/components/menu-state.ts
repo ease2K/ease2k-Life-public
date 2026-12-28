@@ -23,6 +23,20 @@ export function searchMenu<T extends { name: string; description?: string; categ
   })
 }
 
+// 关键词变化时才重新匹配整店，切换分类直接复用按原顺序分好的商品。
+export function groupMenuMatches<T extends { name: string; description?: string; categoryId: number }>(
+  items: T[], keyword: string,
+) {
+  const all = keyword.trim() ? searchMenu(items, null, keyword) : items
+  const groups = new Map<number, T[]>()
+  for (const item of all) {
+    const group = groups.get(item.categoryId)
+    if (group) group.push(item)
+    else groups.set(item.categoryId, [item])
+  }
+  return { all, groups }
+}
+
 // 提交详情页当前选中的商品、口味和饮品。
 export async function addMenuSelection(
   selectedItem: Signal<MenuItem | null>,

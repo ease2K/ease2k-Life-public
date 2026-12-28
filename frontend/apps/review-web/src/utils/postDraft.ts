@@ -1,6 +1,20 @@
 export const draftKey = "review.post.draft";
 export type Draft = { title: string; content: string; shop?: { id: number; name: string } };
 
+// 商铺详情只传公开的编号与名称。已有文字即视为草稿，不自动替用户关联门店。
+export function shopForPost(draft: Draft, source: unknown) {
+  const candidate = source as Partial<NonNullable<Draft["shop"]>> | null;
+  const suggested = candidate && typeof candidate.id === "number" && Number.isSafeInteger(candidate.id)
+    && candidate.id > 0 && typeof candidate.name === "string" && candidate.name.trim()
+    ? { id: candidate.id, name: candidate.name } : undefined;
+  const restored = !!(draft.shop || draft.title || draft.content);
+  return {
+    selected: restored ? draft.shop : suggested,
+    suggestion: restored && suggested && suggested.id !== draft.shop?.id ? suggested : undefined,
+    preselected: !restored && !!suggested,
+  };
+}
+
 // 仅恢复表单所需字段，过期格式或损坏数据不应阻断重新编辑。
 export function readDraft(raw: string | null): Draft {
   const empty = { title: "", content: "" };

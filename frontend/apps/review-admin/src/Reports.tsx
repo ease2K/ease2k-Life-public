@@ -34,6 +34,7 @@ export default function Reports({ author }: { author: string }) {
   }, [path, page, version])
 
   return <>
+    {author && <a className="link" href="#/users">返回用户管理</a>}
     <form className="filters" onSubmit={event => {
       event.preventDefault()
       const input = new FormData(event.currentTarget)
