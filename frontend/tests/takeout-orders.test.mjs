@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mergeOrderPage } from '../apps/takeout-app/src/pages/orders/paging.ts'
+import { reorderSummary } from '../apps/takeout-app/src/pages/orders/reorder.ts'
 
 const first = [{ id: 4 }, { id: 3 }]
 
@@ -21,4 +22,14 @@ test('区分无进展、总数缩小和正常结束', () => {
   assert.equal(mergeOrderPage(first, [], 1, 2, 2).state, 'changed')
   assert.equal(mergeOrderPage(first, [{ id: 2 }], 3, 2, 2).state, 'done')
   assert.equal(mergeOrderPage([], [], 0, 1, 2).state, 'done')
+})
+
+// 原购物袋和库存不足的明细不计入本次追加金额，零元商品仍可加入。
+test('复购只累计可加入的份数和当前单价', () => {
+  const item = { id: 1, name: '面', previous: 1200, price: 1350, quantity: 2, existing: 3 }
+  assert.deepEqual(reorderSummary([
+    item, { ...item, id: 2, reason: '库存不足' }, { ...item, id: 3, price: 0 },
+  ]), { quantity: 4, subtotal: 2700, skipped: 1 })
+  assert.deepEqual(reorderSummary([{ ...item, price: null }]), { quantity: 0, subtotal: 0, skipped: 1 })
+  assert.deepEqual(reorderSummary([]), { quantity: 0, subtotal: 0, skipped: 0 })
 })

@@ -39,16 +39,26 @@ public class OrderPricingService {
     public void refreshItems(List<ShoppingCart> items) {
         Menu menu = loadMenu(items);
         for (ShoppingCart item : items) {
-            item.setAmount(currentPrice(item, menu));
-            if (item.getDishId() != null) {
-                DishRow dish = menu.dishes().get(item.getDishId()).getFirst();
-                item.setName(dish.name());
-                item.setImage(dish.image());
-            } else {
-                SetmealRow setmeal = menu.setmeals().get(item.getSetmealId()).getFirst();
-                item.setName(setmeal.name());
-                item.setImage(setmeal.image());
-            }
+            refreshItem(item, menu);
+        }
+    }
+
+    /**
+     * 按同一份菜单刷新单行，复购预览可以单独标记失效规格。
+     * @param item 待校验商品
+     * @param menu 批量加载的菜单
+     * @throws OrderBusinessException 商品或规格不可用
+     */
+    void refreshItem(ShoppingCart item, Menu menu) {
+        item.setAmount(currentPrice(item, menu));
+        if (item.getDishId() != null) {
+            DishRow dish = menu.dishes().get(item.getDishId()).getFirst();
+            item.setName(dish.name());
+            item.setImage(dish.image());
+        } else {
+            SetmealRow setmeal = menu.setmeals().get(item.getSetmealId()).getFirst();
+            item.setName(setmeal.name());
+            item.setImage(setmeal.image());
         }
     }
 
@@ -96,7 +106,7 @@ public class OrderPricingService {
      * @param dishes 菜品及口味组
      * @param setmeals 套餐及饮品
      */
-    private record Menu(Map<Long, List<DishRow>> dishes, Map<Long, List<SetmealRow>> setmeals) {
+    record Menu(Map<Long, List<DishRow>> dishes, Map<Long, List<SetmealRow>> setmeals) {
     }
 
     /**
@@ -104,7 +114,7 @@ public class OrderPricingService {
      * @param cart 购物袋
      * @return 本次菜单快照
      */
-    private Menu loadMenu(List<ShoppingCart> cart) {
+    Menu loadMenu(List<ShoppingCart> cart) {
         List<Long> dishIds = cart.stream().map(ShoppingCart::getDishId)
                 .filter(Objects::nonNull).distinct().toList();
         List<Long> setmealIds = cart.stream().map(ShoppingCart::getSetmealId)
