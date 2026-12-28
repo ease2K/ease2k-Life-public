@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { Bookmark, History } from "lucide-react";
@@ -21,6 +21,54 @@ import {
 
 const visits = "/shop-library/history";
 
+const pauseKey = "review.shopVisits.paused";
+
+// 每次进入详情都重读其他标签页的设置。无法读取偏好时先停止上报。
+export function visitsPaused() {
+  try {
+    return localStorage.getItem(pauseKey) === "1";
+  } catch {
+    return true;
+  }
+}
+
+export function pauseVisits(paused: boolean) {
+  if (paused) localStorage.setItem(pauseKey, "1");
+  else localStorage.removeItem(pauseKey);
+}
+
+function VisitPreference() {
+  const [paused, setPaused] = useState(visitsPaused);
+  useEffect(() => {
+    const refresh = () => setPaused(visitsPaused());
+    window.addEventListener("storage", refresh);
+    refresh();
+    return () => window.removeEventListener("storage", refresh);
+  }, []);
+
+  function toggle() {
+    try {
+      pauseVisits(!paused);
+      setPaused(visitsPaused());
+    } catch {
+      notify("无法保存设置，请检查浏览器存储权限");
+    }
+  }
+
+  return (
+    <div className="between mt-2">
+      <span className="muted">
+        {paused
+          ? "当前浏览器已暂停记录，已有历史保留。"
+          : "此设置仅对当前浏览器生效。"}
+      </span>
+      <button className="link shrink-0" onClick={toggle}>
+        {paused ? "恢复记录" : "暂停记录"}
+      </button>
+    </div>
+  );
+}
+
 // 只有成功打开商铺详情才挂载，笔记引用、列表预览和后台刷新不记浏览。
 export function ShopActions({ id }: { id: number }) {
   const signed = useSession((state) => state.signed);
@@ -32,7 +80,7 @@ export function ShopActions({ id }: { id: number }) {
       request<boolean>(path, undefined, "GET", undefined, signal),
   });
   useEffect(() => {
-    if (!signed) return;
+    if (!signed || visitsPaused()) return;
     request(visits + "/" + id, undefined, "POST")
       .then(() => client.invalidateQueries({ queryKey: [visits] }))
       .catch(() => notify("本次浏览未能保存"));
@@ -167,6 +215,7 @@ export function ShopLibrary() {
           只保留最近浏览的 100 家商铺，重复浏览会移到最前。
         </p>
       )}
+      {history && <VisitPreference />}
       {!history &&
         (groups.isError ? (
           <button className="link mt-2" onClick={() => void refreshFavorites()}>
