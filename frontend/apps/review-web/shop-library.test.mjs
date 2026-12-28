@@ -22,6 +22,31 @@ test('浏览历史按地址恢复，旧链接和未知分区默认打开收藏',
   }
 })
 
+// 模拟空历史、跨页面重新读取偏好及存储受限，搜索设置独立保留。
+test('暂停和恢复商铺记录不影响最近搜索，读取失败时停止记录', async (t) => {
+  const { server, client, render } = await renderPage(t)
+  const { ShopLibrary, visitsPaused, pauseVisits } = await server.ssrLoadModule('/src/components/shop/ShopLibrary.tsx')
+  const values = new Map([['review.search.paused', '1']])
+  Object.assign(localStorage, {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key),
+  })
+  client.setQueryData(['/shop-library/history', {}], { pages: [[]], pageParams: [1] })
+  const history = () => render(ShopLibrary, '/profile?tab=library&view=history')
+  assert.equal(visitsPaused(), false)
+  assert.match(history(), /暂停记录/)
+  pauseVisits(true)
+  assert.equal(visitsPaused(), true)
+  assert.match(history(), /恢复记录/)
+  assert.doesNotMatch(render(ShopLibrary, '/profile?tab=library'), /恢复记录/)
+  pauseVisits(false)
+  assert.equal(visitsPaused(), false)
+  assert.deepEqual([...values], [['review.search.paused', '1']])
+  localStorage.getItem = () => { throw new Error('blocked') }
+  assert.equal(visitsPaused(), true)
+})
+
 // 模拟账号在其他设备调整分类后重新进入。按地址恢复分类，历史不套用收藏筛选。
 test('已分类、未分类、全部收藏与历史各用独立分页，失效分类回到全部', async (t) => {
   const { server, client, render } = await renderPage(t)
