@@ -1,5 +1,6 @@
 package com.ease2k.life.review.cache;
 
+import com.ease2k.life.review.mapper.CacheInvalidationMapper;
 import com.ease2k.life.merchant.entity.Shop;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
@@ -26,7 +27,32 @@ class CacheClientTest {
     private final ValueOperations<String, String> values = mock();
     private final RedissonClient locks = mock(RedissonClient.class);
     private final RLock lock = mock(RLock.class);
-    private final CacheClient client = new CacheClient(redis, locks);
+    private final CacheInvalidationMapper tasks = mock();
+    private final CacheClient client = new CacheClient(redis, locks, tasks);
+
+    /**
+     * 提交时断开 Redis，补偿失败不确认，恢复后仅确认本批任务。
+     */
+    @Test
+    void retryAfterOutage() {
+        var keys = List.of("cache:shop:1", "review:publish:cache:shop:1");
+        when(redis.delete(keys)).thenThrow(new IllegalStateException("offline"))
+                .thenThrow(new IllegalStateException("still offline")).thenReturn(0L);
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            client.evictShop(1L);
+            verify(tasks).enqueue(keys.getFirst(), keys.getLast());
+            TransactionSynchronizationManager.getSynchronizations().getFirst().afterCommit();
+        } finally {
+            TransactionSynchronizationManager.clear();
+        }
+        when(tasks.pending()).thenReturn(List.of(new CacheInvalidationMapper.Task(7, keys.getFirst(), keys.getLast())));
+        assertThatThrownBy(client::retryInvalidations).isInstanceOf(IllegalStateException.class);
+        verify(tasks, never()).acknowledge(anyList());
+        client.retryInvalidations();
+        verify(tasks).acknowledge(List.of(7L));
+    }
 
     /**
      * 模拟另一个请求在首次读取后已完成回填

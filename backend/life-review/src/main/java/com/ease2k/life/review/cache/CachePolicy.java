@@ -14,6 +14,8 @@ import java.time.temporal.ChronoUnit;
 @RequiredArgsConstructor
 public enum CachePolicy {
 
+    // 所有城市共用分类，修改时事务提交后主动失效。
+    TYPES("shop-types", CacheStrategy.MUTEX, Duration.ofMinutes(5), Duration.ofSeconds(30), Duration.ZERO),
     SHOP("shop", CacheStrategy.MUTEX, Duration.ofMinutes(30), Duration.ofMinutes(3), Duration.ZERO),
     // 仅供公开笔记内容使用，用户点赞状态等个性化字段应在读取后单独填充。
     BLOG("blog", CacheStrategy.LOGICAL_EXPIRE, Duration.ofMinutes(15), Duration.ofMinutes(1), Duration.ofMinutes(5));

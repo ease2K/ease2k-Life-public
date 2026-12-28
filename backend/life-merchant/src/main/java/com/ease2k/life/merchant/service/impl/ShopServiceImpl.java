@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.ease2k.life.merchant.service.ShopCache;
 import com.ease2k.life.merchant.constant.ShopMessageConstant;
 import com.ease2k.life.merchant.entity.Shop;
+import com.ease2k.life.common.page.PageRequest;
+import java.util.List;
 import com.ease2k.life.merchant.exception.ShopException;
 import com.ease2k.life.merchant.mapper.ShopMapper;
 import com.ease2k.life.merchant.service.ShopService;
@@ -88,5 +90,26 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements Sh
         geo.changed(before, shopId);
         cacheClient.evictShop(shopId);
         return true;
+    }
+
+    /**
+     * 在同一快照内核验置顶商铺并分页，城市不匹配时不占位置。
+     * @param featured 推荐编号
+     * @param city 规范化城市，空表示全部
+     * @param page 页码与页长
+     * @return 按推荐优先、编号升序排列的商铺
+     */
+    @Override
+    @Transactional(transactionManager = "reviewTransactionManager", readOnly = true,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<Shop> recommended(long featured, String city, PageRequest page) {
+        Shop pin = baseMapper.featured(featured, city);
+        boolean first = pin != null && page.offset() == 0;
+        // 后续页跳过前页已展示的普通商铺，置顶店在所有普通页中排除。
+        long offset = pin == null ? page.offset() : Math.max(0, page.offset() - 1);
+        List<Shop> result = new java.util.ArrayList<>();
+        if (first) result.add(pin);
+        result.addAll(baseMapper.ordinary(featured, city, offset, page.size() - result.size()));
+        return result;
     }
 }

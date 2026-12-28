@@ -55,6 +55,8 @@ mysql -u root -p ease2k_life_review < database/review/user-governance.sql
 mysql -u root -p ease2k_life_review < database/review/blog-likes.sql
 mysql -u root -p ease2k_life_review < database/review/voucher-trade.sql
 mysql -u root -p ease2k_life_review < database/review/analytics-indexes.sql
+mysql -u root -p ease2k_life_review < database/review/cache-invalidation.sql
+mysql -u root -p ease2k_life_review < database/review/blog-list-indexes.sql
 mysql -u root -p ease2k_life_takeout < database/takeout/schema.sql
 mysql -u root -p ease2k_life_takeout < database/takeout/seed.sql
 mysql -u root -p ease2k_life_takeout < database/life/merchants.sql
@@ -72,7 +74,7 @@ python3 scripts/init_platform.py
 
 下列说明对应上述步骤，已经导入的脚本请勿重复运行。模块目录的 README 介绍独立运行方式，联合运行以本文的库名和顺序为准。
 
-1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评依次导入 `database/review/ease2k_review.sql`、`database/review/shop-library.sql`、`database/review/content-moderation.sql`、`database/review/user-governance.sql`、`database/review/blog-likes.sql`、`database/review/voucher-trade.sql`、`database/review/analytics-indexes.sql`，外卖按 `database/takeout/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
+1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评依次导入 `database/review/ease2k_review.sql`、`database/review/shop-library.sql`、`database/review/content-moderation.sql`、`database/review/user-governance.sql`、`database/review/blog-likes.sql`、`database/review/voucher-trade.sql`、`database/review/analytics-indexes.sql`、`database/review/cache-invalidation.sql`、`database/review/blog-list-indexes.sql`，外卖按 `database/takeout/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
 2. 只在 Life 外卖副本执行一次 [merchants.sql](database/life/merchants.sql)，需要建视图、函数、存储过程和触发器权限。原业务记录归入 25 号店，库存初始不限量。DDL 会隐式提交，中途失败须从备份恢复新副本后重试。后续备份需包含存储例程、视图和触发器。
 3. 开发环境可在同一个 MySQL 会话中设定 `@shop2_hash` 为店长 BCrypt 哈希，再执行 [demo.sql](database/life/demo.sql) 初始化 2 号店。未设置哈希时账号禁用。营业状态在各自后台设置。已经初始化的本机无需重复执行。
 4. 首次安装或从 6.3 升级时，先备份 Life 外卖库，再仅执行一次 [account-security.sql](database/life/account-security.sql)。已完成多商户初始化的库无需重跑前面步骤。脚本为已有账号生成安全状态，新增触发器和审计表，不修改原密码。完成后重启 Life 后端，旧令牌需要重新登录。
@@ -88,6 +90,28 @@ python3 scripts/init_platform.py
 9. 从 P26 升级时，备份 Life 外卖库，在 `ease2k_life_takeout` 执行一次 [merchant-applications.sql](database/life/merchant-applications.sql)。新增入驻申请表，沿用平台账号和操作日志，点评库无变化。
 
 10. 从 P28 升级时先备份 Life 外卖库，暂停写入，在 `ease2k_life_takeout` 执行一次 [rider-dispatch.sql](database/life/rider-dispatch.sql)，确认三张表及触发器创建成功后启动新版。历史订单继续由商家自送，脚本不回填旧地址。
+
+## 缓存与列表查询升级
+
+存量库先在隔离副本核对表和索引。点评库在启动新版前执行一次 `database/review/cache-invalidation.sql` 和 `database/review/blog-list-indexes.sql`。已有外卖失效表但缺少 `idx_cache_lookup` 的库执行一次 `database/takeout/cache-lookup.sql`。新库按上文初始化即可。DDL 可能等待元数据锁，建索引前检查磁盘余量。
+
+商铺详情和分类写入时记录失效任务，提交后立即清理共享缓存。每 5 秒最多重放 256 项，重复删除会引起冷读。Redis 故障恢复后到补偿完成前仍可能读到旧值。集群菜单只合并尚未开始检查的同键请求，单独到达的请求仍需核验失效表。分类共享 Redis 缓存 5 分钟并附加最多 30 秒抖动。
+
+笔记正文只在进程内保留 512 篇、最长 60 秒。每次读取都查询可见性、计数和更新时间。现有接口发布后不编辑正文，若将来开放编辑，需要引入更精确的版本或主动失效，秒级时间戳无法区分同一秒内的多次修改。
+
+在项目根目录运行 `python3 scripts/check_monolith.py --query-load`。脚本启动临时 MySQL，追加 10 万篇笔记、10 万家商铺和 1 万条待处理任务。使用 Performance Schema，预热 2 轮后取 10 轮中位数。列表和失效检查对照组忽略新增索引，推荐查询比较原排序与两条新 SQL 的合计。脚本核对结果一致且扫描行数下降，耗时不设硬阈值。
+
+在 MySQL 8.4.13 隔离容器中以原外卖表升级复测，数据库耗时如下。网络往返、事务创建和接口序列化未计入。
+
+| 场景 | 优化前（ms） | 优化后（ms） | 扫描行数变化 |
+| --- | ---: | ---: | ---: |
+| 热门笔记 | 21.8824 | 0.0530 | 100034 → 10 |
+| 我的笔记 | 6.0676 | 0.0529 | 27947 → 10 |
+| 集群失效检查，积压中查无匹配 | 0.6658 | 0.0393 | 10001 → 1 |
+| 推荐首页，置顶商铺在所选城市 | 27.3390 | 0.0810 | 50010 → 43 |
+| 批量更新 100 行点赞计数 | 1.6086 | 1.8436 | 100 → 100 |
+
+热门索引需随点赞更新。表中写入测试只衡量批量修改计数的代价，单用户点赞还涉及流水和事务。小数据集上推荐查询额外一次往返可能抵消排序收益。
 
 ## P29 骑手配送与智能派单
 

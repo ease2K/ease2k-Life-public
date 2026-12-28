@@ -12,6 +12,24 @@ import java.util.List;
 public interface ShopMapper extends BaseMapper<Shop> {
 
     /**
+     * 按主键定位城市内的推荐商铺。
+     * @param id 推荐编号
+     * @param city 城市，可空
+     * @return 匹配的商铺或空
+     */
+    Shop featured(long id, String city);
+
+    /**
+     * 按原编号顺序截取普通商铺。
+     * @param id 排除的推荐编号
+     * @param city 城市，可空
+     * @param offset 普通商铺偏移量
+     * @param size 剩余位置数
+     * @return 普通商铺列表
+     */
+    List<Shop> ordinary(long id, String city, long offset, int size);
+
+    /**
      * 串行读取变更前的索引归属，避免并发迁移遗留旧成员
      * @param id 商铺 ID
      * @return 原商铺位置与分类

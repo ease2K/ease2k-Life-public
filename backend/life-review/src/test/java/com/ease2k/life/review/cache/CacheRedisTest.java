@@ -1,7 +1,10 @@
 package com.ease2k.life.review.cache;
 
+import com.ease2k.life.review.mapper.CacheInvalidationMapper;
 import com.ease2k.life.review.entity.Blog;
 import com.ease2k.life.merchant.entity.Shop;
+import com.ease2k.life.merchant.entity.ShopType;
+import java.util.List;
 import org.redisson.Redisson;
 import org.redisson.config.Config;
 import org.redisson.api.RedissonClient;
@@ -48,7 +51,7 @@ class CacheRedisTest {
         Config config = new Config();
         config.useSingleServer().setAddress("redis://127.0.0.1:" + Integer.getInteger("cache.test.port"));
         locks = Redisson.create(config);
-        client = new CacheClient(redis, locks);
+        client = new CacheClient(redis, locks, org.mockito.Mockito.mock(CacheInvalidationMapper.class));
     }
 
     /**
@@ -59,6 +62,24 @@ class CacheRedisTest {
         client.shutdown();
         locks.shutdown();
         factory.destroy();
+    }
+
+    /**
+     * 在独立 Redis 上连续读 100 次只允许回源一次，修改后首次查询必须刷新。
+     */
+    @Test
+    void typeListHits() {
+        AtomicInteger loads = new AtomicInteger();
+        java.util.function.Supplier<List<ShopType>> source = () ->
+                List.of(new ShopType().setName("分类" + loads.incrementAndGet()));
+        client.evictTypes();
+        for (int i = 0; i < 100; i++) {
+            assertThat(client.types(source).getFirst().getName()).isEqualTo("分类1");
+        }
+        assertThat(loads.get()).isOne();
+        client.evictTypes();
+        assertThat(client.types(source).getFirst().getName()).isEqualTo("分类2");
+        client.evictTypes();
     }
 
     /**
@@ -104,7 +125,7 @@ class CacheRedisTest {
             attempts.incrementAndGet();
             return locks.getLock(call.getArgument(0, String.class));
         });
-        CacheClient measured = new CacheClient(redis, counted);
+        CacheClient measured = new CacheClient(redis, counted, org.mockito.Mockito.mock(CacheInvalidationMapper.class));
         long startId = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE - 10);
         try (var pool = Executors.newFixedThreadPool(concurrency)) {
             for (boolean cold : new boolean[]{true, false}) {
@@ -296,7 +317,7 @@ class CacheRedisTest {
     @Test
     void rejectedRefresh() {
         String key = staleBlog();
-        CacheClient stopped = new CacheClient(redis, locks);
+        CacheClient stopped = new CacheClient(redis, locks, org.mockito.Mockito.mock(CacheInvalidationMapper.class));
         stopped.shutdown();
         Blog result = stopped.query(BLOG, key, Blog.class, ignored -> fail("不应同步回源"));
         assertThat(result.getTitle()).isEqualTo("旧标题");

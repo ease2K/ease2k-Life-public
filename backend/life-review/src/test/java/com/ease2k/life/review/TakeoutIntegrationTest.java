@@ -1,6 +1,11 @@
 package com.ease2k.life.review;
 
 import com.ease2k.life.review.service.TakeoutStatusClient;
+import com.ease2k.life.review.cache.CacheClient;
+import com.ease2k.life.review.mapper.CacheInvalidationMapper;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -45,6 +50,37 @@ class TakeoutIntegrationTest {
     @MockitoBean TakeoutStatusClient client;
     @Autowired MockMvc mvc;
     @Autowired StringRedisTemplate redis;
+    @Autowired CacheClient cache;
+    @Autowired CacheInvalidationMapper tasks;
+    @Autowired TransactionTemplate tx;
+
+    /**
+     * 验证分类缓存冷热响应一致，并在事务提交后清除旧列表与回填资格。
+     * @throws Exception 接口请求失败
+     */
+    @Test
+    void cachedTypes() throws Exception {
+        var first = mvc.perform(get("/shop-type/list")).andExpect(jsonPath("$.data[0].id").isNumber())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(redis.hasKey("cache:shop-types:all")).isTrue();
+        mvc.perform(get("/shop-type/list")).andExpect(content().json(first));
+        // 回滚的分类调整不能留下补偿任务，也不能清空有效列表。
+        cache.retryInvalidations();
+        tx.executeWithoutResult(status -> {
+            cache.evictTypes();
+            assertThat(tasks.pending()).hasSize(1);
+            status.setRollbackOnly();
+        });
+        assertThat(tasks.pending()).isEmpty();
+        assertThat(redis.hasKey("cache:shop-types:all")).isTrue();
+        tx.executeWithoutResult(status -> {
+            cache.evictTypes();
+            assertThat(redis.hasKey("cache:shop-types:all")).isTrue();
+        });
+        assertThat(redis.hasKey("cache:shop-types:all")).isFalse();
+        cache.retryInvalidations();
+        assertThat(tasks.pending()).isEmpty();
+    }
 
     /**
      * 验证推荐首位、跨页衔接、关键词筛选与城市隔离
@@ -57,6 +93,10 @@ class TakeoutIntegrationTest {
                 .andExpect(jsonPath("$.data[0].images").value("/customer-kitchen.webp"))
                 .andExpect(jsonPath("$.data[9].id").value(9));
         mvc.perform(get("/shop/of/name?current=2")).andExpect(jsonPath("$.data[0].id").value(10));
+        // 末页不重复置顶店，超出末页不补回置顶店。
+        mvc.perform(get("/shop/of/name?current=3")).andExpect(jsonPath("$.data.length()").value(5))
+                .andExpect(jsonPath("$.data[4].id").value(24));
+        mvc.perform(get("/shop/of/name?current=4")).andExpect(jsonPath("$.data.length()").value(0));
         mvc.perform(get("/shop/of/name?city=武汉")).andExpect(jsonPath("$.data[0].id").value(25));
         mvc.perform(get("/shop/of/name?city=天津")).andExpect(jsonPath("$.data[0].id").value(6));
         mvc.perform(get("/shop/of/name?name=藕汤")).andExpect(jsonPath("$.data[0].id").value(1));

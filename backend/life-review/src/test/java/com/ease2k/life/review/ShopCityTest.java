@@ -60,8 +60,8 @@ class ShopCityTest {
     void ignoreBlankCity() {
         when(takeout.featuredShopId()).thenReturn(25L);
         controller.queryShopByName("  ", " ", 1);
-        assertThat(query.getWrapper().getSqlSegment()).doesNotContain("city", "LIKE")
-                .contains("(id = 25) DESC", "id ASC");
+        verify(controller.shopService).recommended(25L, null, new com.ease2k.life.common.page.PageRequest(1, 10));
+        verify(controller.shopService, never()).query();
         verify(takeout).featuredShopId();
     }
 }

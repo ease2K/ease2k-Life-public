@@ -9,6 +9,9 @@ import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.List;
 import java.util.Map;
 
@@ -73,5 +76,40 @@ class ClusterCacheTest {
         queue.retry();
         verify(redis, times(2)).delete("life:epoch:dish:list::2:all");
         verify(db).update(startsWith("DELETE"), eq("job"));
+    }
+
+    /**
+     * 阻塞首批检查，后到的 32 个请求合并为下一批，必须读到新代次。
+     * @throws Exception 并发任务异常或超时
+     */
+    @Test
+    void coalesceNextBatch() throws Exception {
+        enableCluster();
+        ValueOperations<String, String> values = mock();
+        when(redis.opsForValue()).thenReturn(values);
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        when(values.get(anyString())).thenAnswer(call -> {
+            started.countDown();
+            assertTrue(release.await(10, TimeUnit.SECONDS));
+            return "old";
+        }).thenReturn("new");
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = pool.submit(() -> queue.readKey("dish", "1"));
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            var next = java.util.stream.IntStream.range(0, 32)
+                    .mapToObj(i -> pool.submit(() -> queue.readKey("dish", "1"))).toList();
+            try {
+                var joined = metrics.counter("takeout.cache.events", "cache", "dish", "event", "epoch_joined");
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (joined.count() < 31 && System.nanoTime() < deadline) Thread.sleep(5);
+                assertEquals(31, joined.count());
+            } finally {
+                release.countDown();
+            }
+            assertEquals("1:v:old", first.get());
+            for (var task : next) assertEquals("1:v:new", task.get());
+            verify(db, times(2)).queryForObject(anyString(), eq(Boolean.class), eq("dish"), eq("1"));
+        }
     }
 }

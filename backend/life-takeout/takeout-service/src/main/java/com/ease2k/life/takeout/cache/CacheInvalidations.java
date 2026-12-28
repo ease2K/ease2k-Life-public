@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 
 /**
@@ -25,6 +26,9 @@ import java.util.function.Predicate;
 public final class CacheInvalidations {
     // 集群通过共享代次隔离旧回填，单实例继续使用原键和进程内标记。
     private StringRedisTemplate versions;
+    // 同一门店同一键最多一批正在检查、一批等待。已开始的检查不能供后来的请求复用。
+    private final Map<String, CompletableFuture<String>> waiting = new ConcurrentHashMap<>();
+    private final Map<String, CompletableFuture<Void>> running = new ConcurrentHashMap<>();
     private final JdbcTemplate jdbc;
     private final CacheProtection protection;
     // 同键的多次更新独立确认，避免先完成的旧任务解除新任务的保护。
@@ -69,6 +73,41 @@ public final class CacheInvalidations {
     public String readKey(String name, String key) {
         if (versions == null) return key;
         String pointer = "life:epoch:" + name + "::" + key;
+        // 事务内查询不能共享其他连接的可见性，也不能持有连接排队等待回源。
+        if (TransactionSynchronizationManager.isActualTransactionActive()) return inspect(name, key, pointer);
+        var batch = new CompletableFuture<String>();
+        var owner = waiting.putIfAbsent(pointer, batch);
+        if (owner != null) {
+            protection.count(name, "epoch_joined");
+            return owner.join();
+        }
+        var done = new CompletableFuture<Void>();
+        try {
+            var previous = running.put(pointer, done);
+            if (previous != null) previous.join();
+            // 查 Redis 和 MySQL 前封闭本批，后到请求必须重新检查提交状态。
+            waiting.remove(pointer, batch);
+            String result = inspect(name, key, pointer);
+            batch.complete(result);
+            return result;
+        } catch (RuntimeException | Error failure) {
+            batch.completeExceptionally(failure);
+            throw failure;
+        } finally {
+            waiting.remove(pointer, batch);
+            running.remove(pointer, done);
+            done.complete(null);
+        }
+    }
+
+    /**
+     * 检查共享代次及提交后尚未完成的补偿。
+     * @param name 缓存名
+     * @param key 含门店的业务键
+     * @param pointer 共享代次键
+     * @return 安全的物理键，无法确认时绕过缓存
+     */
+    private String inspect(String name, String key, String pointer) {
         String epoch = protection.redis(name, "epoch", () -> {
             var values = versions.opsForValue();
             String current = values.get(pointer);
