@@ -14,6 +14,7 @@ import Dashboard from './pages/dashboard/DashboardPage'
 import { Employees, EmployeeEditor, PasswordEditor } from './pages/employee/EmployeesPage'
 import Categories from './pages/category/CategoriesPage'
 import { Catalog, ProductEditor } from './pages/catalog/CatalogPage'
+import { orderSource } from './pages/order/order-links'
 import OrderReviews from './pages/order/OrderReviewsPage'
 import { Orders } from './pages/order/OrdersPage'
 import PlatformPerformance from './pages/platform/PerformancePage'
@@ -219,7 +220,7 @@ function Admin({ session, access, home, path, search, onLogout }: {
       case '/campaigns': return <Campaigns />
       case '/voucher-orders': return <VoucherOrders />
       case '/reviews': return <OrderReviews canReply={hasPermission(access, 'ORDER_PROCESS')} />
-      case '/order': return <Orders process={hasPermission(access, 'ORDER_PROCESS')} cancel={hasPermission(access, 'ORDER_CANCEL')} key={search} initialStatus={params.get('status') ?? ''} initialOrderId={params.get('orderId') ?? undefined} />
+      case '/order': return <Orders source={orderSource(params, pages)} process={hasPermission(access, 'ORDER_PROCESS')} cancel={hasPermission(access, 'ORDER_CANCEL')} key={search} initialStatus={params.get('status') ?? ''} initialOrderId={params.get('orderId') ?? undefined} />
       case '/category': return <Categories canEdit={canEdit} />
       case '/dish': return <Catalog canEdit={canEdit} canStock={canStock} key="dish" kind="dish" />
       case '/setmeal': return <Catalog canEdit={canEdit} canStock={canStock} key="setmeal" kind="setmeal" />

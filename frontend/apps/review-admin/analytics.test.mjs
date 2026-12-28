@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { csv, exportTrend, format, orderStates, rangeError } from './src/analytics/data.ts'
+import { csv, exportComparison, exportTrend, format, orderStates, rangeError } from './src/analytics/data.ts'
 
 test('榜单不执行外部文本公式且保留逗号、换行、引号和数值', () => {
   assert.equal(csv([[' =3', '\t+4', '@x', '-1', -1, 'a,"b"\n']]), '\uFEFF"\' =3","\'\t+4","\'@x","\'-1",-1,"a,""b""\n"')
@@ -27,4 +27,25 @@ test('含首尾计算闰年跨度，拒绝第 91 天、倒序和无效日期', (
   assert.match(check('2024-02-30', '2024-03-01'), /有效/)
   assert.match(check('', '2024-03-01'), /有效/)
   assert.match(check('1000-12-31', '1001-01-01'), /1001/)
+})
+
+test('指标对比按自然日跨闰日，金额保留整数分，零基数留空且变化率零保留', () => {
+  const metrics = { orders: 1, completed: 1, canceled: 0, grossFen: 29, refundFen: 50, netFen: -21 }
+  const result = exportComparison('takeout', {
+    startDate: '2024-03-01', endDate: '2024-03-02', generatedAt: '2024-03-03T01:02:03',
+    metrics, previous: { ...metrics, netFen: 0 }, changes: { orders: 0, netFen: null },
+  }).split('\r\n')
+  assert.equal(result.length, 7)
+  assert.equal(result[1], '"外卖订单","2024-03-01","2024-03-02",1,"2024-02-28","2024-02-29",1,0,0,"2024-03-03 01:02:03"')
+  assert.equal(result[6], '"外卖净营业额（分）","2024-03-01","2024-03-02",-21,"2024-02-28","2024-02-29",0,-21,"","2024-03-03 01:02:03"')
+})
+
+test('跨年用户对比使用服务端分期去重结果，避免从趋势相加', () => {
+  const metrics = { newUsers: 0, activeUsers: 3, buyers: 1, guests: 0, follows: 0 }
+  const result = exportComparison('audience', {
+    startDate: '2026-01-01', endDate: '2026-01-02', generatedAt: '2026-01-03T00:00:00',
+    metrics, previous: { ...metrics, activeUsers: 2 }, changes: { activeUsers: 50 },
+    trend: { '2026-01-01': { activeUsers: 2 }, '2026-01-02': { activeUsers: 2 } },
+  })
+  assert.ok(result.includes('"内容活跃用户","2026-01-01","2026-01-02",3,"2025-12-30","2025-12-31",2,1,50,'))
 })

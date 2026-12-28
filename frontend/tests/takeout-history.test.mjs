@@ -72,3 +72,21 @@ test('直接打开详情使用列表兜底，刷新之前的历史条目不复�
   browser.dispatchEvent(new Event('popstate'))
   assert.deepEqual(pages().map(p => p.path), ['/pages/index/index'])
 })
+
+// 用户在慢请求完成前已进入其他页面，即使又返回相同路径也不能恢复旧提交。
+test('异步结算只在导航未变时有效，前进后退和原地替换使旧操作失效', () => {
+  const { captureNavigation, navigate, goBack, browser } = setup()
+  const checkShop = captureNavigation()
+  assert.equal(checkShop(), true)
+  navigate('/pages/checkout/index')
+  assert.equal(checkShop(), false)
+  const submit = captureNavigation()
+  goBack()
+  assert.equal(submit(), false)
+  browser.history.forward()
+  assert.equal(submit(), false)
+  const retry = captureNavigation()
+  navigate('/pages/checkout/index', 'replace')
+  assert.equal(retry(), false)
+  assert.equal(captureNavigation()(), true)
+})

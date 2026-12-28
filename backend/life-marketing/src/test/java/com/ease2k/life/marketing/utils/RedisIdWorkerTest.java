@@ -4,6 +4,7 @@ import com.ease2k.life.marketing.constant.VoucherMessageConstant;
 import com.ease2k.life.marketing.exception.IdGenerationException;
 import com.ease2k.life.marketing.exception.VoucherException;
 import com.ease2k.life.marketing.service.impl.SeckillQueue;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
@@ -58,6 +59,7 @@ class RedisIdWorkerTest {
      * @throws Exception 并发任务执行或等待失败时抛出
      */
     @Test
+    @Tag("redis")
     @EnabledIfSystemProperty(named = "cache.test.port", matches = "[0-9]+")
     void sharedSequence() throws Exception {
         var factory = new LettuceConnectionFactory("127.0.0.1", Integer.getInteger("cache.test.port"));

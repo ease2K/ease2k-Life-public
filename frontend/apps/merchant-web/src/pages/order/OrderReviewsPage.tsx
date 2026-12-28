@@ -1,3 +1,4 @@
+import { orderLink } from './order-links'
 import { useState } from 'react'
 import type { OrderReview } from '@life/shared-types'
 import { api } from '../../api'
@@ -7,7 +8,7 @@ type Entry = OrderReview & { orderId: string; number: string }
 
 // 只读岗位可查评价，处理订单的员工可代表本店公开回复。
 export default function OrderReviews({ canReply }: { canReply: boolean }) {
-  const list = usePage<Entry>('/order-reviews')
+  const list = usePage<Entry>('/order-reviews', {}, 'page', true)
   const [selected, setSelected] = useState<Entry>()
   const [notice, setNotice] = useState('')
   return <section className="panel directory-list">
@@ -18,7 +19,7 @@ export default function OrderReviews({ canReply }: { canReply: boolean }) {
     {notice && <p role="status" className="life-success">{notice}</p>}
     <Table headers={['订单号', '评价时间', '评分', '顾客评价', '商家回复']}>
       {list.data?.records.map(row => <tr key={row.orderId}>
-        <td><a href={`#/order?orderId=${row.orderId}`}>{row.number}</a></td>
+        <td><a href={orderLink(row.orderId, '/reviews')}>{row.number}</a></td>
         <td>{row.createdAt}</td><td>{row.rating} 星</td>
         <td><p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', minWidth: '12em', maxWidth: '30em' }}>{row.content}</p></td>
         <td>{row.reply ? <>

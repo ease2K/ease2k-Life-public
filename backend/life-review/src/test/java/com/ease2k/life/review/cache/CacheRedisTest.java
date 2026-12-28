@@ -25,6 +25,7 @@ import static com.ease2k.life.review.cache.CachePolicy.BLOG;
 /**
  * 通过 -Dcache.test.port 指定本地独立测试实例，随机键避免跨轮次影响
  */
+@Tag("redis")
 @EnabledIfSystemProperty(named = "cache.test.port", matches = "[0-9]+")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class CacheRedisTest {

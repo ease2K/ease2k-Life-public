@@ -2,8 +2,9 @@ import { goBack, navigate, useActivePage } from '../../navigation'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useSignal } from '@preact/signals-react'
 import { useRef } from 'react'
-import { errorMessage, listOrders, orderStatuses } from '../../api/customer'
+import { errorMessage, listOrders, orderPageSize, orderStatuses } from '../../api/customer'
 import type { CustomerOrder } from '../../api/customer'
+import { mergeOrderPage } from './paging'
 import CartLines from '../../components/CartLines'
 import { formatPrice } from '../../components/menu'
 import { drafts } from '../../components/order-state'
@@ -17,20 +18,24 @@ export default function OrdersPage() {
   const orders = useSignal<CustomerOrder[]>([])
   const filter = useSignal<number>()
   const page = useSignal(0)
-  const total = useSignal(0)
+  const paging = useSignal<'done' | 'more' | 'changed'>('done')
   const loading = useSignal(true)
   const error = useSignal('')
   const dateFormat = { format: (time: number) => new Date(time).toLocaleString() }
   const revision = useRef(0)
 
   useActivePage(() => {
-    void load(true)
+    // 列表可能早于上一页的下单响应到达，成功后按当前筛选重新读取。
+    const refresh = () => { void load(true) }
+    window.addEventListener('life:order-created', refresh)
+    refresh()
+    return () => window.removeEventListener('life:order-created', refresh)
   })
   useCustomerChange((current, previous) => {
     if (previous === undefined || current === previous) return
     orders.value = []
     page.value = 0
-    total.value = 0
+    paging.value = 'done'
   })
 
   async function load(reset: boolean) {
@@ -39,7 +44,7 @@ export default function OrdersPage() {
     if (reset) {
       orders.value = []
       page.value = 0
-      total.value = 0
+      paging.value = 'done'
     }
     const nextPage = page.value + 1
     loading.value = true
@@ -47,9 +52,10 @@ export default function OrdersPage() {
     try {
       const result = await listOrders(nextPage, filter.value)
       if (current !== revision.current) return
-      orders.value = [...orders.value, ...result.records]
+      const merged = mergeOrderPage(orders.value, result.records, result.total, nextPage, orderPageSize)
+      orders.value = merged.orders
       page.value = nextPage
-      total.value = result.total
+      paging.value = merged.state
     } catch (reason) {
       if (current === revision.current) error.value = errorMessage(reason)
     } finally {
@@ -85,7 +91,7 @@ export default function OrdersPage() {
             }}
           />
         </div>
-        {!loading.value && !error.value && !orders.value.length ? (
+        {!loading.value && !error.value && paging.value === 'done' && !orders.value.length ? (
           <div className="life-empty" role="status">
             {filter.value ? (
               <>
@@ -136,7 +142,12 @@ export default function OrdersPage() {
               重新加载
             </button>
           </div>
-        ) : orders.value.length < total.value ? (
+        ) : paging.value === 'changed' ? (
+          <div className="life-empty" role="status">
+            <span>订单列表有变化，刷新后查看最新订单。</span>
+            <button className="life-action control" onClick={() => load(true)}>刷新订单</button>
+          </div>
+        ) : paging.value === 'more' ? (
           <button className="quiet control" onClick={() => load(false)}>加载更多</button>
         ) : null}
       </div>

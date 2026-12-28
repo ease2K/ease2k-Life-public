@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { assignmentOptions } from './assignment'
 import { api } from '../../api'
 import { ErrorNotice, Field, Modal, Table, useOperation, useResource } from '../../components/common/ui'
 
@@ -31,15 +32,13 @@ export function Dispatch() {
   const [notice, setNotice] = useState('')
   const staff = board.data?.staff ?? []
   const close = () => { edit(undefined); choose(undefined) }
-  function save(url: string, body?: object) {
+  function save(url: string, body: object) {
     void operation.run(() => api(url, { method: 'PUT', body }), () => {
       close()
       setNotice('已更新配送安排。')
       board.reload()
     })
   }
-  const available = staff.filter(s => s.online && s.status && s.id !== task?.riderId &&
-    Number(s.active) < Number(s.capacity) && (!s.district || s.district === task?.district))
   return <section className="panel directory-list">
     <div className="section-heading">
       <h3>配送任务 · {board.data?.tasks.length ?? 0}</h3>
@@ -52,7 +51,7 @@ export function Dispatch() {
       {board.data?.tasks.map(row => <tr key={row.id}>
         <td><a href={'#/order?orderId=' + row.id}>{row.number}</a></td>
         <td>{row.district || '未指定'}</td><td>{row.name || '—'}</td><td>{states[row.state]}</td>
-        <td>{row.state !== 'PICKED' && <button className="text-button" onClick={() => choose(row)}>
+        <td>{row.state !== 'PICKED' && <button className="text-button" onClick={() => { setNotice(''); choose(row) }}>
           {row.riderId ? '转派' : '指派'}</button>}</td>
       </tr>)}
     </Table>
@@ -90,15 +89,51 @@ export function Dispatch() {
         </div>
       </form>
     </Modal>}
-    {task && <Modal title={'指派订单 ' + task.number} onClose={close} busy={operation.busy}>
-      <p>仅显示区域匹配且有空余运力的其他在线骑手。</p>
-      {!available.length && <p>暂无可指派骑手，请稍后刷新。</p>}
-      {available.map(s => <button key={s.id} className="button" disabled={operation.busy}
-        onClick={() => save(path + '/' + task.id + '/assign?revision=' + task.revision + '&rider=' + s.id)}>
-        {s.name} · {s.active}/{s.capacity}</button>)}
-      <ErrorNotice message={operation.error} />
-    </Modal>}
+    {task && <Assignment opened={task} current={board.data?.tasks.find(row => row.id === task.id)}
+      staff={staff} loading={board.loading} error={board.error} reload={board.reload} close={close}
+      done={() => { close(); setNotice('已更新配送安排。'); board.reload() }} />}
   </section>
+}
+
+// 只按原订单重新定位，刷新失败或任务消失时禁止沿用旧版本和旧候选人。
+function Assignment({ opened, current, staff, loading, error, reload, close, done }: {
+  opened: Task; current?: Task; staff: Staff[]; loading: boolean; error: string
+  reload: () => void; close: () => void; done: () => void
+}) {
+  const save = useOperation()
+  const [reviewed, review] = useState(opened.revision)
+  const available = assignmentOptions(current, staff)
+  function assign(task: Task, rider: Staff) {
+    void save.run(async () => {
+      try {
+        await api(path + '/' + task.id + '/assign?revision=' + task.revision + '&rider=' + rider.id, { method: 'PUT' })
+      } catch (failure) {
+        // 并发接单或运力变化后重新读取，绝不自动重发指派。
+        reload()
+        throw failure
+      }
+    }, done)
+  }
+
+  return <Modal title={'指派订单 ' + opened.number} onClose={close} busy={save.busy}>
+    <ErrorNotice message={save.error} />
+    <ErrorNotice message={error} />
+    {loading ? <p role="status">正在核对配送任务…</p> : !error && (!current ?
+      <p role="status">此订单已不在配送任务中，无法指派。</p> : <>
+        <p role="status">{current.revision !== reviewed && '任务已变化，请核对。'}
+          {states[current.state] || '状态未知'} · 当前骑手 {current.name || '未指派'} · 区县 {current.district || '未指定'}</p>
+        {current.state === 'PICKED' ? <p>骑手已取餐，无法转派。</p> : <>
+          {!available.length && <p>暂无区域匹配且有空余运力的其他在线骑手。</p>}
+          {available.length > 0 && current.revision !== reviewed ?
+            <button className="button" onClick={() => review(current.revision)}>已核对，查看可指派骑手</button>
+            : available.map(rider => <button key={rider.id} className="button" disabled={save.busy}
+            onClick={() => assign(current, rider)}>{rider.name} · {rider.active}/{rider.capacity}</button>)}
+        </>}
+      </>)}
+    <div className="form-actions">
+      <button className="button" disabled={loading || save.busy} onClick={reload}>刷新任务与骑手</button>
+    </div>
+  </Modal>
 }
 
 // 可见时定期拉取新派单，避免跨账号保存地址与电话。

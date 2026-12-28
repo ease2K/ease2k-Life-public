@@ -47,3 +47,18 @@ export function phase(row: { status: number; beginTime?: string; endTime?: strin
   if (now >= parse(row.endTime)) return '已结束'
   return row.stock > 0 ? '进行中' : '已售罄'
 }
+
+export const tradeRoot = '/platform/voucher-orders'
+
+// 保持十进制字符串，避免大于 JS 安全整数的订单号在查流水时被舍入。
+export function tradeId(value: string) {
+  const id = value.trim().replace(/^#\s*/, '')
+  if (/^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n) return id
+}
+
+// 退款、核销和补偿有独立查询口径，不沿用交易订单的筛选状态。
+export function tradePath(tab: number, page: number, state: number) {
+  const path = tradeRoot + (tab === 2 ? '/refunds' : tab === 4 ? '/compensations' : '')
+  const filter = tab === 3 ? 3 : tab === 1 ? state : 0
+  return path + '?page=' + page + (filter ? '&state=' + filter : '')
+}

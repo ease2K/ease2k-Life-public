@@ -1,3 +1,4 @@
+import { permissionChange } from './permissions'
 import type { FormEvent } from 'react'
 import { Search } from 'lucide-react'
 import { dateText, Field, PageState, Pagination, Table, usePage } from '../../components/common/ui'
@@ -17,13 +18,6 @@ const labels: Record<string, string> = {
 type Entry = {
   id: number; shopId: number; actorId?: number; username?: string; action: string
   targetId: string; detail?: string; occurredAt: string
-}
-
-// 历史掩码中保留整组授权，按写入时的含义解释。
-function permissions(value: string) {
-  const names = ['工作台', '订单全权', '菜单全权', '报表', '营业开关', '平台', '店长',
-    '查看订单', '处理订单', '拒单取消', '查看菜单', '编辑菜单', '调整库存']
-  return names.filter((_, bit) => Number(value) & (1 << bit)).join('、') || '无权限'
 }
 
 // 配置记录以最后一笔旧订单为边界，费用分别按分、分、整元保存。
@@ -59,7 +53,7 @@ export default function Audit({ platform }: { platform: boolean }) {
         <td>{dateText(row.occurredAt)}</td><td>{row.shopId ? '#' + row.shopId : '平台'}</td>
         <td>{row.actorId ? `${row.username ?? '账号'} #${row.actorId}` : '非后台操作'}</td>
         <td>{labels[row.action] ?? row.action}</td><td>{row.targetId}</td>
-        <td>{row.action === 'STORE_RULES_V1' && row.detail ? describeRules(row.detail) : row.action === 'PERMISSIONS' ? row.detail?.split(' → ').map(permissions).join(' → ')
+        <td>{row.action === 'STORE_RULES_V1' && row.detail ? describeRules(row.detail) : row.action === 'PERMISSIONS' ? permissionChange(row.detail)
           : row.detail?.replace(/^dish /, '菜品 ').replace(/^setmeal /, '套餐 ') ?? '—'}</td>
       </tr>)}
     </Table>

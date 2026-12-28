@@ -38,7 +38,9 @@ import static org.mockito.Mockito.mock;
 /**
  * 在独立的 MySQL 和 Redis 实例上手动驱动秒杀消费者，验证下单与消息恢复
  */
+@Tag("review-db")
 @EnabledIfSystemProperty(named = "sale.test.port", matches = "[0-9]+")
+@Tag("redis")
 @EnabledIfSystemProperty(named = "cache.test.port", matches = "[0-9]+")
 @AutoConfigureMockMvc
 @SpringBootTest(classes = Ease2kReviewApplication.class, properties = {

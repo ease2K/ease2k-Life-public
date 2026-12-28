@@ -19,6 +19,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,8 +34,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 仅在脚本创建的空白双库和 Redis 上运行。通过真实 HTTP 和后台秒杀消费者核对最终状态。
  */
+@Tag("life-db")
 @EnabledIfSystemProperty(named = "life.test.mysql", matches = "[0-9]+")
 @EnabledIfSystemProperty(named = "life.test.redis", matches = "[0-9]+")
+@Tag("load")
 @EnabledIfSystemProperty(named = "life.test.load", matches = "local|redis")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "server.address=127.0.0.1",

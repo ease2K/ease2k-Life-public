@@ -9,6 +9,7 @@ import com.ease2k.life.takeout.mapper.DishMapper;
 import com.ease2k.life.takeout.mapper.SetmealMapper;
 import com.ease2k.life.takeout.service.impl.DishServiceImpl;
 import com.ease2k.life.takeout.service.impl.SetmealServiceImpl;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.cache.CacheManager;
@@ -30,6 +31,7 @@ import static org.mockito.Mockito.*;
 /**
  * 仅对显式指定的独立空 Redis 执行，使用真实 Spring 缓存代理和模拟的数据库查询。
  */
+@Tag("menu-redis")
 @EnabledIfSystemProperty(named = "menu.test.redis.port", matches = "[0-9]+")
 class MenuRedisTest {
 

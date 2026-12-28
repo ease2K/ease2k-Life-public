@@ -30,6 +30,12 @@
         <!-- 仅使用 Mockito 的模块启用启动代理，保留覆盖率工具追加的 JVM 参数。 -->
         <argLine/>
         <test.agent/>
+        <test.exclude.redis/>
+        <test.exclude.review-db/>
+        <test.exclude.menu-redis/>
+        <test.exclude.life-db/>
+        <test.exclude.load/>
+        <test.exclude.multi-redis/>
         <mockito.agent>-Xshare:off "-javaagent:@{org.mockito:mockito-core:jar}"</mockito.agent>
         <java.version>21</java.version>
         <maven.compiler.release>${java.version}</maven.compiler.release>
@@ -205,6 +211,8 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
+                    <!-- 按临时服务分组，混合测试类中的普通方法仍参与默认构建。 -->
+                    <excludedGroups>${test.exclude.redis},${test.exclude.review-db},${test.exclude.menu-redis},${test.exclude.life-db},${test.exclude.load},${test.exclude.multi-redis}</excludedGroups>
                     <argLine>@{argLine} ${test.agent}</argLine>
                 </configuration>
             </plugin>
@@ -227,4 +235,37 @@
             </plugin>
         </plugins>
     </build>
+    <!-- 未提供依赖时不调度对应组，具体端口格式仍由 JUnit 校验。 -->
+    <profiles>
+        <profile>
+            <id>without-redis</id>
+            <activation><property><name>!cache.test.port</name></property></activation>
+            <properties><test.exclude.redis>redis</test.exclude.redis></properties>
+        </profile>
+        <profile>
+            <id>without-review-db</id>
+            <activation><property><name>!sale.test.port</name></property></activation>
+            <properties><test.exclude.review-db>review-db</test.exclude.review-db></properties>
+        </profile>
+        <profile>
+            <id>without-menu-redis</id>
+            <activation><property><name>!menu.test.redis.port</name></property></activation>
+            <properties><test.exclude.menu-redis>menu-redis</test.exclude.menu-redis></properties>
+        </profile>
+        <profile>
+            <id>without-life-db</id>
+            <activation><property><name>!life.test.mysql</name></property></activation>
+            <properties><test.exclude.life-db>life-db</test.exclude.life-db></properties>
+        </profile>
+        <profile>
+            <id>without-load</id>
+            <activation><property><name>!life.test.load</name></property></activation>
+            <properties><test.exclude.load>load</test.exclude.load></properties>
+        </profile>
+        <profile>
+            <id>without-multi-redis</id>
+            <activation><property><name>!lock.second.port</name></property></activation>
+            <properties><test.exclude.multi-redis>multi-redis</test.exclude.multi-redis></properties>
+        </profile>
+    </profiles>
 </project>

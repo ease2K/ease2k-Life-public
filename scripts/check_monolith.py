@@ -270,8 +270,10 @@ def main():
             raise RuntimeError("临时服务已退出，取消测试")
         if args.shop_search:
             # 同时验证关键词查询的依赖边界和真实商铺分页，避免只跑到模拟查询。
-            check_review(mysql_port, redis_port, "ShopCityTest,TakeoutIntegrationTest",
+            check_review(mysql_port, redis_port, "ShopCityTest,TakeoutIntegrationTest,ShopGeoIntegrationTest",
                          {"review.ShopCityTest": (3, ("searchByCityAndName", "filterByCityAndType", "ignoreBlankCity")),
+                          "review.ShopGeoIntegrationTest": (4, ("nearbyPages", "fallback", "syncAfterCommit",
+                                                                "invalidMemberRecovery")),
                           "review.TakeoutIntegrationTest": (2, ("featuredRestaurant", "singleShop"))})
             return
         if args.voucher_trade:

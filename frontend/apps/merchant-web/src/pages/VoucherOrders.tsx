@@ -95,18 +95,15 @@ export default function VoucherOrders() {
         <button className="button" disabled={!list.data?.hasMore} onClick={() => go(page+1)}>下一页</button>
       </div>
     </section>
-    {preview && <Modal title="确认到店核销" busy={action.busy} onClose={() => show(undefined)}>
-      <div className="form">
-        <h3>{preview.title} · 抵 {money(preview.actualAmount)}</h3>
-        <p>订单号 {preview.id} · 实付 {money(preview.payAmount)}</p>
-        <p>有效期至 {preview.expireTime}。请核对券面，核销后无法退款。</p>
-        <ErrorNotice message={action.error} />
-        <button className="button primary" disabled={action.busy} onClick={() => void action.run(
-          () => api(root + '/verify', { method: 'POST', body: { code, id: preview.id } }),
-          verified,
-        )}>确认核销</button>
-      </div>
-    </Modal>}
+    {preview && <VerifyOrder preview={preview} code={code} verified={verified} close={failed => {
+      show(undefined)
+      if (failed) {
+        // 核销结果不明确时丢弃旧凭证，下一次操作必须重新预览。
+        input('')
+        move(0)
+        list.reload()
+      }
+    }} />}
     {selected && <Modal drawer title="到店券订单详情" busy={false} onClose={() => select(undefined)}>
       <div className="form">
         <h3>{selected.title} · {states[selected.status]}</h3>
@@ -119,4 +116,44 @@ export default function VoucherOrders() {
       </div>
     </Modal>}
   </div>
+}
+
+// 确认动作与列表、预览分开，失败后只读核对订单，不自动重发核销请求。
+function VerifyOrder({ preview, code, verified, close }: {
+  preview: Order; code: string; verified: () => void; close: (failed: boolean) => void
+}) {
+  const verify = useOperation()
+  return <Modal title="确认到店核销" busy={verify.busy} onClose={() => close(!!verify.error)}>
+    <div className="form">
+      <h3>{preview.title} · 抵 {money(preview.actualAmount)}</h3>
+      <p>订单号 {preview.id} · 实付 {money(preview.payAmount)}</p>
+      {verify.error ? <>
+        <ErrorNotice message={verify.error} />
+        <VerificationStatus id={preview.id} />
+        <button className="button" onClick={() => close(true)}>关闭并清空核销码</button>
+      </> : <>
+        <p>有效期至 {preview.expireTime}。请核对券面，核销后无法退款。</p>
+        <button className="button primary" disabled={verify.busy} onClick={() => void verify.run(
+          () => api(root + '/verify', { method: 'POST', body: { code, id: preview.id } }),
+          verified,
+        )}>{verify.busy ? '正在核销…' : '确认核销'}</button>
+      </>}
+    </div>
+  </Modal>
+}
+
+function VerificationStatus({ id }: { id: string }) {
+  const result = useResource(useCallback((signal: AbortSignal) =>
+    api<Order>(root + '/' + id, { signal }), [id]))
+  const order = result.data
+  // 只知道订单最终状态，无法据此判断是哪位员工完成了核销。
+  return <>
+    {result.loading ? <p role="status">正在核对本店订单状态…</p>
+      : !order || order.id !== id || !states[order.status] ?
+        <ErrorNotice message={result.error || '无法核对订单，请刷新状态。'} />
+        : <p role="status">当前订单{states[order.status]}{order.useTime && ' · ' + order.useTime}。
+          {order.status === 3 ? '请核对核销记录，避免重复交付。'
+            : order.status === 2 ? '请稍后刷新核对，仍待核销时请重新预览顾客的有效码。' : '此订单不可核销。'}</p>}
+    <button className="button" disabled={result.loading} onClick={result.reload}>刷新订单状态</button>
+  </>
 }

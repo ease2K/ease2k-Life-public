@@ -1,3 +1,4 @@
+import { orderLink } from '../order/order-links'
 import { useState } from 'react'
 import { refundStates, type Refund } from '@life/shared-types'
 import { api } from '../../api'
@@ -8,7 +9,7 @@ type Entry = Refund & { orderId: string; number: string; shopId: number }
 // 平台只查看已申诉的订单，店长只能处理待审核的本店订单。
 export default function Refunds({ platform }: { platform: boolean }) {
   const path = platform ? '/platform/refunds' : '/refunds'
-  const list = usePage<Entry>(path)
+  const list = usePage<Entry>(path, {}, 'page', !platform)
   const [selected, select] = useState<Entry>()
   const [notice, setNotice] = useState('')
   return <section className="panel directory-list">
@@ -19,7 +20,7 @@ export default function Refunds({ platform }: { platform: boolean }) {
     {notice && <p role="status" className="life-success">{notice}</p>}
     <Table headers={['订单号', '实付 / 申请', '申请原因', '处理记录', '状态']}>
       {list.data?.records.map(row => <tr key={row.orderId}>
-        <td>{platform ? '门店 ' + row.shopId + ' · ' + row.number : <a href={'#/order?orderId=' + row.orderId}>{row.number}</a>}
+        <td>{platform ? '门店 ' + row.shopId + ' · ' + row.number : <a href={orderLink(row.orderId, '/refunds')}>{row.number}</a>}
           <p className="muted">{row.createdAt}</p></td>
         <td>{money(Number(row.paid))} / {money(Number(row.amount))}</td>
         <td style={{ maxWidth: '22em', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{row.reason}</td>

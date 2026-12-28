@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { orderLink } from '../order/order-links'
 import { api } from '../../api'
 import type { Id } from '../../api'
 import { dateText, ErrorNotice, PageState, Pagination, useOperation, usePage, useResource } from '../../components/common/ui'
@@ -25,8 +25,9 @@ function orderId(message: Message) {
 }
 
 export default function Notifications() {
-  const [status, setStatus] = useState('1')
-  const list = usePage<Message>('/messages/page', { status: '1' }, 'pageNum')
+  // 标签与请求共用已恢复的筛选，避免已读列表错误显示标记按钮。
+  const list = usePage<Message>('/messages/page', { status: '1' }, 'pageNum', true)
+  const status = list.filters.status
   const unread = useResource(countUnread)
   const operation = useOperation()
   function refresh() { list.reload(); unread.reload() }
@@ -35,7 +36,7 @@ export default function Notifications() {
     <section className="panel">
       <div className="tabs tabs-toolbar">
         <div>
-          {[['1', '未读'], ['2', '已读']].map(([value, label]) => <button key={value} type="button" aria-pressed={status === value} onClick={() => { setStatus(value); list.filter({ status: value }) }}>
+          {[['1', '未读'], ['2', '已读']].map(([value, label]) => <button key={value} type="button" aria-pressed={status === value} onClick={() => { list.filter({ status: value }) }}>
             {label}{value === '1' && unread.data != null && <small>{unread.data}</small>}
           </button>)}
         </div>
@@ -52,7 +53,7 @@ export default function Notifications() {
             <div><strong>{messageTypes[row.type] ?? '通知'}</strong><p>{row.content}</p></div>
             <div className="message-actions">
               <time className="muted">{dateText(row.createTime)}</time>
-              {row.type !== 5 && <a href={order ? `#/order?orderId=${encodeURIComponent(order)}` : `#/order?status=${row.type === 3 ? 3 : 2}`}>查看订单</a>}
+              {row.type !== 5 && <a href={order ? orderLink(order, '/inform') : `#/order?status=${row.type === 3 ? 3 : 2}`}>查看订单</a>}
               {status === '1' && <button type="button" className="text-button" disabled={operation.busy} onClick={() => {
                 void operation.run(() => api(`/messages/${encodeURIComponent(row.id)}`, { method: 'PUT' }), refresh)
               }}>标为已读</button>}

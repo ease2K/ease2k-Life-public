@@ -30,3 +30,20 @@ export function cities(rows: Region[]) {
     city, areas, count: areas.reduce((n, row) => n + row.count, 0),
   }))
 }
+
+// 与服务端 cityName 规则一致。仅用于预览，提交原始输入，避免重复去掉“市”。
+export function targetCity(input: string) {
+  const city = input.trim()
+  return city.length > 2 && city.endsWith('市') ? city.slice(0, -1).trim() : city
+}
+
+// 目标统计来自当前目录快照，提交时仍由服务端锁定源商铺并校验数量。
+export function regionPreview(rows: Region[], source: Region, wholeCity: boolean, cityInput: string, areaInput: string) {
+  const city = targetCity(cityInput)
+  const area = wholeCity ? '' : areaInput.trim()
+  if (!city || (!wholeCity && !area)) return
+  if (city === source.city && (wholeCity || area === source.area)) return
+  const existing = rows.reduce((n, row) =>
+    row.city === city && (wholeCity || row.area === area) ? n + row.count : n, 0)
+  return { city, area, existing, total: existing + source.count }
+}

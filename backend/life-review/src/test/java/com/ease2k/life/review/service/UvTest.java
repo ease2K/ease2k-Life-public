@@ -5,6 +5,7 @@ import com.ease2k.life.merchant.service.ShopService;
 import com.ease2k.life.review.controller.UvController;
 import com.ease2k.life.merchant.exception.ShopException;
 import com.ease2k.life.review.handler.ShopExceptionHandler;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
@@ -52,6 +53,7 @@ class UvTest {
      * 使用独立空 Redis 验证并发去重、跨店隔离、日期切换和过期时间
      */
     @Test
+    @Tag("redis")
     @EnabledIfSystemProperty(named = "cache.test.port", matches = "[0-9]+")
     void dailyCounts() {
         var factory = new LettuceConnectionFactory("127.0.0.1", Integer.getInteger("cache.test.port"));

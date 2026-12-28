@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { useBlocker, useNavigate } from "react-router-dom";
+import { useBlocker, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, ImagePlus, X } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { client, notify, request, useShops } from "../../api";
 import { More, Status } from "../../components/common/ui";
 
 import { PhotoHandle } from "../../components/blog/PhotoHandle";
-import { draftKey, readDraft, reorder, photoError, uploadPhotos, type Draft } from "../../utils/postDraft";
+import { draftKey, readDraft, shopForPost, reorder, photoError, uploadPhotos, type Draft } from "../../utils/postDraft";
 
 function Preview({ file }: { file: File }) {
   const [src, set] = useState<string>();
@@ -32,10 +32,13 @@ function SortablePhoto({ file, index, total, status, onRemove, onMove }: {
   </div>;
 }
 export function Publish() {
+  const source = useLocation().state?.postShop;
   const [name, edit] = useState(""),
     [term, search] = useState(""),
     [initial] = useState(() => readDraft(sessionStorage.getItem(draftKey))),
-    [shop, choose] = useState(initial.shop);
+    [entry] = useState(() => shopForPost(initial, source)),
+    [shop, choose] = useState(entry.selected),
+    [suggestion, suggest] = useState(entry.suggestion);
   const [title, setTitle] = useState(initial.title);
   const [content, setContent] = useState(initial.content);
   const [saved, setSaved] = useState(true);
@@ -51,7 +54,8 @@ export function Publish() {
     if (!id) { id = crypto.randomUUID(); fileIds.current.set(file, id); }
     return id;
   };
-  const hasDraft = !!(title || content || shop);
+  // 仅查看编辑页不写草稿，也不阻拦直接返回。用户主动改选后才保留新商户。
+  const hasDraft = !!(title || content || (shop && (!entry.preselected || shop !== entry.selected)));
   const dirty = hasDraft || files.length > 0;
   const dialog = useRef<HTMLDialogElement>(null);
   const blocker = useBlocker(() => dirty && !published.current && !!account && sessionStorage.getItem("token") === account);
@@ -222,13 +226,25 @@ export function Publish() {
             placeholder="分享值得一试的菜品、环境或到店建议"
           />
         </label>
+        {suggestion && (
+          <div className="between flex-wrap gap-2">
+            <p className="muted break-all">已保留原草稿，是否关联刚才浏览的「{suggestion.name}」？</p>
+            <div className="row">
+              <button type="button" className="link" onClick={() => {
+                choose(suggestion);
+                suggest(undefined);
+              }}>关联这家店</button>
+              <button type="button" className="pill" onClick={() => suggest(undefined)}>保留原稿</button>
+            </div>
+          </div>
+        )}
         {shop ? (
           <div className="between">
             {shop.name}
             <button
               className="link"
               type="button"
-              onClick={() => choose(undefined)}
+              onClick={() => { choose(undefined); suggest(undefined); }}
             >
               更换商户
             </button>
@@ -247,7 +263,7 @@ export function Publish() {
             <div className="options">
               <Status q={shops} empty={!shops.items.length ? "未找到商户" : ""}>
                 {shops.items.map((s) => (
-                  <button key={s.id} type="button" onClick={() => choose({ id: s.id, name: s.name })}>
+                  <button key={s.id} type="button" onClick={() => { choose({ id: s.id, name: s.name }); suggest(undefined); }}>
                     {s.name}{" "}
                     <span className="muted">
                       {[s.city, s.area].filter(Boolean).join(" · ")}

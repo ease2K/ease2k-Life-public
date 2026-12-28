@@ -162,7 +162,8 @@ function App() {
         : current.id === 'vouchers' ? <Vouchers key={hash} compensation={query === 'compensation'} />
         : current.id === 'reports' ? <Reports key={hash} author={new URLSearchParams(query).get('author') || ''} />
         : current.id === 'users' ? <ReviewUsers />
-        : current.id === 'blogs' || current.id === 'comments' ? <Moderation key={current.id} kind={current.id} />
+        : current.id === 'blogs' || current.id === 'comments' ? <Moderation key={hash} kind={current.id}
+          reported={current.id === 'comments' && query === 'reported'} />
         : <Directory key={current.id} resource={current.id === 'shops' ? 'shops' : 'applications'} />}
     </main>
   </div></ViewState>

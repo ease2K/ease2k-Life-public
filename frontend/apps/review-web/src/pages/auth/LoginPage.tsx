@@ -85,7 +85,8 @@ export function Login() {
         ["/publish", "/profile", "/settings", "/?tab=following"].includes(from)
           ? from
           : "/profile",
-        { replace: true },
+        // 仅向固定的笔记编辑页转交门店，保留原有跳转白名单。
+        { replace: true, state: from === "/publish" ? { postShop: state?.postShop } : undefined },
       );
     },
     onError: (e) => notify(e.message),

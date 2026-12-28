@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { History, Search } from "lucide-react";
+import { History, Search, X } from "lucide-react";
 import {
   type Shop,
   usePages,
@@ -12,19 +12,14 @@ import {
 import { Status, ShopCard, More } from "../../components/common/ui";
 import { Categories, useNearby } from "../../components/shop/ShopDiscovery";
 
-// 历史记录损坏时仍允许访问搜索和普通商户列表。
-function readRecent(): string[] {
-  try {
-    const list: unknown = JSON.parse(
-      localStorage.getItem("review.search") || "[]",
-    );
-    return Array.isArray(list)
-      ? list.filter((v) => typeof v === "string" && v.trim()).slice(0, 8)
-      : [];
-  } catch {
-    return [];
-  }
-}
+import {
+  isPaused,
+  readRecent,
+  updateHistory,
+  validTerm,
+  type HistoryAction,
+} from "../../utils/searchHistory";
+
 export function Shops({ search = false }: { search?: boolean }) {
   const [params, set] = useSearchParams();
   const type = Number(params.get("type")) || 0;
@@ -33,11 +28,23 @@ export function Shops({ search = false }: { search?: boolean }) {
   const sort = params.get("sort") || "RELEVANCE";
   const name = search ? params.get("q")?.trim() || "" : "";
   const [input, edit] = useState(name);
-  const [recent, save] = useState<string[]>(() => (search ? readRecent() : []));
+  const [recent, save] = useState<string[]>(() =>
+    search ? readRecent(localStorage) : [],
+  );
+  const [paused, setPaused] = useState(() => search && isPaused(localStorage));
+  function refreshHistory() {
+    save(readRecent(localStorage));
+    setPaused(isPaused(localStorage));
+  }
+  useEffect(() => {
+    if (!search) return;
+    window.addEventListener("storage", refreshHistory);
+    return () => window.removeEventListener("storage", refreshHistory);
+  }, [search]);
   const [composing, setComposing] = useState(false);
   const { nearby, controls, reset } = useNearby();
   const directory = useShops(type, "", !search, nearby);
-  const tooLong = name.length > 64 || name.split(/\s+/u).length > 6;
+  const tooLong = !validTerm(name);
   const matches = usePages<Shop>(
     "/shop/of/search",
     { q: name, city, typeId: type, budget, sort },
@@ -54,22 +61,18 @@ export function Shops({ search = false }: { search?: boolean }) {
     set(next, { replace: true });
   }
   const types = useTypes();
-  function remember(value: string) {
-    const list = value
-      ? [value, ...recent.filter((x) => x !== value)].slice(0, 8)
-      : [];
-    save(list);
+  function changeHistory(action: HistoryAction) {
     try {
-      localStorage.setItem("review.search", JSON.stringify(list));
+      updateHistory(localStorage, action);
     } catch {
-      notify("无法保存搜索历史，本页仍可搜索");
+      notify("未能更新本机搜索历史，仍可继续搜索");
     }
+    refreshHistory();
   }
   function submit(value: string) {
     const term = value.trim();
     edit(term);
-    if (term && term.length <= 64 && term.split(/\s+/u).length <= 6)
-      remember(term);
+    if (term && !paused) changeHistory({ type: "add", term });
     if (term !== name) change("q", term);
   }
   // 实时检索替换当前历史项，只有主动提交才记入搜索历史。
@@ -150,26 +153,50 @@ export function Shops({ search = false }: { search?: boolean }) {
               </button>
             )}
           </div>
-          {!name && !!recent.length && (
+          {!name && (
             <div className="history">
-              <div className="between mb-3">
+              <div className="between flex-wrap mb-3">
                 <h3 className="row">
                   <History size={17} />
                   最近搜索
                 </h3>
-                <button className="muted" onClick={() => remember("")}>
-                  清空历史
-                </button>
+                <div className="row flex-wrap">
+                  <button
+                    className="link"
+                    onClick={() =>
+                      changeHistory({ type: "pause", paused: !paused })
+                    }
+                  >
+                    {paused ? "恢复本机记录" : "暂停本机记录"}
+                  </button>
+                  {!!recent.length && (
+                    <button
+                      className="muted"
+                      onClick={() => changeHistory({ type: "clear" })}
+                    >
+                      清空历史
+                    </button>
+                  )}
+                </div>
               </div>
+              {paused && (
+                <p className="muted mb-3">
+                  已暂停添加最近搜索，已有记录仍可使用。
+                </p>
+              )}
               <div className="row flex-wrap">
                 {recent.map((v) => (
-                  <button
-                    className="pill truncate max-w-full"
-                    key={v}
-                    onClick={() => submit(v)}
-                  >
-                    {v}
-                  </button>
+                  <div className="recentTerm" key={v}>
+                    <button className="truncate" onClick={() => submit(v)}>
+                      {v}
+                    </button>
+                    <button
+                      aria-label={`删除搜索记录“${v}”`}
+                      onClick={() => changeHistory({ type: "remove", term: v })}
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </div>
                 ))}
               </div>
             </div>

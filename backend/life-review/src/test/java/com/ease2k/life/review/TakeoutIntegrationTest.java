@@ -2,6 +2,7 @@ package com.ease2k.life.review;
 
 import com.ease2k.life.review.service.TakeoutStatusClient;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +27,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 在独立 MySQL 和 Redis 上验证商铺详情、登录及开通状态
  */
+@Tag("review-db")
 @EnabledIfSystemProperty(named = "sale.test.port", matches = "[0-9]+")
+@Tag("redis")
 @EnabledIfSystemProperty(named = "cache.test.port", matches = "[0-9]+")
 @AutoConfigureMockMvc
 @SpringBootTest(properties = {

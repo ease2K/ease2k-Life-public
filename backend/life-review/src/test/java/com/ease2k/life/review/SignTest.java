@@ -6,6 +6,7 @@ import com.ease2k.life.review.interceptor.RefreshTokenInterceptor;
 import com.ease2k.life.user.service.PlatformSessionService;
 import com.ease2k.life.user.mapper.UserMapper;
 import com.ease2k.life.review.service.SignService;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
@@ -45,6 +46,7 @@ class SignTest {
      * @throws Exception 模拟请求失败
      */
     @Test
+    @Tag("redis")
     @EnabledIfSystemProperty(named = "cache.test.port", matches = "[0-9]+")
     void bitmapAndStreak() throws Exception {
         var factory = new LettuceConnectionFactory("127.0.0.1", Integer.getInteger("cache.test.port"));
