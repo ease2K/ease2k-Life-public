@@ -6,6 +6,7 @@ import com.ease2k.life.merchant.MerchantCatalogService;
 import com.ease2k.life.takeout.authorization.MerchantScope;
 import com.ease2k.life.takeout.authorization.RequiresAdminPermission;
 import com.ease2k.life.server.StockException;
+import com.ease2k.life.server.mapper.MerchantStockMapper;
 import com.ease2k.life.server.StockMessageConstant;
 import com.ease2k.life.takeout.result.Result;
 import com.ease2k.life.takeout.vo.EmployeeCreatedVO;
@@ -28,6 +29,7 @@ public class MerchantController {
     private final MerchantAccountService accounts;
     private final JdbcTemplate db;
     private final MerchantCatalogService catalog;
+    private final MerchantStockMapper inventory;
 
     /**
      * 显示当前员工所属店铺。
@@ -46,8 +48,7 @@ public class MerchantController {
     @GetMapping("/stock")
     @RequiresAdminPermission(AdminPermission.CATALOG_VIEW)
     public Result<List<Map<String, Object>>> stock() {
-        return Result.success(db.queryForList("SELECT kind,product_id AS productId,available FROM life_stock WHERE merchant_id=?",
-                MerchantScope.current()));
+        return Result.success(inventory.list(MerchantScope.current()));
     }
 
     /**

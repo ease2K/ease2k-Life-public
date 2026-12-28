@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.life.server.mapper.MerchantStockMapper">
+    <!-- 菜品和套餐可能同号。保留未匹配的库存行，缺少售卖状态时不参与预警。 -->
+    <select id="list" resultType="map">
+        SELECT s.kind, s.product_id AS productId, s.available,
+               COALESCE(d.name, m.name) AS name, COALESCE(d.status, m.status) AS status
+        FROM life_stock s
+        LEFT JOIN life_dish d ON s.kind = 'dish' AND d.merchant_id = s.merchant_id AND d.id = s.product_id
+        LEFT JOIN life_setmeal m ON s.kind = 'setmeal' AND m.merchant_id = s.merchant_id AND m.id = s.product_id
+        WHERE s.merchant_id = #{shop}
+        ORDER BY s.kind, s.product_id
+    </select>
+</mapper>
