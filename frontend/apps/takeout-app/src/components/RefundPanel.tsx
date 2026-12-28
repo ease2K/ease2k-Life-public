@@ -1,11 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { refundStates } from '@life/shared-types'
+import { refundStates, type Refund } from '@life/shared-types'
+import { refundTimeline } from './refund-timeline'
 import { appealRefund, applyRefund, errorMessage, getRefund } from '../api/customer'
+import '../styles/refund-timeline.css'
+
+// 退款成功时标明模拟退款，时间线只显示实际经历的阶段和当前等待事项。
+function RefundProgress({ refund }: { refund: Refund }) {
+  const steps = refundTimeline(refund)
+  return <>
+    <div className="aftercare-row ui-strong" role="status">
+      <span>{refundStates[refund.state] ?? '退款进度待确认'}</span>
+      <span>{refund.state !== 'REFUNDED' && '申请金额 '}¥{Number(refund.amount).toFixed(2)}</span>
+    </div>
+    <ol className="refund-timeline" aria-label="退款进度">
+      {steps.map((step, index) => (
+        <li key={step.title} className={step.waiting ? 'waiting' : undefined}
+          aria-current={index === steps.length - 1 ? 'step' : undefined}>
+          <div className="aftercare-row">
+            <strong>{step.title}</strong>
+            {step.at && <time dateTime={step.at.replace(' ', 'T')}>{step.at}</time>}
+          </div>
+          {step.note && <div className="order-note">{step.note}</div>}
+        </li>
+      ))}
+    </ol>
+  </>
+}
 
 // 只以服务端最新进度决定是否显示申请和申诉入口。
 export default function RefundPanel({ id }: { id: number }) {
   const [data, setData] = useState<Awaited<ReturnType<typeof getRefund>>>()
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState<'apply' | 'appeal'>()
   const [amount, setAmount] = useState('')
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
@@ -22,7 +47,9 @@ export default function RefundPanel({ id }: { id: number }) {
       const row = await getRefund(id)
       if (sequence.current === version) {
         setData(row)
-        if (row.state && row.state !== 'REJECTED') setEditing(false)
+        // 其他设备已提交申请时，不能把正在编辑的退款原因当成平台申诉草稿。
+        const stage = !row.state ? 'apply' : row.state === 'REJECTED' ? 'appeal' : undefined
+        setEditing(current => current === stage ? current : undefined)
       }
     } catch (e) {
       if (sequence.current === version) setError(errorMessage(e))
@@ -45,7 +72,7 @@ export default function RefundPanel({ id }: { id: number }) {
     try {
       if (appeal) await appealRefund(id, reason.trim())
       else await applyRefund(id, amount, reason.trim())
-      setEditing(false)
+      setEditing(undefined)
       setReason('')
     } catch (e) {
       // 网络中断后要求先查询结果，防止将已受理的请求当成失败。
@@ -63,19 +90,15 @@ export default function RefundPanel({ id }: { id: number }) {
       <span className="ui-h2">售后退款</span>
       <button className="refund-refresh control" disabled={busy} onClick={() => void load()}>{busy ? '处理中…' : '刷新进度'}</button>
     </div>
-    {error ? <div className="life-error" role="alert">{error}</div> : data && <>
-      {data.state && <>
-        <div className="ui-strong">{refundStates[data.state]} · ¥{Number(data.amount).toFixed(2)}</div>
-        <div className="order-note">{data.createdAt} · {data.reason}</div>
-        {data.merchantNote && <div className="order-note">商家 · {data.merchantAt} · {data.merchantNote}</div>}
-        {data.appeal && <div className="order-note">申诉 · {data.appealedAt} · {data.appeal}</div>}
-        {data.platformNote && <div className="order-note">平台 · {data.platformAt} · {data.platformNote}</div>}
-      </>}
-      {(!data.state || appeal) && (!editing ?
+    {error && <div className="life-error" role="alert">
+      {error}{data?.state && ' 以下为上次查询的进度，请刷新后再操作。'}
+    </div>}
+    {data?.state && <RefundProgress refund={data} />}
+    {!error && data && (!data.state || appeal) && (!editing ?
         <button className="quiet control" disabled={busy} onClick={() => {
           setAmount(Number(data.paid).toFixed(2))
           setReason('')
-          setEditing(true)
+          setEditing(appeal ? 'appeal' : 'apply')
         }}>{appeal ? '申请平台介入' : '申请退款'}</button>
         : <div className="order-field">
           {!appeal && <>
@@ -93,12 +116,11 @@ export default function RefundPanel({ id }: { id: number }) {
             onChange={event => setReason(event.currentTarget.value)}
           />
           <div className="refund-actions">
-            <button className="quiet control" disabled={busy} onClick={() => setEditing(false)}>取消</button>
+            <button className="quiet control" disabled={busy} onClick={() => setEditing(undefined)}>取消</button>
             <button className="primary control" disabled={busy || !canSubmit} onClick={() => void submit()}>
               {appeal ? '提交申诉' : '提交退款申请'}
             </button>
           </div>
         </div>)}
-    </>}
   </div>
 }
