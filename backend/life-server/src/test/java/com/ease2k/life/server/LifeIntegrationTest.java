@@ -1154,6 +1154,60 @@ class LifeIntegrationTest {
         mvc.perform(get(favorites + "/2").header("authorization", a)).andExpect(jsonPath("$.data").value(true));
         mvc.perform(delete(favorites + "/2").header("authorization", a)).andExpect(jsonPath("$.success").value(true));
         mvc.perform(get(favorites).header("authorization", a)).andExpect(jsonPath("$.data.length()").value(0));
+        checkFavoriteGroups(a, b);
+    }
+
+    /**
+     * 在前面创建的临时商铺上验证跨页分类、账号隔离及两种级联清理。
+     * @param a 分类所有者的登录凭据
+     * @param b 另一名用户的登录凭据
+     * @throws Exception 模拟请求失败
+     */
+    private void checkFavoriteGroups(String a, String b) throws Exception {
+        String groups = "/shop-library/groups";
+        String favorites = "/shop-library/favorites";
+        String auth = "authorization";
+        String name = "{\"name\":\" 周末 \"}";
+        mvc.perform(get(groups)).andExpect(status().isUnauthorized());
+        mvc.perform(post(groups).header(auth, a).contentType("application/json").content(name))
+                .andExpect(jsonPath("$.success").value(true));
+        var response = mvc.perform(get(groups).header(auth, a)).andExpect(jsonPath("$.data[0].name").value("周末"))
+                .andReturn().getResponse();
+        long id = new JsonMapper().readTree(response.getContentAsByteArray()).get("data").get(0).get("id").asLong();
+        for (String invalid : List.of(name, "{\"name\":\"未分类\"}", "{\"name\":\" \"}")) {
+            mvc.perform(post(groups).header(auth, a).contentType("application/json").content(invalid))
+                    .andExpect(jsonPath("$.success").value(false));
+        }
+        String group = groups + "/" + id;
+        String filtered = favorites + "?groupId=" + id;
+        mvc.perform(put(group).header(auth, a).contentType("application/json").content("{\"name\":\"午餐\"}"))
+                .andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get(groups).header(auth, a)).andExpect(jsonPath("$.data[0].name").value("午餐"));
+        mvc.perform(get(groups).header(auth, b)).andExpect(jsonPath("$.data.length()").value(0));
+        mvc.perform(put(group).header(auth, b).contentType("application/json").content(name))
+                .andExpect(jsonPath("$.success").value(false));
+        mvc.perform(delete(group).header(auth, b)).andExpect(jsonPath("$.success").value(false));
+        String move = favorites + "/1001/group/";
+        mvc.perform(put(move + id).header(auth, a)).andExpect(jsonPath("$.success").value(false));
+        mvc.perform(put(favorites + "/1001").header(auth, b)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(put(move + id).header(auth, b)).andExpect(jsonPath("$.success").value(false));
+        for (int shop = 1001; shop <= 1011; shop++) {
+            mvc.perform(put(favorites + "/" + shop).header(auth, a)).andExpect(jsonPath("$.success").value(true));
+            mvc.perform(put(favorites + "/" + shop + "/group/" + id).header(auth, a))
+                    .andExpect(jsonPath("$.success").value(true));
+        }
+        mvc.perform(get(filtered).header(auth, b)).andExpect(jsonPath("$.data.length()").value(0));
+        mvc.perform(get(filtered + "&current=2").header(auth, a))
+                .andExpect(jsonPath("$.data[0].id").value(1001)).andExpect(jsonPath("$.data[0].groupId").value((int) id));
+        mvc.perform(put(move + "0").header(auth, a)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get(favorites + "?groupId=0").header(auth, a)).andExpect(jsonPath("$.data[0].id").value(1001));
+        mvc.perform(put(move + id).header(auth, a)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(delete(favorites + "/1001").header(auth, a)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(put(favorites + "/1001").header(auth, a)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get(favorites + "?groupId=0").header(auth, a)).andExpect(jsonPath("$.data.length()").value(1));
+        mvc.perform(delete(group).header(auth, a)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get(filtered).header(auth, a)).andExpect(jsonPath("$.data.length()").value(0));
+        mvc.perform(get(favorites + "?groupId=0&current=2").header(auth, a)).andExpect(jsonPath("$.data.length()").value(1));
     }
 
     /**

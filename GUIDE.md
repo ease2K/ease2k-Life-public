@@ -83,7 +83,7 @@ python3 scripts/init_platform.py
 
 6. 已完成 P22 的外卖库先停写并备份，执行一次 [campaigns.sql](database/life/campaigns.sql)，待新版后端启动后再恢复写入。该脚本扩展 life_coupon 并按已有领券记录回填数量，旧活动保持已发布、不限张数和预算。旧版领券逻辑不会更新计数，不能与新版并行写入。
 
-7. 从 P23 升级时先备份点评库，在 `ease2k_life_review` 只执行 [shop-library.sql](database/review/shop-library.sql) 新增个人收藏和浏览历史。不要重导基础脚本，外卖库无变化。
+7. 升级收藏分类前先备份点评库，在 `ease2k_life_review` 执行 [shop-library.sql](database/review/shop-library.sql)。已有收藏和浏览历史表会保留，仅补建缺失的表。原收藏默认未分类。不要重导基础脚本，外卖库无变化。
 
 8. 从 P24 升级时备份 Life 外卖库，在 `ease2k_life_takeout` 执行一次 [order-refunds.sql](database/life/order-refunds.sql)，再启动新版服务。门店报表和平台业绩查询依赖新表，点评库无变化。
 

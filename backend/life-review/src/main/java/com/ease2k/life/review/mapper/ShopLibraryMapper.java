@@ -3,6 +3,9 @@ package com.ease2k.life.review.mapper;
 import com.ease2k.life.merchant.entity.Shop;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Update;
+import com.ease2k.life.review.dto.FavoriteShop;
 
 import java.util.List;
 
@@ -55,13 +58,87 @@ public interface ShopLibraryMapper {
     void trim(long user);
 
     /**
-     * 分页读取收藏或历史，表名由固定分支选择。
+     * 分页读取历史。
      * @param user 登录账号
-     * @param history 是否查历史
      * @param offset 已跳过的条数
-     * @return 最近的商铺
+     * @return 最近浏览的商铺
      */
-    List<Shop> list(long user, boolean history, long offset);
+    List<Shop> history(long user, long offset);
+
+    /**
+     * 先按账号和分类筛选，再按收藏时间分页。
+     * @param user 登录账号
+     * @param groupId 空为全部，零为未分类
+     * @param offset 已跳过的条数
+     * @return 附带分类编号的商铺
+     */
+    List<FavoriteShop> favorites(long user, Long groupId, long offset);
+
+    /**
+     * 顾客自建分类，不返回账号信息。
+     * @param id 分类编号
+     * @param name 分类名称
+     */
+    record FavoriteGroup(long id, String name) {}
+
+    /**
+     * 读取本人的分类，包括空分类。
+     * @param user 登录账号
+     * @return 按创建顺序排列的分类
+     */
+    @Select("SELECT id,name FROM tb_shop_favorite_group WHERE user_id=#{user} ORDER BY id")
+    List<FavoriteGroup> groups(long user);
+
+    /**
+     * 核对分类归属。
+     * @param user 登录账号
+     * @param groupId 分类编号
+     * @return 是否属于本人
+     */
+    @Select("SELECT COUNT(*) FROM tb_shop_favorite_group WHERE user_id=#{user} AND id=#{groupId}")
+    boolean ownsGroup(long user, long groupId);
+
+    /**
+     * 新增分类。
+     * @param user 登录账号
+     * @param name 分类名称
+     */
+    @Insert("INSERT INTO tb_shop_favorite_group(user_id,name) VALUES(#{user},#{name})")
+    void createGroup(long user, String name);
+
+    /**
+     * 重命名时保留归属关系。
+     * @param user 登录账号
+     * @param groupId 分类编号
+     * @param name 新名称
+     */
+    @Update("UPDATE tb_shop_favorite_group SET name=#{name} WHERE user_id=#{user} AND id=#{groupId}")
+    void renameGroup(long user, long groupId, String name);
+
+    /**
+     * 删除分类并由外键解除归属。
+     * @param user 登录账号
+     * @param groupId 分类编号
+     * @return 删除的分类数
+     */
+    @Delete("DELETE FROM tb_shop_favorite_group WHERE user_id=#{user} AND id=#{groupId}")
+    int deleteGroup(long user, long groupId);
+
+    /**
+     * 从分类移回未分类。
+     * @param user 登录账号
+     * @param shop 已收藏商铺
+     */
+    @Delete("DELETE FROM tb_shop_favorite_member WHERE user_id=#{user} AND shop_id=#{shop}")
+    void ungroup(long user, long shop);
+
+    /**
+     * 同一收藏仅保留一个归属，重复移动不修改收藏时间。
+     * @param user 登录账号
+     * @param shop 已收藏商铺
+     * @param groupId 目标分类
+     */
+    void assign(long user, long shop, long groupId);
 
     /**
      * 删除指定收藏。
