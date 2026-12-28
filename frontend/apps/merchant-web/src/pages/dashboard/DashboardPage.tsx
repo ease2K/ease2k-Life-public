@@ -1,3 +1,4 @@
+import { DashboardStock } from '../catalog/StockAlerts'
 import { Ranking } from '../../components/common/Ranking'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -32,8 +33,9 @@ function Snapshot({ loading, error, reload, children }: {
 }
 
 // 按员工权限决定工作台展示内容和可跳转的管理入口。
-export default function Dashboard({ name, canManageOrders, canManageCatalog, canViewReports, admin }: {
+export default function Dashboard({ name, canStock, canManageOrders, canManageCatalog, canViewReports, admin }: {
   name: string
+  canStock: boolean
   canManageOrders: boolean
   canManageCatalog: boolean
   canViewReports: boolean
@@ -82,6 +84,7 @@ export default function Dashboard({ name, canManageOrders, canManageCatalog, can
   return (
     <div className="dashboard">
       <div className="dashboard-meta"><p>{name}，你好</p><time dateTime={today.toISOString()}>{date.format(today)}</time></div>
+      {canManageCatalog && <DashboardStock canStock={canStock} />}
       <div className="dashboard-primary">
         {selected && (
           <section className="panel dashboard-queue">

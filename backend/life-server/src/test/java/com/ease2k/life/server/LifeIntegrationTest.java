@@ -471,8 +471,12 @@ class LifeIntegrationTest {
         mvc.perform(get("/user/shoppingCart/list?shopId=25").cookie(user.cookie).header("authentication", user.header))
                 .andExpect(jsonPath("$.data.length()").value(0));
         String stock = "/admin/merchant/stock";
+        // 预警跨页读取本店在售商品，不得拼入其他门店的名称或状态。
         mvc.perform(get(stock).header("token", owner)).andExpect(jsonPath("$.data.length()").value(2))
-                .andExpect(jsonPath("$.data[0].productId").exists());
+                .andExpect(jsonPath("$.data[0].productId").exists())
+                .andExpect(jsonPath("$.data[*].name").value(org.hamcrest.Matchers.hasItem("招牌热干面")))
+                .andExpect(jsonPath("$.data[*].name").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("柠檬茶"))))
+                .andExpect(jsonPath("$.data[0].status").value(1));
         String sold = "{\"kind\":\"dish\",\"productId\":3,\"expected\":10,\"available\":0}";
         mvc.perform(put(stock).header("token", admin).contentType("application/json").content(sold))
                 .andExpect(jsonPath("$.code").value(0));

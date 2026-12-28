@@ -570,3 +570,15 @@ dialog.detail-drawer {
   padding: 0 16px 14px; font-size: 13px; font-variant-numeric: tabular-nums;
 }
 .report-period strong { color: #85500d; }
+
+/* 商品名可换行，窄屏保留余量和补货入口。 */
+.stock-alerts .toolbar { align-items: center; }
+.stock-alerts select { width: auto; min-height: 36px; }
+.stock-alert-list { margin: 0; padding: 0 20px 8px; list-style: none; }
+.stock-alert-list li {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 0; border-top: 1px solid var(--border);
+}
+.stock-alert-list strong { flex: 1; min-width: 5em; overflow-wrap: anywhere; }
+.stock-alerts > .text-button { margin: 0 16px 12px; }
+.stock-alerts + .toolbar { border-top: 1px solid var(--border); }

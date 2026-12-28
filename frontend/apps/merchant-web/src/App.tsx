@@ -211,7 +211,7 @@ function Admin({ session, access, home, path, search, onLogout }: {
       case '/performance': return <PlatformPerformance />
       case '/applications': return <Applications />
       case '/shops': return <PlatformShops />
-      case '/dashboard': return <Dashboard name={userName} canManageOrders={canManageOrders}
+      case '/dashboard': return <Dashboard name={userName} canStock={canStock} canManageOrders={canManageOrders}
         canManageCatalog={hasPermission(access, 'CATALOG_VIEW')} canViewReports={hasPermission(access, 'REPORTS')} admin={access.admin} />
       case '/appeals': return <Refunds platform />
       case '/dispatch': return <Dispatch />
