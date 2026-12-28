@@ -1199,3 +1199,8 @@ dialog.report-dialog {
   color: var(--blue);
   background: var(--life-selected);
 }
+
+/* 分类名可换行，长名称不撑开窄屏商铺卡片。 */
+.favorite-groups { display: grid; gap: 12px; margin-top: 16px; }
+.favorite-groups .pill { max-width: 100%; overflow-wrap: anywhere; }
+.favorite-select { max-width: 100%; text-overflow: ellipsis; cursor: pointer; }

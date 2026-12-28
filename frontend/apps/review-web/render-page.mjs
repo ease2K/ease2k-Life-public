@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
@@ -6,12 +9,22 @@ import { createServer } from 'vite'
 
 // 内存路由模拟页面重新挂载，不连接真实账号或业务服务。
 export async function renderPage(t) {
-  const server = await createServer({
+  // 收藏和到店券测试并行冷启动时，避免 Vite 同时将依赖缓存重命名到同一目录。
+  const cacheDir = await mkdtemp(join(tmpdir(), 'life-review-vite-'))
+  let server
+  t.after(async () => {
+    try {
+      await server?.close()
+    } finally {
+      await rm(cacheDir, { recursive: true, force: true })
+    }
+  })
+  server = await createServer({
+    cacheDir,
     root: import.meta.dirname,
     server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true },
   })
-  t.after(() => server.close())
   for (const name of ['sessionStorage', 'localStorage']) {
     const original = Object.getOwnPropertyDescriptor(globalThis, name)
     t.after(() => original ? Object.defineProperty(globalThis, name, original) : delete globalThis[name])

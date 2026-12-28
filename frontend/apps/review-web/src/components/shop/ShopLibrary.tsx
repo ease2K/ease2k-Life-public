@@ -11,8 +11,14 @@ import {
   type Shop,
 } from "../../api";
 import { More, ShopCard, Status } from "../common/ui";
+import {
+  FavoriteGroups,
+  favorites,
+  groupsPath,
+  refreshFavorites,
+  type FavoriteGroup,
+} from "./FavoriteGroups";
 
-const favorites = "/shop-library/favorites";
 const visits = "/shop-library/history";
 
 // 只有成功打开商铺详情才挂载，笔记引用、列表预览和后台刷新不记浏览。
@@ -77,8 +83,43 @@ export function ShopLibrary() {
     else query.delete("view");
     update(query, { replace: true, preventScrollReset: true });
   }
+  const groups = useQuery({
+    queryKey: [groupsPath],
+    enabled: !history,
+    staleTime: 0,
+    queryFn: ({ signal }) =>
+      request<FavoriteGroup[]>(groupsPath, undefined, "GET", undefined, signal),
+  });
+  const requested = params.get("group") ?? "";
+  // 只接受本人分类。另一台设备删除分类后回到全部，不影响浏览历史的查询。
+  const selected =
+    !history &&
+    (requested === "0" ||
+      groups.data?.some((group) => String(group.id) === requested))
+      ? requested
+      : "";
+  function selectGroup(id: string) {
+    const query = new URLSearchParams(params);
+    if (id) query.set("group", id);
+    else query.delete("group");
+    update(query, { replace: true, preventScrollReset: true });
+  }
   const path = history ? visits : favorites;
-  const shops = usePages<Shop>(path, {}, 10, true, history ? 10 : Infinity);
+  const shops = usePages<Shop & { groupId?: number }>(
+    path,
+    selected ? { groupId: selected } : {},
+    10,
+    history || !requested || requested === "0" || !groups.isPending,
+    history ? 10 : Infinity,
+    !history,
+  );
+  const move = useMutation({
+    mutationFn: ({ shop, group }: { shop: number; group: string }) =>
+      request(favorites + "/" + shop + "/group/" + group, undefined, "PUT"),
+    onSuccess: () => notify("已更新收藏分类"),
+    onError: (error) => notify(error.message),
+    onSettled: refreshFavorites,
+  });
   // 把目标列表一起传给请求，切换标签不会让旧请求刷新错误的列表。
   const remove = useMutation({
     mutationFn: ({ target, id }: { target: string; id?: number }) =>
@@ -126,6 +167,21 @@ export function ShopLibrary() {
           只保留最近浏览的 100 家商铺，重复浏览会移到最前。
         </p>
       )}
+      {!history &&
+        (groups.isError ? (
+          <button className="link mt-2" onClick={() => void refreshFavorites()}>
+            分类加载失败，点击重试
+          </button>
+        ) : groups.data ? (
+          <FavoriteGroups
+            groups={groups.data}
+            selected={selected}
+            select={selectGroup}
+            busy={groups.isFetching || move.isPending || remove.isPending}
+          />
+        ) : (
+          <p role="status">正在加载收藏分类…</p>
+        ))}
       <Status
         q={shops}
         empty={
@@ -133,26 +189,59 @@ export function ShopLibrary() {
             ? ""
             : history
               ? "还没有浏览记录"
-              : "还没有收藏商铺"
+              : selected
+                ? "此分类暂无商铺"
+                : "还没有收藏商铺"
         }
         emptyAction={
-          <Link className="link" to="/shops">
-            去逛逛
-          </Link>
+          selected ? (
+            <button className="link" onClick={() => selectGroup("")}>
+              查看全部收藏
+            </button>
+          ) : (
+            <Link className="link" to="/shops">
+              去逛逛
+            </Link>
+          )
         }
       >
         <div className="cards">
           {shops.items.map((shop) => (
             <div key={shop.id} className="min-w-0">
               <ShopCard shop={shop} />
-              <button
-                className="link mt-2"
-                disabled={remove.isPending}
-                aria-label={(history ? "移除历史 " : "取消收藏 ") + shop.name}
-                onClick={() => remove.mutate({ target: path, id: shop.id })}
-              >
-                {history ? "移除记录" : "取消收藏"}
-              </button>
+              <div className="between mt-2 flex-wrap">
+                {!history && !!groups.data?.length && !groups.isError && (
+                  <select
+                    className="pill favorite-select"
+                    aria-label={shop.name + "的收藏分类"}
+                    value={String(shop.groupId ?? 0)}
+                    disabled={
+                      move.isPending ||
+                      remove.isPending ||
+                      groups.isFetching ||
+                      shops.isFetching
+                    }
+                    onChange={(event) =>
+                      move.mutate({ shop: shop.id, group: event.target.value })
+                    }
+                  >
+                    <option value="0">未分类</option>
+                    {groups.data.map((group) => (
+                      <option key={group.id} value={group.id}>
+                        {group.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  className="link"
+                  disabled={remove.isPending || move.isPending}
+                  aria-label={(history ? "移除历史 " : "取消收藏 ") + shop.name}
+                  onClick={() => remove.mutate({ target: path, id: shop.id })}
+                >
+                  {history ? "移除记录" : "取消收藏"}
+                </button>
+              </div>
             </div>
           ))}
         </div>

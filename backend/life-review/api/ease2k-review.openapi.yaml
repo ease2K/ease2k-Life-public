@@ -778,10 +778,14 @@ paths:
   /shop-library/favorites:
     get:
       tags: [商铺]
-      summary: 按收藏时间倒序，每页 10 家
+      summary: 按收藏时间倒序，每页 10 家，已分类商铺附带 groupId
       security: [{ LoginToken: [] }]
       parameters:
         - $ref: '#/components/parameters/CurrentPage'
+        - name: groupId
+          in: query
+          description: 省略查全部，0 查未分类，正数查本人指定分类
+          schema: { type: integer, format: int64, minimum: 0 }
       responses:
         '200':
           description: 业务结果
@@ -820,6 +824,88 @@ paths:
     delete:
       tags: [商铺]
       summary: 取消收藏
+      security: [{ LoginToken: [] }]
+      responses:
+        '200':
+          description: 业务结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
+  /shop-library/groups:
+    get:
+      tags: [商铺]
+      summary: 查询本人分类，返回 id 和 name 列表
+      security: [{ LoginToken: [] }]
+      responses:
+        '200':
+          description: 业务结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
+    post:
+      tags: [商铺]
+      summary: 新建收藏分类
+      security: [{ LoginToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FavoriteGroupName' }
+      responses:
+        '200':
+          description: 业务结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
+  /shop-library/groups/{groupId}:
+    parameters:
+      - name: groupId
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    put:
+      tags: [商铺]
+      summary: 重命名收藏分类
+      security: [{ LoginToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FavoriteGroupName' }
+      responses:
+        '200':
+          description: 业务结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
+    delete:
+      tags: [商铺]
+      summary: 删除分类，保留收藏
+      security: [{ LoginToken: [] }]
+      responses:
+        '200':
+          description: 业务结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '401': { description: 未登录 }
+  /shop-library/favorites/{shop}/group/{groupId}:
+    parameters:
+      - name: shop
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+      - name: groupId
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 0 }
+    put:
+      tags: [商铺]
+      summary: 移动已收藏商铺，分类编号 0 表示未分类
       security: [{ LoginToken: [] }]
       responses:
         '200':
@@ -1279,6 +1365,15 @@ components:
       description: 页码，默认为 1
       schema: { type: integer, default: 1, minimum: 1 }
   schemas:
+    FavoriteGroupName:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 24
+          description: 同一账号不可重名，不得使用全部或未分类
     Result:
       type: object
       properties:
