@@ -143,13 +143,13 @@ def check_blog_likes(mysql_port, redis_port, redis, query):
         raise RuntimeError("旧点赞迁移破坏了计数、榜单顺序或预热任务")
 
     # 混合请求和计数回滚是点赞死锁修复的回归场景，不能只核对总数。
-    required = ("concurrentLikes", "concurrentToggles", "mixedLikeRequests",
+    required = ("cachedBodyVisibility", "concurrentLikes", "concurrentToggles", "mixedLikeRequests",
                 "failedAdjustmentRollsBackRemoval", "databaseFallback",
                 "followAndDeliver", "followWithoutUserLock", "followReplayPreservesRecord", "feedBatches",
                 "mixedFollowRequests", "scrollTies", "hotBlogTiesAcrossPages")
     check_review(mysql_port, redis_port, "BlogControllerTest,BlogIntegrationTest",
                  {"review.BlogControllerTest": (2, ()),
-                  "review.BlogIntegrationTest": (22, required)})
+                  "review.BlogIntegrationTest": (23, required)})
     # 停止本轮缓存后重跑降级场景，不能复用在线阶段的同名报告。
     shutdown(redis)
     check_review(mysql_port, redis_port, "BlogIntegrationTest#databaseFallback",
@@ -163,6 +163,7 @@ def main():
                        help="独立运行 HTTP 压测，默认开启本地菜单缓存，redis 组关闭本地缓存")
     modes.add_argument("--analytics-load", nargs="?", const="indexed", choices=("baseline", "indexed", "reports", "cache"), help="在一次性双库验证统计和评论查询性能")
     modes.add_argument("--blog-likes", action="store_true", help="在临时库验证点赞迁移、并发与 Redis 停机降级")
+    modes.add_argument("--query-load", action="store_true", help="在临时库对照列表与缓存失效查询")
     modes.add_argument("--shop-search", action="store_true", help="在临时库验证商铺搜索、推荐排序与城市筛选")
     modes.add_argument("--voucher-trade", action="store_true", help="验证到店券交易与库存补偿")
     modes.add_argument("--seckill", action="store_true", help="在临时库验证秒杀并发、重放、补偿和恢复")
@@ -206,6 +207,8 @@ def main():
                           ("review_sale_test", "database/review/content-moderation.sql"),
                           ("review_sale_test", "database/review/user-governance.sql"),
                           ("review_sale_test", "database/review/blog-likes.sql"),
+                          ("review_sale_test", "database/review/cache-invalidation.sql"),
+                          ("review_sale_test", "database/review/blog-list-indexes.sql"),
                           ("review_sale_test", "database/review/voucher-trade.sql"),
                           ("p3_test", "database/takeout/schema.sql"), ("p3_test", "database/takeout/seed.sql"),
                           ("p3_test", "database/life/merchants.sql"),
@@ -217,6 +220,9 @@ def main():
                           ("p3_test", "database/life/order-refunds.sql"),
                           ("p3_test", "database/life/merchant-applications.sql"),
                           ("p3_test", "database/life/rider-dispatch.sql")]:
+            # 查询压测先测旧结构的点赞写入，再在同一实例执行索引迁移。
+            if args.query_load and sql.endswith("/blog-list-indexes.sql"):
+                continue
             # 迁移前插入关联正常和已孤立的两张旧单，验证升级不会启动历史库存回补。
             if args.voucher_trade and sql.endswith("/voucher-trade.sql"):
                 subprocess.run(client + [name, "-e", "INSERT INTO tb_voucher_order(id,user_id,voucher_id) "
@@ -240,6 +246,11 @@ def main():
         def isolated_sql(values, sql, review=False):
             name = "review_sale_test" if review else "p3_test"
             return subprocess.check_output(client + ["-NB", name], input=sql, text=True).strip()
+
+        if args.query_load:
+            from query_benchmark import benchmark
+            benchmark(isolated_sql, (ROOT / "database/review/blog-list-indexes.sql").read_text())
+            return
 
         with patch.object(add_merchant, "mysql", isolated_sql):
             platform = add_merchant.bootstrap_platform({}, temp)
@@ -274,7 +285,7 @@ def main():
                          {"review.ShopCityTest": (3, ("searchByCityAndName", "filterByCityAndType", "ignoreBlankCity")),
                           "review.ShopGeoIntegrationTest": (4, ("nearbyPages", "fallback", "syncAfterCommit",
                                                                 "invalidMemberRecovery")),
-                          "review.TakeoutIntegrationTest": (2, ("featuredRestaurant", "singleShop"))})
+                          "review.TakeoutIntegrationTest": (3, ("featuredRestaurant", "singleShop", "cachedTypes"))})
             return
         if args.voucher_trade:
             old = isolated_sql({}, "SELECT id,status+0,IFNULL(shop_id,0),pay_deadline IS NULL "

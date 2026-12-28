@@ -1,5 +1,6 @@
 package com.ease2k.life.review;
 
+import com.ease2k.life.review.mapper.CacheInvalidationMapper;
 import com.ease2k.life.review.service.TakeoutStatusClient;
 
 import com.ease2k.life.review.cache.CacheClient;
@@ -61,7 +62,7 @@ class ShopDetailTest {
         // 显式注入 MyBatis-Plus 父类中的泛型 Mapper。
         ReflectionTestUtils.setField(service, "baseMapper", mapper);
         ReflectionTestUtils.setField(service, "geo", mock(ShopGeoService.class));
-        ReflectionTestUtils.setField(service, "cacheClient", new CacheClient(redis, locks));
+        ReflectionTestUtils.setField(service, "cacheClient", new CacheClient(redis, locks, org.mockito.Mockito.mock(CacheInvalidationMapper.class)));
         ShopController controller = new ShopController();
         controller.shopService = service;
         ReflectionTestUtils.setField(controller, "takeoutService",

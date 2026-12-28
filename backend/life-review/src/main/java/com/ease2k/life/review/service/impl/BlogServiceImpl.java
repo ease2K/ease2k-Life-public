@@ -1,5 +1,7 @@
 package com.ease2k.life.review.service.impl;
 
+import cn.hutool.cache.impl.LRUCache;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.ease2k.life.review.dto.ScrollResult;
 import com.ease2k.life.user.dto.UserDTO;
@@ -37,6 +39,18 @@ import static com.ease2k.life.review.utils.RedisConstants.FEED_KEY;
 @Qualifier("reviewTransactionManager")
 @RequiredArgsConstructor
 public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements BlogService {
+    // 每个进程至多 512 篇，只复用公开正文，读取不延长一分钟的有效期。
+    private final LRUCache<Long, Body> bodies = new LRUCache<>(512, 60_000);
+
+    /**
+     * 保留不可变文本，避免接口补充的用户信息和点赞状态被其他访客复用。
+     * @param title 标题
+     * @param images 图片
+     * @param content 正文
+     * @param updated 数据库更新时间
+     */
+    private record Body(String title, String images, String content, java.time.LocalDateTime updated) {}
+
     private final BlogLikeMapper likes;
     private final BlogLikeRanking ranking;
     private final FollowMapper follows;
@@ -116,9 +130,21 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
      */
     @Override
     public Blog detail(Long id) {
-        // 与列表使用相同的可见性条件，直达链接也不返回隐藏内容。
-        Blog blog = query().eq("id", id).eq("hidden", 0).one();
-        if (blog == null) throw new BlogException(NOT_FOUND);
+        // 事务内不读写本地快照，避免回滚的内容泄露到其他请求。
+        boolean cacheable = !TransactionSynchronizationManager.isActualTransactionActive();
+        Body body = cacheable ? bodies.get(id, false) : null;
+        Blog blog = baseMapper.visibleState(id, body == null ? null : body.updated());
+        if (blog == null) {
+            if (cacheable) bodies.remove(id);
+            throw new BlogException(NOT_FOUND);
+        }
+        // 正文列非空，只有命中同一版本时 SQL 才省略这三列。
+        if (body != null && blog.getContent() == null) {
+            return blog.setTitle(body.title()).setImages(body.images()).setContent(body.content());
+        }
+        if (cacheable) {
+            bodies.put(id, new Body(blog.getTitle(), blog.getImages(), blog.getContent(), blog.getUpdateTime()));
+        }
         return blog;
     }
 

@@ -212,6 +212,7 @@ def preflight(action="start"):
 
 # 只检查本地业务依赖的迁移，不在启动时改表或回填历史订单。
 REVIEW_COLUMNS = {
+    "cache-invalidation.sql": {"review_cache_invalidation": "id cache_key token_key"},
     "voucher-trade.sql": {
         "tb_voucher": "valid_days",
         "tb_voucher_order": ("shop_id voucher_title pay_amount actual_amount valid_days pay_deadline "
@@ -227,6 +228,7 @@ REVIEW_COLUMNS = {
     },
 }
 REVIEW_INDEXES = {
+    "blog-list-indexes.sql": {"tb_blog": "idx_blog_hot idx_blog_user"},
     "follow-indexes.sql": {"tb_follow": "uk_user_follow idx_follow_user"},
     "voucher-order-migration.sql": {"tb_voucher_order": "uk_user_voucher idx_user_order"},
     "voucher-trade.sql": {

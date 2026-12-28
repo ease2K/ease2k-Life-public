@@ -205,6 +205,7 @@ public class ReviewCatalogService {
         ShopType type = new ShopType().setId(id).setName(name).setSort(edit.sort());
         if (id == null) types.insert(type);
         else types.updateById(type);
+        cache.evictTypes();
         return type.getId();
     }
 
@@ -219,6 +220,7 @@ public class ReviewCatalogService {
         verify(catalog.lockTypes(), id, original);
         if (catalog.usage(id) != null) throw new PlatformShopException(USED);
         types.deleteById(id);
+        cache.evictTypes();
     }
 
     /**

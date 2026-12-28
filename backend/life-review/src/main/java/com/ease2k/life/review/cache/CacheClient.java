@@ -1,19 +1,24 @@
 package com.ease2k.life.review.cache;
 
 import cn.hutool.json.JSONUtil;
-import com.ease2k.life.review.constant.SystemMessageConstant;
 import com.ease2k.life.merchant.entity.Shop;
+import com.ease2k.life.merchant.entity.ShopType;
 import com.ease2k.life.merchant.service.ShopCache;
+import com.ease2k.life.review.constant.SystemMessageConstant;
+import com.ease2k.life.review.mapper.CacheInvalidationMapper;
 import com.ease2k.life.review.utils.RedisConstants;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
-import org.springframework.dao.QueryTimeoutException;
+import org.redisson.client.RedisException;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -29,6 +34,8 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * Redis 缓存查询、互斥重建与失效处理
@@ -40,6 +47,7 @@ public class CacheClient implements ShopCache {
 
     private final StringRedisTemplate redis;
     private final RedissonClient locks;
+    private final CacheInvalidationMapper tasks;
     // 等待其他请求完成重建时的最大重试次数。
     private static final int MAX_RETRIES = 20;
 
@@ -203,7 +211,9 @@ public class CacheClient implements ShopCache {
      * @return 解析后的业务数据，空值缓存返回 null
      */
     private <T> T decode(String json, Class<T> type) {
-        return json.isEmpty() ? null : JSONUtil.toBean(json, type);
+        if (json.isEmpty()) return null;
+        // 分类列表的根节点为数组，不能按单个 JSON 对象解析。
+        return type.isArray() ? JSONUtil.parseArray(json).toBean(type) : JSONUtil.toBean(json, type);
     }
 
     /**
@@ -234,15 +244,57 @@ public class CacheClient implements ShopCache {
             redis.delete(keys);
             return;
         }
+        tasks.enqueue(keys.getFirst(), keys.getLast());
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             /**
              * 仅在数据库提交成功后撤销回填资格
              */
             @Override
             public void afterCommit() {
-                redis.delete(keys);
+                try {
+                    redis.delete(keys);
+                } catch (RuntimeException failure) {
+                    log.warn("点评数据已提交，等待缓存失效补偿", failure);
+                }
             }
         });
+    }
+
+    /**
+     * 批量重放已提交任务。正常提交也再删一次，避免在提交回调里占用第二条数据库连接。
+     */
+    @Scheduled(fixedDelay = 5000, initialDelay = 5000)
+    public void retryInvalidations() {
+        var batch = tasks.pending();
+        if (batch.isEmpty()) return;
+        var keys = batch.stream().flatMap(task -> Stream.of(task.cacheKey(), task.tokenKey()))
+                .distinct().toList();
+        if (redis.delete(keys) != null) {
+            tasks.acknowledge(batch.stream().map(CacheInvalidationMapper.Task::id).toList());
+        }
+    }
+
+    /**
+     * 缓存全量分类。Redis 连接异常时保持原有数据库查询能力。
+     * @param loader 按展示顺序查询分类
+     * @return 有序分类列表
+     */
+    public List<ShopType> types(Supplier<List<ShopType>> loader) {
+        try {
+            ShopType[] types = query(CachePolicy.TYPES, "all", ShopType[].class,
+                    ignored -> loader.get().toArray(ShopType[]::new));
+            return List.of(types);
+        } catch (RedisConnectionFailureException | RedisException failure) {
+            return loader.get();
+        }
+    }
+
+    /**
+     * 分类写入复用持久化补偿和回填资格保护。
+     */
+    @Override
+    public void evictTypes() {
+        delete(CachePolicy.TYPES, "all");
     }
 
     /**

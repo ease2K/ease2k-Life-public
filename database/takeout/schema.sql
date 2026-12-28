@@ -214,5 +214,6 @@ CREATE TABLE cache_invalidation (
     cache_key VARCHAR(128) NOT NULL,
     attempts INT UNSIGNED NOT NULL DEFAULT 0,
     retry_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    KEY idx_cache_retry (retry_at, id)
+    KEY idx_cache_retry (retry_at, id),
+    KEY idx_cache_lookup (cache_name, cache_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

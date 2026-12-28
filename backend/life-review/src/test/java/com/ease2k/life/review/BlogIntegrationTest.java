@@ -60,6 +60,7 @@ class BlogIntegrationTest {
     @Autowired FollowService follows;
     @Autowired TransactionTemplate tx;
     @Autowired BlogService blogs;
+    @Autowired com.ease2k.life.review.mapper.BlogMapper blogMapper;
     @Autowired JdbcTemplate sql;
     @Autowired BlogLikeMapper likes;
     @Autowired BlogLikeOutboxMapper outbox;
@@ -90,6 +91,27 @@ class BlogIntegrationTest {
                 .andExpect(jsonPath("$.data.userId").value(1)).andExpect(jsonPath("$.data.liked").value(0))
                 .andExpect(jsonPath("$.data.isLike").value(false));
         return id;
+    }
+
+    /**
+     * 发布后已预热正文，模拟点赞、评论、内容修订及隐藏，检查热读仍尊重数据库。
+     * @throws Exception 请求或响应解析失败
+     */
+    @Test
+    void cachedBodyVisibility() throws Exception {
+        long id = publish();
+        // 同版本热读必须省略三个大字段，接口从独立快照恢复正文。
+        var warm = blogMapper.visibleState(id, blogs.detail(id).getUpdateTime());
+        assertThat(warm.getTitle()).isNull();
+        assertThat(warm.getImages()).isNull();
+        assertThat(warm.getContent()).isNull();
+        sql.update("UPDATE tb_blog SET liked=5,comments=2 WHERE id=?", id);
+        mvc.perform(get("/blog/" + id)).andExpect(jsonPath("$.data.content").value("正文"))
+                .andExpect(jsonPath("$.data.liked").value(5)).andExpect(jsonPath("$.data.comments").value(2));
+        sql.update("UPDATE tb_blog SET content='修订',update_time=update_time+INTERVAL 1 SECOND WHERE id=?", id);
+        mvc.perform(get("/blog/" + id)).andExpect(jsonPath("$.data.content").value("修订"));
+        sql.update("UPDATE tb_blog SET hidden=1 WHERE id=?", id);
+        mvc.perform(get("/blog/" + id)).andExpect(jsonPath("$.errorMsg").value(NOT_FOUND));
     }
 
     /**

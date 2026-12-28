@@ -1,6 +1,7 @@
 package com.ease2k.life.review.controller;
 
 import com.ease2k.life.review.dto.Result;
+import com.ease2k.life.review.cache.CacheClient;
 import com.ease2k.life.merchant.entity.ShopType;
 import com.ease2k.life.merchant.service.ShopTypeService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,6 +25,8 @@ public class ShopTypeController {
     // 商铺类型查询服务。
     @Resource
     private ShopTypeService typeService;
+    @Resource
+    private CacheClient cache;
 
     /**
      * 按排序值升序查询商铺类型
@@ -33,8 +36,8 @@ public class ShopTypeController {
     @Operation(summary = "查询商铺类型", description = "按排序值从小到大返回商铺类型列表")
     public Result queryTypeList() {
         log.debug("查询商铺类型");
-        List<ShopType> typeList = typeService
-                .query().orderByAsc("sort").list();
+        List<ShopType> typeList = cache.types(() -> typeService
+                .query().orderByAsc("sort", "id").list());
         return Result.ok(typeList);
     }
 }

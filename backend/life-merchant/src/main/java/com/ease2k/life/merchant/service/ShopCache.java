@@ -9,6 +9,11 @@ import java.util.function.Function;
  */
 public interface ShopCache {
     /**
+     * 分类增删改后清理所有节点共享的有序列表。
+     */
+    void evictTypes();
+
+    /**
      * 回源过程由商铺服务提供，保留原有空值缓存。
      * @param id 商铺编号
      * @param loader 数据库查询

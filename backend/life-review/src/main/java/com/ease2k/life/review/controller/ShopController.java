@@ -1,5 +1,6 @@
 package com.ease2k.life.review.controller;
 
+import com.ease2k.life.common.page.PageRequest;
 import cn.hutool.core.util.StrUtil;
 import com.ease2k.life.review.dto.Result;
 import com.ease2k.life.merchant.entity.Shop;
@@ -182,10 +183,13 @@ public class ShopController {
         // 仅无关键词的列表需要推荐店置顶，名称搜索不跨库查询外卖开通状态。
         boolean hasName = StrUtil.isNotBlank(name);
         long featured = hasName ? 0 : takeoutService.featuredShopId();
+        if (featured > 0) {
+            return Result.ok(shopService.recommended(featured, selectedCity,
+                    new PageRequest(current, SystemConstants.MAX_PAGE_SIZE)));
+        }
         List<Shop> records = shopService.query()
                 .eq(selectedCity != null, "city", selectedCity)
                 .like(hasName, "name", name)
-                .orderByDesc(featured > 0, "(id = " + featured + ")")
                 .orderByAsc("id")
                 .last(SystemConstants.pageLimit(current, SystemConstants.MAX_PAGE_SIZE)).list();
         return Result.ok(records);
