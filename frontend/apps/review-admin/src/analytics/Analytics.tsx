@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { api, message } from '../platform'
 import { Chart, Trend } from './Chart'
-import { csv, download, exportTrend, cards, format, labels, orderStates, rangeError, ranges, type Report, type Row, type Values } from './data'
+import { csv, download, exportComparison, exportTrend, cards, format, labels, orderStates, rangeError, ranges, type Report, type Row, type Values } from './data'
 import './analytics.css'
 
 const root = '/platform/analytics/'
@@ -182,6 +182,8 @@ export default function Analytics({ section, voucher }: { section: string; vouch
         onClick={() => { edit(key === 'CUSTOM'); if (key !== 'CUSTOM') { warn(''); choose(key) } }}>{title}</button>)}
       <button onClick={() => refresh(version + 1)}><RefreshCw size={15} />刷新</button>
       <button disabled={!data} onClick={() => data && download(page + '-' + data.startDate + '-' + data.endDate, exportTrend(data))}>导出趋势</button>
+      <button disabled={!data} onClick={() => data && download(page + '-对比-' + data.startDate + '-' + data.endDate,
+        exportComparison(page, data))}>导出指标对比</button>
     </div>
     {custom && <form className="an-actions" onChange={() => warn('')} onSubmit={e => {
       e.preventDefault()

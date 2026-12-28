@@ -66,5 +66,11 @@ export function createPageHistory(browser: Window, shopId: string) {
       }
     }
   }
-  return { pages: () => stack, subscribe, navigate, goBack }
+  // 导航总会替换页面栈。即使回到同一路径，离开前启动的异步操作也已过期。
+  function captureNavigation() {
+    const start = stack
+    return () => stack === start
+  }
+
+  return { pages: () => stack, subscribe, navigate, goBack, captureNavigation }
 }

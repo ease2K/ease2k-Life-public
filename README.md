@@ -96,6 +96,8 @@ flowchart LR
 
 [Review](backend/life-review/api/ease2k-review.openapi.yaml) · [Customers](backend/life-takeout/api/user.openapi.yaml) · [Merchants](backend/life-takeout/api/admin.openapi.yaml) · [Platform and accounts](GUIDE.md#life-统一管理后台)
 
+Run `mvn test` or select the root Maven `test` goal in IntelliJ IDEA for tests that need no external services. Surefire selects JUnit groups based on test ports and load settings. Use `python3 scripts/check_cache.py` for Redis cache tests and `python3 scripts/check_monolith.py --load local` for a separate load test. Only use disposable test instances.
+
 Run `python3 scripts/check_monolith.py` from the root with `mysqld`, `mysql`, `redis-server` and `htpasswd` installed. It starts temporary MySQL and Redis instances to test store isolation, concurrent stock deductions, restocking after cancellations and permission changes. [GitHub Actions](.github/workflows/ci.yml) runs the build and integration tests too.
 
 ## Changelog

@@ -17,7 +17,9 @@ import static org.assertj.core.api.Assertions.*;
 /**
  * 在独立的 MySQL 和 Redis 实例上验证到店券交易
  */
+@Tag("review-db")
 @EnabledIfSystemProperty(named = "sale.test.port", matches = "[0-9]+")
+@Tag("redis")
 @EnabledIfSystemProperty(named = "cache.test.port", matches = "[0-9]+")
 @AutoConfigureMockMvc
 @SpringBootTest(classes = Ease2kReviewApplication.class, properties = {

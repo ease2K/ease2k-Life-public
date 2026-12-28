@@ -168,10 +168,8 @@ export default function AddressPage() {
 
   function confirmRemove(id: number) {
     if (!window.confirm('确定删除这个收货地址？')) return
-    void mutate(async () => {
-      await removeAddress(id)
-      if (checkoutAddressId.value === id) checkoutAddressId.value = null
-    })
+    // 保留已选编号，结算页回查发现地址缺失时要求重新选择。
+    void mutate(() => removeAddress(id))
   }
 
   return (

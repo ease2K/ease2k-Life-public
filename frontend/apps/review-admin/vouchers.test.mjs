@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { campaignPath, cents, draft, phase } from './src/voucher-data.ts'
+import { campaignPath, cents, draft, phase, tradeId, tradePath } from './src/voucher-data.ts'
 
 test('到店券按分计算金额，关键词不能覆盖券种或页码', () => {
   assert.equal(cents('0.29'), 29)
@@ -36,4 +36,21 @@ test('秒杀开始时可抢、结束时不可抢，跨时区判断一致', () =>
   assert.equal(phase(row, start), '进行中')
   assert.equal(phase({ ...row, stock: 0 }, start), '已售罄')
   assert.equal(phase(row, start + 3600000), '已结束')
+})
+
+test('平台查流水保留长订单号，拒绝路径片段、科学计数法及超出 Long 的值', () => {
+  assert.equal(tradeId(' # 9007199254740993 '), '9007199254740993')
+  assert.equal(tradeId('9223372036854775807'), '9223372036854775807')
+  for (const text of ['', '#', '0', '-1', '2e5', '12/logs', '3?state=1', '9223372036854775808']) {
+    assert.equal(tradeId(text), undefined)
+  }
+})
+
+test('平台交易筛选随分页发送，退款、核销、补偿保持独立口径', () => {
+  const root = '/platform/voucher-orders'
+  assert.equal(tradePath(1, 1, 0), root + '?page=1')
+  assert.equal(tradePath(1, 2, 5), root + '?page=2&state=5')
+  assert.equal(tradePath(2, 1, 5), root + '/refunds?page=1')
+  assert.equal(tradePath(3, 1, 5), root + '?page=1&state=3')
+  assert.equal(tradePath(4, 1, 5), root + '/compensations?page=1')
 })

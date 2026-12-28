@@ -1,6 +1,8 @@
 import { ReportButton } from "./ReportButton";
 import { LoadError } from "../common/ui";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
+import { useStore } from "zustand";
+import { createCommentDrafts } from "../../utils/commentDrafts";
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Heart, ChevronDown, ChevronUp } from "lucide-react";
@@ -24,6 +26,13 @@ type Item = {
 type Page = { items: Item[]; total: number; hasMore: boolean };
 type Sort = "latest" | "hot";
 const base = "/blog-comments";
+const DraftContext = createContext<ReturnType<typeof createCommentDrafts> | null>(null);
+
+function useDrafts() {
+  const drafts = useContext(DraftContext);
+  if (!drafts) throw Error("评论区未初始化");
+  return drafts;
+}
 
 // 楼层和回复共享刷新范围，增删后同步详情页的评论总数。
 async function refresh(blog: number) {
@@ -42,19 +51,26 @@ function Composer({
   target?: Item;
   done: () => void;
 }) {
-  const [content, setContent] = useState("");
+  const drafts = useDrafts();
+  const id = target?.id ?? 0;
+  const draft = useStore(drafts.store, (state) => state.get(id));
+  const content = draft?.content ?? "";
+  const pending = !!draft?.pending;
   const action = useMutation({
-    mutationFn: () =>
+    mutationFn: (text: string) =>
       request<number>(base + "/" + blog, undefined, "POST", {
-        content: content.trim(),
+        content: text,
         answerId: target?.id,
       }),
     onSuccess: async () => {
-      setContent("");
+      drafts.finish(id, true);
       done();
       await refresh(blog);
     },
-    onError: (e) => notify(e.message),
+    onError: (e) => {
+      drafts.finish(id, false);
+      notify(e.message);
+    },
   });
   const label = target ? "回复 " + (target.name || "用户") : "写下你的评论";
   return (
@@ -62,7 +78,8 @@ function Composer({
       className="my-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (content.trim() && !action.isPending) action.mutate();
+        const text = drafts.begin(id);
+        if (text) action.mutate(text);
       }}
     >
       <textarea
@@ -72,16 +89,16 @@ function Composer({
         rows={2}
         maxLength={255}
         value={content}
-        disabled={action.isPending}
-        onChange={(e) => setContent(e.target.value)}
+        disabled={pending}
+        onChange={(e) => drafts.edit(id, e.target.value)}
       />
       <div className="between mt-2">
         <span className="muted text-sm">{content.length} / 255</span>
         <button
           className="primary"
-          disabled={!content.trim() || action.isPending}
+          disabled={!content.trim() || pending}
         >
-          {action.isPending ? "发送中…" : target ? "发送回复" : "发表评论"}
+          {pending ? "发送中…" : target ? "发送回复" : "发表评论"}
         </button>
       </div>
     </form>
@@ -90,6 +107,8 @@ function Composer({
 
 function CommentRow({ blog, item }: { blog: number; item: Item }) {
   const signed = useSession((s) => s.signed);
+  const drafts = useDrafts();
+  const hasDraft = useStore(drafts.store, (state) => state.has(item.id));
   const [reply, setReply] = useState(false);
   const [open, setOpen] = useState(false);
   const path = base + "/" + blog + "/item/" + item.id;
@@ -147,7 +166,7 @@ function CommentRow({ blog, item }: { blog: number; item: Item }) {
                   {heart}
                 </button>
                 <button aria-expanded={reply} onClick={() => setReply(!reply)}>
-                  {reply ? "取消回复" : "回复"}
+                  {reply ? "收起输入框" : hasDraft ? "继续回复" : "回复"}
                 </button>
                 {!item.mine && <ReportButton blog={blog} comment={item.id} />}
                 {item.mine && (
@@ -291,10 +310,20 @@ function Thread({ blog, parent = 0 }: { blog: number; parent?: number }) {
   );
 }
 
+function Discussion({ blog }: { blog: number }) {
+  const [drafts] = useState(createCommentDrafts);
+  return (
+    <DraftContext.Provider value={drafts}>
+      <Thread blog={blog} />
+    </DraftContext.Provider>
+  );
+}
+
 export function Comments({ blog }: { blog: number }) {
+  const signed = useSession((s) => s.signed);
   return (
     <section aria-label="笔记评论">
-      <Thread blog={blog} />
+      <Discussion key={`${blog}-${signed}`} blog={blog} />
     </section>
   );
 }

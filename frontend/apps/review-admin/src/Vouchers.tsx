@@ -2,7 +2,7 @@ import { DataTable, CopyId, LoadingRows } from '@life/admin-ui'
 import { useEffect, useRef, useState } from 'react'
 import { Plus, RefreshCw, Search } from 'lucide-react'
 import { api, listPath, message, type Page, type Shop } from './platform'
-import { campaignPath, draft, orderStates, phase, voucherRoot } from './voucher-data'
+import { campaignPath, draft, orderStates, phase, tradeId, tradePath, tradeRoot, voucherRoot } from './voucher-data'
 
 type Voucher = {
   id: number; title: string; subTitle?: string; rules: string; shopName?: string; shopId: number
@@ -233,7 +233,6 @@ function Publish({ type, close, done }: { type: number; close: () => void; done:
   </dialog>
 }
 
-const tradeRoot = '/platform/voucher-orders'
 type Trade = {
   id: string; title?: string; status: number; shopId?: number; payAmount?: number; createTime?: string
   employeeId?: number; useTime?: string; retries?: number; lastError?: string; nextRetry?: string
@@ -244,10 +243,30 @@ function Trades({ tab }: { tab: number }) {
   const [page, go] = useState(1)
   const [version, refresh] = useState(0)
   const [id, select] = useState('')
-  const path = tradeRoot + (tab === 2 ? '/refunds' : tab === 4 ? '/compensations' : '')
-  const { rows, error } = useRows<Trade>(path + '?page=' + page + (tab === 3 ? '&state=3' : ''), version)
+  const [state, filter] = useState(0)
+  const [invalid, setInvalid] = useState(false)
+  const { rows, error } = useRows<Trade>(tradePath(tab, page, state), version)
   return <>
-    <div className="summary"><p>只读审计 · 到店券由本店员工核销</p>
+    {tab === 1 && <>
+      <form className="filters" onSubmit={event => {
+        event.preventDefault()
+        const order = tradeId(String(new FormData(event.currentTarget).get('order')))
+        setInvalid(!order)
+        if (order) select(order)
+      }}>
+        <label>按订单号查流水<input name="order" inputMode="numeric" placeholder="输入订单号，可带 #"
+          aria-invalid={invalid} onChange={() => setInvalid(false)} /></label>
+        <button className="primary"><Search size={16} />查看流水</button>
+      </form>
+      {invalid && <p className="life-error" role="alert">请输入有效的正整数订单号，最多 19 位。</p>}
+    </>}
+    <div className="summary">
+      {tab === 1 ? <label>订单状态 <select value={state} onChange={event => {
+        filter(Number(event.target.value))
+        go(1)
+      }}>
+        {orderStates.map((label, index) => <option key={index} value={index}>{label || '全部状态'}</option>)}
+      </select></label> : <p>只读审计 · 到店券由本店员工核销</p>}
       <button onClick={() => refresh(v => v+1)}><RefreshCw size={16} />刷新</button></div>
     {error ? <p role="alert">{error}</p> : !rows ? <LoadingRows /> : !rows.items.length ?
       <p className="life-empty">暂无记录</p> :

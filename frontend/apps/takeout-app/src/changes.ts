@@ -1,6 +1,31 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-28",
+    "items": [
+      {
+        "kind": "修复",
+        "tone": "fixed",
+        "text": "订单翻页时不再重复显示同一笔订单，列表数量变化导致记录不全时可刷新查看。"
+      },
+      {
+        "kind": "优化",
+        "tone": "improved",
+        "text": "菜单搜索显示各分类匹配数，当前分类无结果时可保留关键词查看全店匹配商品。"
+      },
+      {
+        "kind": "修复",
+        "tone": "fixed",
+        "text": "结算时原收货地址被删除后需重新选择，避免自动切换到其他地址。"
+      },
+      {
+        "kind": "修复",
+        "tone": "fixed",
+        "text": "离开结算页后不再继续尚未发送的下单请求，较晚返回的结果也不会跳转到其他页面。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-27",
     "items": [
       {

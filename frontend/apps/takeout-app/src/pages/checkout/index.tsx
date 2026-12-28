@@ -1,7 +1,8 @@
-import { goBack, navigate, useActivePage } from '../../navigation'
+import { captureNavigation, goBack, navigate, useActivePage } from '../../navigation'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useComputed, useSignal } from '@preact/signals-react'
 import { useEffect } from 'react'
+import { resolveAddress } from './address'
 import CartLines from '../../components/CartLines'
 import {
   addressText,
@@ -51,12 +52,7 @@ export default function CheckoutPage() {
   const uncertain = useSignal(false)
   const submitting = useSignal(false)
   const error = useSignal('')
-  const selectedAddress = useComputed(
-    () =>
-      addresses.value.find((address) => address.id === checkoutAddressId.value) ??
-      addresses.value.find((address) => address.isDefault === 1) ??
-      (addresses.value.length === 1 ? addresses.value[0] : undefined),
-  )
+  const selectedAddress = useComputed(() => resolveAddress(addresses.value, checkoutAddressId.value))
   const coupons = useSignal<DeliveryCoupon[]>([])
   const couponId = useSignal('')
   const couponError = useSignal(false)
@@ -101,7 +97,12 @@ export default function CheckoutPage() {
       now.value = Date.now()
     }, 15_000)
     void load()
-    return () => clearInterval(timer)
+    return () => {
+      clearInterval(timer)
+      // 地址簿覆盖结算页时停止旧地址试算，返回后等地址与购物袋重新加载。
+      addressLoaded.value = false
+      preview.value = undefined
+    }
   })
   useCustomerChange(() => {
     uncertain.value = false
@@ -130,12 +131,14 @@ export default function CheckoutPage() {
   async function load() {
     if (loading.value) return
     preview.value = undefined
+    const stillHere = captureNavigation()
     loading.value = true
     shopOpen.value = false
     addressLoaded.value = false
     error.value = ''
     try {
       const open = await fetchShopStatus().catch(() => null)
+      if (!stillHere()) return
       if (open === null) {
         error.value = shopStatusError
         return
@@ -159,6 +162,8 @@ export default function CheckoutPage() {
   }
 
   function pickAddress() {
+    // 将当前展示的默认地址也纳入核对，避免删除后自动改送唯一剩余地址。
+    if (selectedAddress.value) checkoutAddressId.value = selectedAddress.value.id
     navigate('/pages/address/index?select=1')
   }
 
@@ -214,11 +219,13 @@ export default function CheckoutPage() {
     }
 
     error.value = ''
+    const stillHere = captureNavigation()
     submitting.value = true
     let requested = false
     try {
       const selected = cartSnapshot()
-      if (!(await reloadCart())) return
+      // 浏览器返回不受页面按钮禁用限制，离开后不再从旧结算页发单。
+      if (!(await reloadCart()) || !stillHere()) return
       if (selected !== cartSnapshot()) {
         error.value = '购物袋已更新，请核对商品后重新提交。'
         return
@@ -246,13 +253,19 @@ export default function CheckoutPage() {
         tablewareNumber,
         quoteKey: confirmed.quoteKey,
       })
-      checkoutAddressId.value = null
+      // 已发送的订单仍然生效，刷新购物袋，但不覆盖新页面或清除新地址。
       void reloadCart()
+      if (!stillHere()) {
+        window.dispatchEvent(new Event('life:order-created'))
+        return
+      }
+      checkoutAddressId.value = null
       navigate('/pages/orders/detail?id=' + order.id, 'replace')
     } catch (reason) {
       // 请求已发出但未收到明确结果时，停止试算和重提，先让用户核对订单。
       if (requested && !(reason instanceof CustomerApiError)) {
-        uncertain.value = true
+        if (stillHere()) uncertain.value = true
+        else window.alert('暂时无法确认刚才的下单结果，请先核对我的订单，避免重复下单。')
         return
       }
       error.value = errorMessage(reason)
@@ -346,6 +359,8 @@ export default function CheckoutPage() {
                   </div>
                   <div className="ui-p">{addressText(selectedAddress.value)}</div>
                 </div>
+              ) : addressLoaded.value && checkoutAddressId.value !== null ? (
+                <div className="order-note" role="status">原收货地址已不可用，请重新选择。</div>
               ) : null}
               <button className="quiet control" disabled={submitting.value} onClick={pickAddress}>
                 {selectedAddress.value ? '更换地址' : '选择收货地址'}

@@ -1,32 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createElement as h } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createServer } from 'vite'
+import { renderPage } from './render-page.mjs'
 import axios from 'axios'
 
 // 只在内存中渲染，预填查询状态并拦截请求，不连接本地业务服务。
 test('到店券和外卖券独立展示，订单筛选与接口参数一致', async (t) => {
-  const server = await createServer({
-    root: import.meta.dirname,
-    server: { middlewareMode: true, hmr: false, watch: null },
-    optimizeDeps: { noDiscovery: true },
-  })
-  t.after(() => server.close())
-  for (const name of ['sessionStorage', 'localStorage']) {
-    const original = Object.getOwnPropertyDescriptor(globalThis, name)
-    t.after(() => original ? Object.defineProperty(globalThis, name, original) : delete globalThis[name])
-    Object.defineProperty(globalThis, name, { configurable: true, value: { getItem: key => key === 'token' ? 'test-session' : null } })
-  }
+  const { server, client, render } = await renderPage(t)
   const { ShopDetail } = await server.ssrLoadModule('/src/pages/shop/ShopDetailPage.tsx')
   const { DeliveryCoupons } = await server.ssrLoadModule('/src/components/shop/DeliveryCoupons.tsx')
   const { MyOrders } = await server.ssrLoadModule('/src/pages/user/VoucherOrders.tsx')
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } })
-  const render = (component, url = '/') => renderToStaticMarkup(
-    h(QueryClientProvider, { client }, h(MemoryRouter, { initialEntries: [url] },
-      h(Routes, null, h(Route, { path: '/:id?', element: h(component) })))))
   const failed = queryKey => client.prefetchQuery({ queryKey, queryFn: () => Promise.reject(Error('断网')) })
 
   client.setQueryData(['shop', 25], { id: 25, name: '早餐店', images: '' })

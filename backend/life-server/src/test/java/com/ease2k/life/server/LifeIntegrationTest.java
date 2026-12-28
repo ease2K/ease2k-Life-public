@@ -18,6 +18,7 @@ import com.ease2k.life.merchant.entity.Shop;
 import com.ease2k.life.merchant.mapper.ShopMapper;
 import com.ease2k.life.merchant.service.ShopService;
 import com.ease2k.life.takeout.service.CategoryService;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 仅由隔离测试脚本启用，验证一个容器内的真实双库、缓存、鉴权与分页。
  */
+@Tag("life-db")
 @EnabledIfSystemProperty(named = "life.test.mysql", matches = "[0-9]+")
 @EnabledIfSystemProperty(named = "life.test.redis", matches = "[0-9]+")
 @AutoConfigureMockMvc

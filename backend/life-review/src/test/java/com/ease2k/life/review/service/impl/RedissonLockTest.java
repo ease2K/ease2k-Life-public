@@ -1,6 +1,7 @@
 package com.ease2k.life.review.service.impl;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.redisson.Redisson;
@@ -17,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 使用独立的本机 Redis 实例验证可重入锁、看门狗和跨节点联锁
  */
+@Tag("redis")
 @EnabledIfSystemProperty(named = "cache.test.port", matches = "[0-9]+")
 class RedissonLockTest {
     // 缩短测试续期周期，业务客户端沿用 Redisson 默认配置。
@@ -95,6 +97,7 @@ class RedissonLockTest {
      * 第三个节点被占用时回滚前两把锁，释放竞争锁后要求三个节点全部加锁成功
      */
     @Test
+    @Tag("multi-redis")
     @EnabledIfSystemProperty(named = "lock.second.port", matches = "[0-9]+")
     @EnabledIfSystemProperty(named = "lock.third.port", matches = "[0-9]+")
     void multiLockRollsBackPartialAcquisition() {

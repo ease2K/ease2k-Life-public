@@ -1,5 +1,6 @@
 package com.ease2k.life.review;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,7 +15,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 在独立初始化库和空 Redis 中验证访客接口的匿名访问与商铺校验
  */
+@Tag("review-db")
 @EnabledIfSystemProperty(named = "sale.test.port", matches = "[0-9]+")
+@Tag("redis")
 @EnabledIfSystemProperty(named = "cache.test.port", matches = "[0-9]+")
 @AutoConfigureMockMvc
 @SpringBootTest(properties = {

@@ -1,4 +1,4 @@
-import { LoadingRows } from '@life/admin-ui'
+import { LoadingRows, useViewState } from '@life/admin-ui'
 import { useEffect, useRef, useState } from 'react'
 import { RefreshCw, Search } from 'lucide-react'
 import { api, message, reviewUsersPath } from './platform'
@@ -12,8 +12,9 @@ type Directory = { items: User[]; hasMore: boolean }
 export default function ReviewUsers() {
   const [selected, select] = useState<User>()
   const [notice, setNotice] = useState('')
-  const [filters, setFilters] = useState({ keyword: '', reportedOnly: false, banned: '' })
-  const [page, setPage] = useState(1)
+  // 只在当前登录界面记住已提交条件，返回时重新查询，避免沿用处理前的举报数量。
+  const [filters, setFilters] = useViewState('users:filters', { keyword: '', reportedOnly: false, banned: '' })
+  const [page, setPage] = useViewState('users:page', 1)
   const [version, refresh] = useState(0)
   const [data, setData] = useState<Directory>()
   const [error, setError] = useState('')
@@ -43,11 +44,11 @@ export default function ReviewUsers() {
       setPage(1)
       refresh(v => v + 1)
     }}>
-      <label>搜索用户<input name="keyword" maxLength={64} placeholder="昵称或用户编号" /></label>
-      <label>账号状态<select name="banned">
+      <label>搜索用户<input name="keyword" defaultValue={filters.keyword} maxLength={64} placeholder="昵称或用户编号" /></label>
+      <label>账号状态<select name="banned" defaultValue={filters.banned}>
         <option value="">全部状态</option><option value="false">正常</option><option value="true">已封禁</option>
       </select></label>
-      <label>举报筛选<select name="reported">
+      <label>举报筛选<select name="reported" defaultValue={filters.reportedOnly ? 'yes' : 'all'}>
         <option value="all">全部用户</option><option value="yes">有待处理举报</option>
       </select></label>
       <button className="primary"><Search size={16} />查询</button>
@@ -62,7 +63,7 @@ export default function ReviewUsers() {
             <strong>{user.nickname || '未设置昵称'}</strong>{user.maskedEmail}</div>
           <div><small>笔记 {user.blogs} · 评论 {user.comments}</small>
             <strong>{user.banned ? '已封禁' : '正常'}</strong>
-            {user.reported > 0 && <a href="#/comments">{user.reported} 条评论被举报</a>}
+            {user.reported > 0 && <small>{user.reported} 条评论被举报 · <a href="#/comments?reported">查看全站被举报评论</a></small>}
             {user.pending > 0 && <a className="link" href={'#/reports?author=' + user.id}>{user.pending} 份待处理举报</a>}
             <button className="link" onClick={() => select(user)}>账号管理</button></div>
         </article>)}

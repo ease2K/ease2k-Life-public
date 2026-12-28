@@ -75,3 +75,20 @@ export function download(name: string, text: string) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+// 上期为紧邻本期的等长自然日区间。直接导出服务端去重汇总，不累加每日活跃用户。
+export function exportComparison(section: string, data: Report) {
+  const day = 86400000
+  const start = Date.parse(data.startDate)
+  const duration = Date.parse(data.endDate) - start + day
+  const previousStart = new Date(start - duration).toISOString().slice(0, 10)
+  const previousEnd = new Date(start - day).toISOString().slice(0, 10)
+  return csv([
+    ['指标', '本期开始', '本期结束', '本期值', '上期开始', '上期结束', '上期值', '差额', '变化率（%）', '生成时间（北京时间）'],
+    ...cards[section].map(key => [
+      labels[key] + (key.endsWith('Fen') ? '（分）' : ''),
+      data.startDate, data.endDate, data.metrics[key], previousStart, previousEnd, data.previous[key],
+      data.metrics[key] - data.previous[key], data.changes[key] ?? '', data.generatedAt.replace('T', ' '),
+    ]),
+  ])
+}

@@ -6,7 +6,7 @@ import { Visitors } from "../../components/shop/Visitors";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Clock, MapPin, Ticket, Copy, ShoppingBag } from "lucide-react";
+import { Clock, MapPin, Ticket, Copy, ShoppingBag, PenLine } from "lucide-react";
 import {
   client,
   openTakeout,
@@ -311,6 +311,7 @@ function TakeoutButton({ id }: { id: number }) {
 }
 
 export function ShopDetail() {
+  const signed = useSession((state) => state.signed);
   const id = Number(useParams().id),
     q = useShop(id),
     s = q.data;
@@ -324,6 +325,14 @@ export function ShopDetail() {
               <div className="between mb-5 flex-wrap gap-2">
                 <h1 className="grow">{s.name}</h1>
                 <ShopActions key={s.id} id={s.id} />
+                <Link
+                  className="row pill"
+                  to={signed ? "/publish" : "/login"}
+                  state={{ from: "/publish", postShop: { id: s.id, name: s.name } }}
+                >
+                  <PenLine size={16} aria-hidden="true" />
+                  写笔记
+                </Link>
                 <button
                   className="row shrink-0"
                   onClick={async () => {

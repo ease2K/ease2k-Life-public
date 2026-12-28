@@ -100,6 +100,8 @@ flowchart LR
 
 [点评 API](backend/life-review/api/ease2k-review.openapi.yaml) · [顾客 API](backend/life-takeout/api/user.openapi.yaml) · [商家 API](backend/life-takeout/api/admin.openapi.yaml) · [平台与账号接口](GUIDE.md#life-统一管理后台)
 
+在 IDEA 的 Maven 面板运行根项目的 `test` 或执行 `mvn test`，默认运行不依赖外部服务的测试。Surefire 根据测试端口和压测参数选择 JUnit 分组。用 `python3 scripts/check_cache.py` 验证 Redis 缓存，用 `python3 scripts/check_monolith.py --load local` 单独压测。请勿将测试端口指向业务实例。
+
 在根目录运行 `python3 scripts/check_monolith.py`，脚本会创建临时 MySQL 和 Redis 实例，验证跨店隔离、并发扣库存、取消回补和权限变更。需要本机提供 `mysqld`、`mysql`、`redis-server` 和 `htpasswd`。[GitHub Actions](.github/workflows/ci.yml) 也会执行构建和这组集成测试。
 
 ## 更新日志

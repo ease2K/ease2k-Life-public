@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import com.ease2k.life.review.service.BlogCommentsService;
 import com.ease2k.life.user.utils.UserHolder;
 import tools.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import com.ease2k.life.review.entity.Blog;
@@ -38,7 +39,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 使用独立测试库的示例商户和用户验证笔记读写及点赞榜
  */
+@Tag("review-db")
 @EnabledIfSystemProperty(named = "sale.test.port", matches = "[0-9]+")
+@Tag("redis")
 @EnabledIfSystemProperty(named = "cache.test.port", matches = "[0-9]+")
 @AutoConfigureMockMvc
 @SpringBootTest(properties = {

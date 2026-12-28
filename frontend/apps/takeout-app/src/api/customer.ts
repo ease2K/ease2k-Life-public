@@ -279,8 +279,9 @@ export const getOrder = (id: number) => request<CustomerOrder>(`${orderPath}/ord
 export const getDeliveryProgress = (id: number) =>
   request<{ state: string; name?: string }>(orderPath + '/' + id + '/delivery')
 export const getOrderTimeline = (id: number) => request<OrderEvent[]>(`${orderPath}/timeline/${id}`)
+export const orderPageSize = 10
 export const listOrders = (page: number, status?: number) => request<{ records: CustomerOrder[]; total: number }>(
-  `${orderPath}/historyOrders?page=${page}&pageSize=10${status === undefined ? '' : `&status=${status}`}`,
+  `${orderPath}/historyOrders?page=${page}&pageSize=${orderPageSize}${status === undefined ? '' : `&status=${status}`}`,
 )
 export const payOrder = (orderNumber: string) => request<void>(`${orderPath}/payment`, 'PUT', { orderNumber })
 export const cancelOrder = (id: number) => request<void>(`${orderPath}/cancel/${id}`, 'PUT')

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { catalogRoot, cities, profileValue } from './src/catalog-data.ts'
+import { catalogRoot, cities, profileValue, regionPreview } from './src/catalog-data.ts'
 import { api, decisionRequest, listPath, readSession, reportsPath, reviewUsersPath, routes, serviceRequest, sessionKey } from './src/platform.ts'
 
 test('未确认平台身份和必须改密时，禁止直接进入商铺和审核页面', () => {
@@ -93,4 +93,19 @@ test('用户目录保留筛选与页码，昵称中的特殊字符不会覆盖�
 test('举报记录按作者和状态分页，空作者查询全体', () => {
   assert.equal(reportsPath('PENDING', ' 4 ', 2), '/platform/review-reports?state=PENDING&page=2&author=4')
   assert.equal(reportsPath('HIDDEN', '', 1), '/platform/review-reports?state=HIDDEN&page=1')
+})
+
+test('整市预览按服务端去市后缀，包含未标注商圈，拒绝原地迁移', () => {
+  const source = { city: '武汉', area: '', count: 7 }
+  const rows = [{ city: '天津', area: '', count: 2 }, { city: '天津', area: '中心', count: 3 }]
+  assert.equal(regionPreview(rows, source, true, ' 武汉市 ', ''), undefined)
+  assert.deepEqual(regionPreview(rows, source, true, '天津市', '忽略'), { city: '天津', area: '', existing: 5, total: 12 })
+})
+
+test('商圈预览只统计目标城市同名商圈，新增目标从零起算', () => {
+  const source = { city: '武汉', area: '中心', count: 4 }
+  const rows = [source, { city: '天津', area: '中心', count: 2 }]
+  assert.equal(regionPreview(rows, source, false, '天津', ' '), undefined)
+  assert.equal(regionPreview(rows, source, false, '天津市', ' 中心 ').total, 6)
+  assert.equal(regionPreview(rows, source, false, '武汉', '新区').total, 4)
 })
