@@ -285,7 +285,20 @@ export const listOrders = (page: number, status?: number) => request<{ records: 
 )
 export const payOrder = (orderNumber: string) => request<void>(`${orderPath}/payment`, 'PUT', { orderNumber })
 export const cancelOrder = (id: number) => request<void>(`${orderPath}/cancel/${id}`, 'PUT')
-export const repeatOrder = (id: number) => request<void>(`${orderPath}/repetition/${id}`, 'POST')
+// 金额均为分。确认时原样回传整份预览，由服务端重新计算并核对。
+export interface ReorderLine {
+  id: number
+  name: string
+  flavor?: string | null
+  quantity: number
+  existing: number
+  previous: number
+  price?: number | null
+  reason?: string | null
+}
+export const previewReorder = (id: number) => request<ReorderLine[]>(`${orderPath}/${id}/reorder/preview`, 'POST')
+export const confirmReorder = (id: number, lines: ReorderLine[]) =>
+  request<CartItem[]>(`${orderPath}/${id}/reorder/confirm`, 'POST', lines)
 export const remindOrder = (id: number) => request<void>(`${orderPath}/reminder/${id}`)
 
 export { customerOrderLabels as orderStatuses } from '@life/shared-types'

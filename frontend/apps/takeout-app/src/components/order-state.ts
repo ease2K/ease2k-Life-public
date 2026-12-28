@@ -1,7 +1,7 @@
 import { computed, signal } from '@preact/signals-react'
 import { shopId } from '../api/platform'
-import { changeCart, clearCustomerCart, customerSession, errorMessage, importCart, listCart, restoreGuestSession } from '../api/customer'
-import type { CartItem, CartSelection } from '../api/customer'
+import { confirmReorder, changeCart, clearCustomerCart, customerSession, errorMessage, importCart, listCart, restoreGuestSession } from '../api/customer'
+import type { CartItem, CartSelection, ReorderLine } from '../api/customer'
 import type { MenuItem } from './menu'
 
 // 本机购物袋存在失效商品时，引导顾客返回菜单核对。
@@ -250,6 +250,9 @@ function mutateCart(update: () => Promise<CartItem[]>) {
   }).finally(() => { pending.value-- })
   return queue
 }
+
+// 和普通加减购共用写入队列，切换账号后丢弃旧购物袋响应。
+export const addReorder = (id: number, lines: ReorderLine[]) => mutateCart(() => confirmReorder(id, lines))
 
 export const clearCart = () => mutateCart(clearCustomerCart)
 

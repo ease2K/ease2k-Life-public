@@ -2,11 +2,19 @@ package com.ease2k.life.takeout.service;
 
 import com.ease2k.life.takeout.entity.OrderDetail;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 联合部署提供门店库存校验，独立外卖不依赖平台库存表。
  */
 public interface OrderStock {
+    /**
+     * 复购时只读门店库存，不预占商品。
+     * @param shop 当前门店
+     * @return 类型与编号拼接为键的剩余份数，-1 表示不限量
+     */
+    Map<String, Long> available(long shop);
+
     /**
      * 在订单事务内锁定并检查本单商品，实际扣减仍由明细触发器完成。
      * @param shop 当前门店

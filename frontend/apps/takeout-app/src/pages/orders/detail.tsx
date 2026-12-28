@@ -1,5 +1,5 @@
 import { useContext } from 'react'
-import { goBack, navigate, PageQuery, useActivePage } from '../../navigation'
+import { goBack, PageQuery, useActivePage } from '../../navigation'
 import { orderEventLabels as eventLabels } from '@life/shared-types'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useComputed, useSignal } from '@preact/signals-react'
@@ -12,7 +12,6 @@ import {
   orderStatuses,
   payOrder,
   remindOrder,
-  repeatOrder,
 } from '../../api/customer'
 import type { CustomerOrder } from '../../api/customer'
 import type { OrderEvent } from '../../api/customer'
@@ -21,7 +20,7 @@ import OrderFeedback from '../../components/OrderFeedback'
 import CartLines from '../../components/CartLines'
 import { paymentTimeLeft } from '../../components/checkout-data'
 import { formatPrice } from '../../components/menu'
-import { reloadCart } from '../../components/order-state'
+import ReorderPanel from './ReorderPanel'
 import { useCustomerChange } from '../../hooks/useCustomerChange'
 
 const deliveryLabels: Record<string, string> = {
@@ -39,7 +38,7 @@ export default function OrderDetail() {
   const timeline = useSignal<OrderEvent[]>([])
   const loading = useSignal(false)
   // 同一时间只允许一项订单操作，仅正在执行的按钮切换文案。
-  const pending = useSignal<'pay' | 'cancel' | 'repeat' | 'remind'>()
+  const pending = useSignal<'pay' | 'cancel' | 'remind'>()
   const busy = useComputed(() => pending.value !== undefined)
   const error = useSignal('')
   const notice = useSignal('')
@@ -142,7 +141,7 @@ export default function OrderDetail() {
     }
   }
 
-  async function action(kind: 'cancel' | 'repeat' | 'remind', operation: () => Promise<void>, message: string) {
+  async function action(kind: 'cancel' | 'remind', operation: () => Promise<void>, message: string) {
     if (busy.value) return
     pending.value = kind
     error.value = ''
@@ -161,15 +160,6 @@ export default function OrderDetail() {
   function confirmCancel() {
     if (!window.confirm('确定取消此订单？')) return
     void action('cancel', () => cancelOrder(id), '订单已取消。')
-  }
-
-  function confirmRepeat() {
-    if (!window.confirm('上次订单的商品将替换当前账号的购物袋。')) return
-    void action('repeat', async () => {
-      await repeatOrder(id)
-      await reloadCart()
-      navigate('/pages/index/index', 'reset')
-    }, '已加入购物袋。')
   }
 
   return (
@@ -305,12 +295,10 @@ export default function OrderDetail() {
                   {pending.value === 'cancel' ? '正在取消…' : '取消订单'}
                 </button>
               ) : null}
-              {order.value.status === 5 || order.value.status === 6 ? (
-                <button className="quiet control" disabled={busy.value || loading.value} onClick={confirmRepeat}>
-                  {pending.value === 'repeat' ? '正在加入购物袋…' : '再来一单'}
-                </button>
-              ) : null}
             </div>
+            {order.value.status === 5 || order.value.status === 6 ? (
+              <ReorderPanel key={order.value.id} id={order.value.id} disabled={busy.value || loading.value} />
+            ) : null}
           </div>
           {order.value.status === 5 && order.value.payStatus === 1 &&
             <>

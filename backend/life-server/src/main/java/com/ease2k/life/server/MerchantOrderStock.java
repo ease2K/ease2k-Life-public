@@ -3,6 +3,8 @@ package com.ease2k.life.server;
 import com.ease2k.life.takeout.entity.OrderDetail;
 import com.ease2k.life.takeout.service.OrderStock;
 import java.util.Objects;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -22,6 +24,20 @@ public class MerchantOrderStock implements OrderStock {
     // 与单次购物袋导入上限一致，多次追加的商品继续分批处理。
     private static final int LOCK_BATCH_SIZE = 100;
     private final JdbcTemplate db;
+
+    /**
+     * 与门店菜单使用相同的库存键，预览不锁库存，下单时仍执行锁定校验。
+     * @param shop 已核验的门店
+     * @return 当前门店各商品可售份数
+     */
+    @Override
+    public Map<String, Long> available(long shop) {
+        var result = new HashMap<String, Long>();
+        db.query("SELECT kind,product_id,available FROM life_stock WHERE merchant_id=?", row -> {
+            result.put(row.getString(1) + row.getLong(2), row.getLong(3));
+        }, shop);
+        return result;
+    }
 
     /**
      * 同款不同口味共享库存。按菜品、套餐及编号顺序锁定，保持明细展示顺序不变。
