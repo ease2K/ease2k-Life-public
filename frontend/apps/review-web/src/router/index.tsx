@@ -46,7 +46,7 @@ function Shell() {
         <div className="wrap top">
           <Link className="brand" to="/">
             <img src="/favicon.svg" alt="" />
-            ease2k <span>Review</span>
+            ease2k <span>Life</span>
           </Link>
           <CityPicker />
           {pathname !== "/search" && <Link className="search" to="/search" aria-label="搜索商户">

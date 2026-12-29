@@ -125,7 +125,8 @@ class LoginTest {
     }
 
     /**
-     * 邮件和缓存使用相同验证码，重复发送受限
+     * 模拟发送验证码，核对 Life 邮件文案、缓存一致性和发送限频。
+     * @throws Exception 模拟请求或解析邮件失败
      */
     @Test
     void sendCode() throws Exception {
@@ -142,7 +143,7 @@ class LoginTest {
         assertThat(code.getValue()).matches("[0-9]{6}");
         verify(mail).send(message);
         message.saveChanges();
-        assertThat(message.getSubject()).isEqualTo("【ease2k-Review】您的邮箱验证码");
+        assertThat(message.getSubject()).isEqualTo("【ease2k-Life】您的邮箱验证码");
         assertThat(message.getAllRecipients()[0].toString()).isEqualTo(EMAIL);
         assertThat(message.getReplyTo()[0].toString()).isEqualTo("reply@example.com");
 
@@ -154,7 +155,8 @@ class LoginTest {
         assertThat(bodies.getBodyPart(1).isMimeType("text/html")).isTrue();
         for (int i = 0; i < bodies.getCount(); i++) {
             assertThat((String) bodies.getBodyPart(i).getContent())
-                    .contains(code.getValue(), "5 分钟").doesNotContain("{{");
+                    .contains("请在 ease2k-Life", "ease2k-Life 团队", code.getValue(), "5 分钟")
+                    .doesNotContain("{{", "Review");
         }
     }
 

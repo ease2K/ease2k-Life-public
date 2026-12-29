@@ -1148,6 +1148,21 @@ dialog.report-dialog {
 .password-link { border-block: 1px solid var(--line); }
 .password-link svg:last-child { margin-left: auto; }
 .sign-out { color: #a43137; justify-content: center; }
+/* 给显示按钮预留空间，长密码滚动时不被图标遮住。 */
+.password-input { position: relative; display: flow-root; }
+.login .password-input input:not([type="file"]) { padding-right: 52px; }
+.password-input button {
+  position: absolute;
+  inset: 8px 0 0 auto;
+  width: 48px;
+  display: grid;
+  place-items: center;
+  color: var(--grey);
+  border-radius: var(--control-radius);
+}
+.password-input button:is(:hover, :focus-visible) { color: var(--blue); }
+.login input[aria-invalid="true"] { box-shadow: inset 0 0 0 1px #b42318; }
+.login #password-error { margin-top: 6px; color: #b42318; }
 .login-method { padding: 4px; background: var(--soft); border-radius: 12px; }
 .login-method button { flex: 1; border-radius: 9px; padding-inline: 6px; }
 .login-method [aria-pressed="true"] { background: white; box-shadow: 0 1px 4px #17233a1a; }
