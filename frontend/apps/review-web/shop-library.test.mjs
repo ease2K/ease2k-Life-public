@@ -13,12 +13,16 @@ test('浏览历史按地址恢复，旧链接和未知分区默认打开收藏',
   }
   const url = '/profile?tab=library'
   const history = render(ShopLibrary, url + '&view=history')
-  assert.match(history, /移除历史 足迹店/)
-  assert.doesNotMatch(history, /取消收藏/)
+  // 叉号独立于详情链接，只移除对应商铺的足迹。
+  assert.match(history, /<\/a><button[^>]*aria-label="移除历史 足迹店"[^>]*><svg[^>]*lucide-x\b/)
+  assert.doesNotMatch(history, />移除记录</)
+  assert.doesNotMatch(history, /取消收藏|favorite-bookmark/)
   for (const suffix of ['', '&view=unknown']) {
     const favorites = render(ShopLibrary, url + suffix)
-    assert.match(favorites, /取消收藏 收藏店/)
-    assert.doesNotMatch(favorites, /清空历史/)
+    // 封面书签在详情链接外，保留可访问名称，不再显示底部文字。
+    assert.match(favorites, /<\/a><button[^>]*aria-label="取消收藏 收藏店"[^>]*><svg[^>]*fill="currentColor"/)
+    assert.doesNotMatch(favorites, />取消收藏</)
+    assert.doesNotMatch(favorites, /清空历史|history-remove|移除历史/)
   }
 })
 
@@ -62,6 +66,8 @@ test('已分类、未分类、全部收藏与历史各用独立分页，失效�
   }
   const url = '/profile?tab=library&group='
   const selected = render(ShopLibrary, url + '8')
+  // 刷新属于列表标题，分类筛选和管理仅在收藏视图出现。
+  assert.match(selected, /aria-label="刷新收藏".*role="group" aria-label="按收藏分类筛选"/)
   assert.match(selected, /周末店的收藏分类/)
   assert.match(selected, /value="8" selected="">周末/)
   assert.match(selected, /重命名/)
@@ -72,7 +78,7 @@ test('已分类、未分类、全部收藏与历史各用独立分页，失效�
   assert.doesNotMatch(ungrouped, /删除分类|重命名/)
   const history = render(ShopLibrary, url + '8&view=history')
   assert.match(history, /移除历史 已浏览/)
-  assert.doesNotMatch(history, /新建分类|周末店|收藏分类/)
+  assert.doesNotMatch(history, /刷新收藏|新建分类|周末店|收藏分类/)
   client.setQueryData(groups, [])
   const missing = render(ShopLibrary, url + '8')
   assert.match(missing, /取消收藏 全店/)
