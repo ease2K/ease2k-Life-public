@@ -82,6 +82,14 @@ class LauncherTest(unittest.TestCase):
         self.assertNotIn("sample-password", str(cmd))
         self.assertNotIn("MAIL_PASSWORD", run.call_args.kwargs["env"])
         self.assertNotRegex(run.call_args.kwargs["input"].upper(), r"ALTER|UPDATE|INSERT|DELETE|CREATE|DROP")
+        # 模拟仅有收藏和足迹的旧库，启动前应同时指出两个缺失的分类表。
+        missing_tables = {"tb_shop_favorite_group", "tb_shop_favorite_member"}
+        run.return_value.stdout = "\n".join(row for row in rows if row.split("\t")[1] not in missing_tables)
+        with self.assertRaises(ValueError) as error:
+            life.check_review_schema(values)
+        self.assertIn("database/review/shop-library.sql", str(error.exception))
+        for table in missing_tables:
+            self.assertIn(table, str(error.exception))
         # 旧库可能同时缺少关注去重和统计索引，分别指明对应迁移。
         rows.remove("index\ttb_follow\tuk_user_follow")
         rows.remove("index\ttb_blog_like\tidx_like_created")

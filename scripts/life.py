@@ -212,6 +212,13 @@ def preflight(action="start"):
 
 # 只检查本地业务依赖的迁移，不在启动时改表或回填历史订单。
 REVIEW_COLUMNS = {
+    # 全部收藏也会关联分类归属表，旧库只有收藏和足迹表时无法加载列表。
+    "shop-library.sql": {
+        "tb_shop_favorite": "user_id shop_id recorded_at",
+        "tb_shop_history": "user_id shop_id recorded_at",
+        "tb_shop_favorite_group": "id user_id name",
+        "tb_shop_favorite_member": "user_id shop_id group_id",
+    },
     "cache-invalidation.sql": {"review_cache_invalidation": "id cache_key token_key"},
     "voucher-trade.sql": {
         "tb_voucher": "valid_days",
