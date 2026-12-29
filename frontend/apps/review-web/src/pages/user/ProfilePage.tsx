@@ -227,7 +227,8 @@ export function Profile({ settings = false }: { settings?: boolean }) {
       {active === "library" && <ShopLibrary />}
       {active === "merchant" && (
         <>
-          <section>
+          {/* 说明换行后，管理入口仍独占一行并保留间距。 */}
+          <section className="flex flex-col items-start gap-3">
             <h2>Life 店铺管理</h2>
             <p className="muted">
               维护你的 Life 店铺资料。Takeout
