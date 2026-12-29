@@ -1,8 +1,10 @@
 package com.ease2k.life.merchant;
 
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
+import javax.sql.DataSource;
 
 import java.util.List;
 import java.util.Map;
@@ -13,9 +15,19 @@ import java.util.OptionalLong;
  * 外卖服务开通状态与实时营业状态独立，打烊后仍可查询订单。
  */
 @Service
-@RequiredArgsConstructor
 public class MerchantCatalogService {
     private final JdbcTemplate db;
+    private final NamedParameterJdbcTemplate review;
+
+    /**
+     * 外卖只决定服务资格，名称和地址始终读取 Life 店铺资料。
+     * @param db 外卖服务数据库
+     * @param source Life 点评数据库
+     */
+    public MerchantCatalogService(JdbcTemplate db, @Qualifier("dataSource") DataSource source) {
+        this.db = db;
+        this.review = new NamedParameterJdbcTemplate(source);
+    }
 
     /**
      * 核验商铺是否允许访问外卖业务。
@@ -57,7 +69,10 @@ public class MerchantCatalogService {
      * @return 已开通门店的编号和名称
      */
     public List<Map<String, Object>> orderShops() {
-        return db.queryForList("SELECT shop_id AS id,name FROM life_merchant WHERE enabled=1 ORDER BY shop_id DESC");
+        List<Long> ids = db.queryForList("SELECT shop_id FROM life_merchant WHERE enabled=1 ORDER BY shop_id DESC", Long.class);
+        if (ids.isEmpty()) return List.of();
+        return review.queryForList("SELECT id,name FROM tb_shop WHERE id IN (:ids) ORDER BY id DESC",
+                java.util.Map.of("ids", ids));
     }
 
     /**
@@ -76,7 +91,8 @@ public class MerchantCatalogService {
      * @return 门店编号和名称
      */
     public Map<String, Object> summary(long id) {
-        return db.queryForMap("SELECT shop_id AS id,name FROM life_merchant WHERE shop_id=?", id);
+        return review.queryForMap("SELECT id,name FROM tb_shop WHERE id=:id",
+                java.util.Map.of("id", id));
     }
 
     /**
@@ -85,6 +101,6 @@ public class MerchantCatalogService {
      * @return 门店名称和地址
      */
     public Map<String, Object> delivery(long id) {
-        return db.queryForMap("SELECT name,address AS storeAddress FROM life_merchant WHERE shop_id=?", id);
+        return review.queryForMap("SELECT name,address AS storeAddress FROM tb_shop WHERE id=:id", java.util.Map.of("id", id));
     }
 }

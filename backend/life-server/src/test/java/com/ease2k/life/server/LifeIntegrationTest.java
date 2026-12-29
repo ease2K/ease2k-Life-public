@@ -78,6 +78,7 @@ class LifeIntegrationTest {
     @Autowired com.ease2k.life.takeout.mapper.OrderMapper orderMapper;
     @Autowired com.ease2k.life.takeout.task.OrderTask orderTask;
     @Autowired JdbcTemplate takeout;
+    @Autowired @Qualifier("reviewNamedParameterJdbcTemplate") org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate review;
     @Autowired TransactionTemplate reviewTx;
     @Autowired @Qualifier("transactionManager") PlatformTransactionManager takeoutManager;
 
@@ -2184,5 +2185,54 @@ class LifeIntegrationTest {
             assertThat(redis.getExpire(key)).isBetween(1L, 15L);
             assertThat(cache.get(name, null, java.util.Map::of)).containsEntry("count", 2);
         }
+    }
+
+    /**
+     * Life 用户创建并维护自己的点评店铺，确认另一用户不能读取，且未自动创建 Takeout 门店。
+     */
+    @Test
+    void lifeMerchantOwnsShopBeforeTakeoutApplication(@Autowired com.ease2k.life.merchant.MerchantCatalogService merchantCatalog) throws Exception {
+        String token = login("life-owner@example.com");
+        String profile = """
+                {"name":"Life 商户自建测试店","typeId":1,"images":"/wuhan.svg","city":"武汉",
+                 "area":"测试商圈","address":"测试街道 1 号","x":114.3,"y":30.5,"avgPrice":20,
+                 "openHours":"10:00-20:00"}
+                """;
+        var created = mvc.perform(post("/merchant/shops").header("authorization", token)
+                        .contentType("application/json").content(profile))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.name").value("Life 商户自建测试店"))
+                .andReturn();
+        long id = new JsonMapper().readTree(created.getResponse().getContentAsByteArray())
+                .get("data").get("id").asLong();
+        assertThat(takeout.queryForList("SELECT shop_id FROM life_merchant WHERE shop_id=?", Long.class, id)).isEmpty();
+        mvc.perform(get("/merchant/shops").header("authorization", token))
+                .andExpect(jsonPath("$.data[0].id").value(id));
+        mvc.perform(get("/merchant/shops/" + id).header("authorization", login("life-outsider@example.com")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(false));
+
+        String edit = """
+                {"original":{"name":"Life 商户自建测试店","typeId":1,"images":"/wuhan.svg","city":"武汉",
+                  "area":"测试商圈","address":"测试街道 1 号","x":114.3,"y":30.5,"avgPrice":20,"openHours":"10:00-20:00"},
+                 "value":{"name":"Life 商户自建测试店·已更新","typeId":1,"images":"/wuhan.svg","city":"武汉",
+                  "area":"测试商圈","address":"测试街道 2 号","x":114.3,"y":30.5,"avgPrice":25,"openHours":"10:00-21:00"}}
+                """;
+        mvc.perform(put("/merchant/shops/" + id).header("authorization", token)
+                        .contentType("application/json").content(edit))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get("/merchant/shops/" + id).header("authorization", token))
+                .andExpect(jsonPath("$.data.name").value("Life 商户自建测试店·已更新"))
+                .andExpect(jsonPath("$.data.address").value("测试街道 2 号"));
+        takeout.update("INSERT INTO life_merchant(shop_id,name,address,enabled) VALUES(?,?,?,0)", id,
+                "旧快照", "旧地址");
+        try {
+            assertThat(merchantCatalog.summary(id)).containsEntry("name", "Life 商户自建测试店·已更新");
+            assertThat(merchantCatalog.delivery(id)).containsEntry("storeAddress", "测试街道 2 号");
+        } finally {
+            takeout.update("DELETE FROM life_merchant WHERE shop_id=?", id);
+        }
+        // 清理自建目录，避免影响同库中其他门店查询断言。
+        review.update("DELETE FROM tb_shop_owner WHERE shop_id=:shop", java.util.Map.of("shop", id));
+        shopService.removeById(id);
     }
 }

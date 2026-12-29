@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// 复用平台接口，独立端口隔离商家端和点评管理端的浏览器存储。
+// 复用平台接口，独立端口隔离商家后台和平台管理后台的浏览器存储。
 const proxy = {
   '/api/': {
     target: 'http://127.0.0.1:8080',

@@ -9,7 +9,7 @@ class BrandTest(unittest.TestCase):
     def test_life_brand(self):
         # 只核对页面展示的品牌，保留模块路径、接口和浏览器存储键。
         apps = Path(__file__).resolve().parents[1] / "frontend/apps"
-        for app, title in (("review-web", "城市生活"), ("review-admin", "平台管理")):
+        for app, title in (("review-web", "城市生活"), ("review-admin", "平台管理后台")):
             with self.subTest(app=app):
                 html = (apps / app / "index.html").read_text()
                 self.assertIn(f"<title>ease2k Life · {title}</title>", html)

@@ -77,6 +77,17 @@ public class PersistenceConfig {
     }
 
     /**
+     * Life 店铺归属关系写入点评库，不能误落到外卖主库。
+     * @param source 点评数据库连接池
+     * @return 点评库 JDBC 模板
+     */
+    @Bean
+    public org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate reviewNamedParameterJdbcTemplate(
+            @Qualifier("dataSource") DataSource source) {
+        return new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(source);
+    }
+
+    /**
      * 只为外卖查询安装 PageHelper，避免改变点评 SQL。
      * @param source 外卖连接池
      * @return 外卖会话工厂

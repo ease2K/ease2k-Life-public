@@ -77,7 +77,13 @@ function DailySign() {
                   ? `已连续签到 ${days.data} 天`
                   : "今日还未签到"}
           </p>
-          <button className="calendar-link" aria-haspopup="dialog" onClick={() => setOpen(true)}>签到日历 <ChevronRight size={14} /></button>
+          <button
+            className="calendar-link"
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+          >
+            签到日历 <ChevronRight size={14} />
+          </button>
         </div>
         {days.isError ? (
           <button
@@ -163,19 +169,31 @@ export function Profile({ settings = false }: { settings?: boolean }) {
         <Back />
         <h1>账户设置</h1>
         <div className="account-columns">
-          {me.data ? <ProfileEditor key={me.data.id} user={me.data} /> :
-            me.isError ? <LoadError message="个人资料加载失败。" q={me} /> : <p role="status">正在加载个人资料…</p>}
+          {me.data ? (
+            <ProfileEditor key={me.data.id} user={me.data} />
+          ) : me.isError ? (
+            <LoadError message="个人资料加载失败。" q={me} />
+          ) : (
+            <p role="status">正在加载个人资料…</p>
+          )}
           <div className="account-security">
             <h2>账号安全</h2>
-            <Link className="row password-link" to="/login" state={{ resetPassword: true }}>
-              <KeyRound size={18} />设置或重置密码<ChevronRight size={18} />
+            <Link
+              className="row password-link"
+              to="/login"
+              state={{ resetPassword: true }}
+            >
+              <KeyRound size={18} />
+              设置或重置密码
+              <ChevronRight size={18} />
             </Link>
             <button
               className="row sign-out"
               disabled={logout.isPending}
               onClick={() => logout.mutate()}
             >
-              <LogOut size={18} />退出登录
+              <LogOut size={18} />
+              退出登录
             </button>
           </div>
         </div>
@@ -207,7 +225,21 @@ export function Profile({ settings = false }: { settings?: boolean }) {
         ))}
       </nav>
       {active === "library" && <ShopLibrary />}
-      {active === "merchant" && <MyApplications />}
+      {active === "merchant" && (
+        <>
+          <section>
+            <h2>Life 店铺管理</h2>
+            <p className="muted">
+              维护你的 Life 店铺资料。Takeout
+              外卖是可选服务，可为店铺单独申请并等待平台审核。
+            </p>
+            <Link className="button primary" to="/merchant/shops">
+              管理 Life 店铺
+            </Link>
+          </section>
+          <MyApplications />
+        </>
+      )}
       {/* 门店列表和个人资料分别重试，列表为空时不展示无效下拉框。 */}
       {me.isError && <LoadError message="个人资料加载失败。" q={me} />}
       {active === "delivery" && me.isPending && (

@@ -261,8 +261,8 @@ function Admin({ session, access, home, path, search, onLogout }: {
           <div className="topbar-tools">
             {!!pages.length && <QuickNav current={path} items={[...pages, ...shortcuts]} />}
             {shop.data != null && (canChangeShop
-              ? <button type="button" className="store-button" onClick={() => setDialog('store')}><Status active={shop.data === 1}>{shop.data === 1 ? '营业开关已开' : '已打烊'}</Status></button>
-              : <Status active={shop.data === 1}>{shop.data === 1 ? '营业开关已开' : '已打烊'}</Status>)}
+              ? <button type="button" className="store-button" onClick={() => setDialog('store')}><Status active={shop.data === 1}>{shop.data === 1 ? '营业中' : '已打烊'}</Status></button>
+              : <Status active={shop.data === 1}>{shop.data === 1 ? '营业中' : '已打烊'}</Status>)}
             <button type="button" className="text-button changes-trigger" aria-label="更新日志" title="更新日志" aria-haspopup="dialog" onClick={() => setDialog('changes')}>
               <History size={17} aria-hidden="true" /><span>更新日志</span>
             </button>
