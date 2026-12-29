@@ -65,6 +65,22 @@ class ExceptionHandlerTest {
     }
 
     /**
+     * 超限图片拒绝落盘，笔记删除接口不得指向头像目录
+     * @param dir 独立上传目录
+     * @throws Exception 模拟请求失败
+     */
+    @Test
+    void imageLimits(@TempDir Path dir) throws Exception {
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new UploadController(dir.toString()))
+                .setControllerAdvice(new FileUploadExceptionHandler()).build();
+        mvc.perform(multipart("/upload/blog").file("file", new byte[300 * 1024 + 1]))
+                .andExpect(jsonPath("$.errorMsg").value("单张笔记图片不能超过 300 KB"));
+        mvc.perform(get("/upload/blog/delete").param("name", "/icons/1.jpg"))
+                .andExpect(jsonPath("$.errorMsg").value("错误的文件名称"));
+        assertThat(dir).isEmptyDirectory();
+    }
+
+    /**
      * 模拟文件写入失败，验证响应隐藏底层错误且异常保留原始原因
      * @param dir 测试用上传目录
      * @throws Exception 模拟请求执行失败时抛出

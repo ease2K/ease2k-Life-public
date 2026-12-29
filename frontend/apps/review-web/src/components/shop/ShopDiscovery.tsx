@@ -1,3 +1,4 @@
+import { shopGroups } from "../../utils/shopCategories";
 import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -31,13 +32,8 @@ const icons = [
   PartyPopper,
   Sparkles,
 ];
-// 场景只负责聚合展示，子分类仍使用服务端类型 ID 进入原有筛选页。
-const scenes = [
-  { name: "美食餐饮", ids: [1, 8, 9], icon: Utensils },
-  { name: "休闲娱乐", ids: [2, 7], icon: Martini },
-  { name: "美丽护理", ids: [3, 5, 6, 10], icon: Sparkles },
-  { name: "运动户外", ids: [4], icon: Dumbbell },
-];
+// 未归入预设分区的新增分类仍可从发现页进入。
+const scenes = shopGroups.map(group => ({ ...group, icon: icons[group.ids[0]] }));
 
 export function Categories({ active = 0, home = false }) {
   const types = useTypes();
@@ -55,18 +51,20 @@ export function Categories({ active = 0, home = false }) {
         item.left - bounds.left - (bounds.width - item.width) / 2;
   }, [active, types.data]);
   if (home) {
-    const selected = scenes.find((item) => item.name === scene) || scenes[0];
-    const entries = (types.data || []).filter((item) =>
-      selected.ids.includes(item.id),
-    );
+    const available = types.data ?? [];
+    const groups = scenes.filter(group => available.some(t => group.ids.includes(t.id)));
+    const extra = available.filter(t => !scenes.some(group => group.ids.includes(t.id)));
+    if (extra.length) groups.push({ name: "更多生活", ids: extra.map(t => t.id), icon: Store });
+    const selected = groups.find(item => item.name === scene) ?? groups[0];
+    const entries = available.filter(t => selected?.ids.includes(t.id));
     return (
       <div className="homeCategories">
         <nav className="sceneCategories" aria-label="按消费场景浏览">
-          {scenes.map(({ name, icon: Icon }) => (
+          {groups.map(({ name, icon: Icon }) => (
             <button
               key={name}
               className="sceneCategory"
-              aria-pressed={scene === name}
+              aria-pressed={selected?.name === name}
               onClick={() => setScene(name)}
             >
               <Icon aria-hidden="true" />
@@ -77,13 +75,14 @@ export function Categories({ active = 0, home = false }) {
             全部分类
           </Link>
         </nav>
-        <nav className="sceneSubcategories" aria-label={`${selected.name}分类`}>
+        <nav className="sceneSubcategories" aria-label={`${selected?.name ?? "商户"}分类`}>
           {entries.map((item) => (
             <Link key={item.id} to={`/shops?type=${item.id}`}>
               {item.name}
             </Link>
           ))}
-          {!entries.length && !types.isError && <span>暂无可浏览分类</span>}
+          {types.isPending && <span role="status">正在加载分类…</span>}
+          {!entries.length && types.isSuccess && <span>暂无可浏览分类</span>}
           {types.isError && (
             <button disabled={types.isFetching} onClick={() => types.refetch()}>
               重新加载分类
@@ -95,7 +94,7 @@ export function Categories({ active = 0, home = false }) {
   }
   return (
     <nav ref={strip} className="categories" aria-label="商户分类">
-      {[{ id: 0, name: "全部" }, ...(types.data || [])].map((t) => {
+      {[{ id: 0, name: "全部商户" }, ...(types.data || [])].map((t) => {
         const Icon = icons[t.id] || Store;
         return (
           <Link

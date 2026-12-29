@@ -5,6 +5,8 @@ import com.ease2k.life.review.dto.Result;
 import com.ease2k.life.user.entity.UserInfo;
 import com.ease2k.life.user.service.UserInfoService;
 import com.ease2k.life.review.service.UserService;
+import com.ease2k.life.review.service.ProfileService;
+import org.springframework.web.multipart.MultipartFile;
 import com.ease2k.life.user.utils.UserHolder;
 import com.ease2k.life.review.service.TakeoutAccess;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +36,8 @@ public class UserController {
     // 用户详细资料查询服务。
     @Resource
     private UserInfoService userInfoService;
+    @Resource
+    private ProfileService profiles;
 
     /**
      * 发送邮箱验证码
@@ -91,9 +95,22 @@ public class UserController {
     @Operation(summary = "查询当前用户", description = "返回当前登录用户的基本信息")
     public Result me(){
         log.debug("查询当前用户");
-        var user = UserHolder.getUser();
+        var user = profiles.read(UserHolder.getUser().getId());
         if (access != null && access.enabled()) user.setTakeoutOrders(true);
         return Result.ok(user);
+    }
+
+    /**
+     * 修改登录用户公开资料
+     * @param nickName 昵称
+     * @param avatar 可选的新头像
+     * @return 最新公开资料和外卖权限
+     */
+    @PostMapping("/profile")
+    public Result updateProfile(@RequestParam("nickName") String nickName,
+                                @RequestParam(value = "avatar", required = false) MultipartFile avatar) {
+        profiles.save(UserHolder.getUser().getId(), nickName, avatar);
+        return me();
     }
 
     /**

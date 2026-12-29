@@ -1,3 +1,4 @@
+import { prepareImage, sourceLimit } from "../../utils/imageUpload";
 import { useEffect, useRef, useState } from "react";
 import { useBlocker, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, ImagePlus, X } from "lucide-react";
@@ -104,9 +105,10 @@ export function Publish() {
       const paths = await uploadPhotos(files, uploaded, async file => {
         checkAccount();
         const body = new FormData();
-        body.append("file", file);
         setUploading(file);
         try {
+          body.append("file", await prepareImage(file, "blog"));
+          checkAccount();
           return "/imgs" + await request<string>("/upload/blog", undefined, "POST", body);
         } catch (error) {
           setFailed(file);
@@ -136,7 +138,7 @@ export function Publish() {
   });
   function addPhotos(next: File[]) {
     if (publish.isPending || !next.length) return;
-    const error = photoError(next, files.length);
+    const error = photoError(next, files.length) || (next.some(file => file.size > sourceLimit) && "单张原图不能超过 10 MB");
     if (error) return notify(error);
     publish.reset();
     set([...files, ...next]);
@@ -171,6 +173,7 @@ export function Publish() {
               {files.length} / 9
             </span>
           </div>
+          <p className="muted">单张原图最多 10 MB，上传前自动压缩至 300 KB 以内。</p>
           <div className="uploads" data-dragging={dragging}
             onDragOver={event => {
               event.preventDefault();

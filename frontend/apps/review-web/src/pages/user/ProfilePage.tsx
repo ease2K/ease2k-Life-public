@@ -1,3 +1,5 @@
+import { ProfileEditor } from "./ProfileEditor";
+import { SignCalendar } from "./SignCalendar";
 import { MyOrders } from "./VoucherOrders";
 import { MyApplications } from "../../components/merchant/Onboarding";
 import { ShopLibrary } from "../../components/shop/ShopLibrary";
@@ -39,6 +41,7 @@ import {
 } from "../../components/common/ui";
 
 function DailySign() {
+  const [open, setOpen] = useState(false);
   const days = useQuery({
     queryKey: ["sign-count"],
     queryFn: () => request<number>("/user/sign/count"),
@@ -58,40 +61,44 @@ function DailySign() {
   });
   const done = (days.data ?? 0) > 0;
   return (
-    <section className="between">
-      <div>
-        <h2 className="row">
-          <CalendarCheck size={20} />
-          每日签到
-        </h2>
-        <p className="muted" aria-live="polite">
-          {days.isError
-            ? "签到状态读取失败"
-            : days.isPending
-              ? "正在查询…"
-              : done
-                ? `已连续签到 ${days.data} 天`
-                : "今日还未签到"}
-        </p>
-      </div>
-      {days.isError ? (
-        <button
-          className="pill"
-          disabled={days.isFetching}
-          onClick={() => days.refetch()}
-        >
-          重新加载
-        </button>
-      ) : (
-        <button
-          className={done ? "pill" : "primary"}
-          disabled={days.isPending || sign.isPending || done}
-          onClick={() => sign.mutate()}
-        >
-          {done ? "今日已签到" : sign.isPending ? "签到中…" : "立即签到"}
-        </button>
-      )}
-    </section>
+    <>
+      <section className="between">
+        <div>
+          <h2 className="row">
+            <CalendarCheck size={20} />
+            每日签到
+          </h2>
+          <p className="muted" aria-live="polite">
+            {days.isError
+              ? "签到状态读取失败"
+              : days.isPending
+                ? "正在查询…"
+                : done
+                  ? `已连续签到 ${days.data} 天`
+                  : "今日还未签到"}
+          </p>
+          <button className="calendar-link" aria-haspopup="dialog" onClick={() => setOpen(true)}>签到日历 <ChevronRight size={14} /></button>
+        </div>
+        {days.isError ? (
+          <button
+            className="pill"
+            disabled={days.isFetching}
+            onClick={() => days.refetch()}
+          >
+            重新加载
+          </button>
+        ) : (
+          <button
+            className={done ? "pill" : "primary"}
+            disabled={days.isPending || sign.isPending || done}
+            onClick={() => sign.mutate()}
+          >
+            {done ? "今日已签到" : sign.isPending ? "签到中…" : "立即签到"}
+          </button>
+        )}
+      </section>
+      {open && <SignCalendar close={() => setOpen(false)} />}
+    </>
   );
 }
 
@@ -140,33 +147,38 @@ export function Profile({ settings = false }: { settings?: boolean }) {
     },
     onError: (e) => notify(e.message),
   });
-  const IdentityTitle = settings ? "h2" : "h1";
   const identity = (
-    <IdentityTitle className="row identity">
+    <h1 className="row identity">
       {me.data?.icon ? (
         <Photo className="portrait" src={photos(me.data.icon)[0]} />
       ) : (
         <UserCircle />
       )}
       {me.data?.nickName || "个人中心"}
-    </IdentityTitle>
+    </h1>
   );
   if (settings)
     return (
-      <div className="form account-settings">
+      <div className="account-settings">
         <Back />
         <h1>账户设置</h1>
-        {identity}
-        <Link className="row password-link" to="/login" state={{ resetPassword: true }}>
-          <KeyRound size={18} />设置或重置密码<ChevronRight size={18} />
-        </Link>
-        <button
-          className="row sign-out"
-          disabled={logout.isPending}
-          onClick={() => logout.mutate()}
-        >
-          <LogOut size={18} />退出登录
-        </button>
+        <div className="account-columns">
+          {me.data ? <ProfileEditor key={me.data.id} user={me.data} /> :
+            me.isError ? <LoadError message="个人资料加载失败。" q={me} /> : <p role="status">正在加载个人资料…</p>}
+          <div className="account-security">
+            <h2>账号安全</h2>
+            <Link className="row password-link" to="/login" state={{ resetPassword: true }}>
+              <KeyRound size={18} />设置或重置密码<ChevronRight size={18} />
+            </Link>
+            <button
+              className="row sign-out"
+              disabled={logout.isPending}
+              onClick={() => logout.mutate()}
+            >
+              <LogOut size={18} />退出登录
+            </button>
+          </div>
+        </div>
       </div>
     );
   return (
