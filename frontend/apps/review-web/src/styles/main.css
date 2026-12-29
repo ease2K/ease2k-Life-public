@@ -1201,6 +1201,76 @@ dialog.report-dialog {
 }
 
 /* 分类名可换行，长名称不撑开窄屏商铺卡片。 */
-.favorite-groups { display: grid; gap: 12px; margin-top: 16px; }
+/* 刷新作用于整个收藏列表，分类操作随筛选项换行。 */
+.library-heading { flex-wrap: wrap; }
+.library-refresh,
+.favorite-actions button {
+  min-height: 38px;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 99px;
+  color: var(--grey);
+  font-weight: 500;
+}
+.library-refresh { border: 1px solid var(--line); }
+.favorite-groups {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.favorite-groups .sortOptions { min-width: 0; }
+.favorite-groups .sortOptions .pill { min-height: 38px; padding: 7px 16px; }
+.favorite-actions .favorite-create {
+  border: 1px dashed color-mix(in srgb, var(--blue) 48%, white);
+  color: var(--blue);
+}
+.favorite-editor { width: 100%; }
+.favorite-editor input { flex: 1 1 180px; max-width: 320px; }
+.favorite-editor [role="alert"] { width: 100%; color: #b42318; }
+@media (hover: hover) {
+  .library-refresh:enabled:hover,
+  .favorite-actions button:enabled:hover {
+    background: var(--life-selected);
+    border-color: var(--blue);
+    color: var(--blue);
+  }
+  .favorite-actions .favorite-delete:enabled:hover { color: #b42318; background: #fff1f0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .library-refresh[aria-busy="true"] svg { animation: library-spin 1s linear infinite; }
+}
+@keyframes library-spin { to { transform: rotate(1turn); } }
+@media (max-width: 480px) {
+  .library-heading .feedTabs { gap: 14px; font-size: 17px; }
+  .library-refresh { width: 40px; height: 40px; justify-content: center; padding: 0; }
+  .library-refresh span { display: none; }
+  .favorite-groups .sortOptions .pill,
+  .favorite-actions button { min-height: 40px; padding-inline: 10px; }
+}
 .favorite-groups .pill { max-width: 100%; overflow-wrap: anywhere; }
+/* 收藏和足迹共用封面按钮，叉号用中性色区分移除操作。 */
+.library-corner {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--blue);
+  background: white;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 16%);
+}
+.history-remove { color: var(--life-ink); }
+.library-corner:focus-visible { box-shadow: 0 0 0 7px white; }
+@media (hover: hover) {
+  .favorite-bookmark:enabled:hover { background: var(--life-selected); color: var(--blue-hover); }
+  .history-remove:enabled:hover { background: #fff1f0; color: #b42318; }
+}
+@media (pointer: coarse) {
+  .library-corner { width: 44px; height: 44px; top: 6px; right: 6px; }
+}
 .favorite-select { max-width: 100%; text-overflow: ellipsis; cursor: pointer; }
