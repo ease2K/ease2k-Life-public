@@ -35,7 +35,7 @@ const menu = [
 ]
 
 function Brand() {
-  return <div className="brand"><img src="/favicon.svg" alt="" />ease2k Review</div>
+  return <div className="brand"><img src="/favicon.svg" alt="" />ease2k Life</div>
 }
 
 function App() {
@@ -115,7 +115,7 @@ function App() {
   }
 
   if (!session || !access) return <main className="entry">
-    <section className="admin-entry"><Brand /><h1>点评管理端</h1>
+    <section className="admin-entry"><Brand /><h1>平台管理</h1>
       {error && <p className="life-error" role="alert">{error}</p>}
       {session ? error ? <div className="actions">
         <button onClick={() => setSession(readSession())}>重试</button>
@@ -152,7 +152,7 @@ function App() {
       </div>
     </aside>
     <main>
-      <header><small>点评管理端</small><h1>{current.title}</h1></header>
+      <header><small>平台管理</small><h1>{current.title}</h1></header>
       {analysis.some(item => item.id === current.id)
         ? <Suspense fallback={<p>正在加载数据中心…</p>}><Analytics section={current.id} voucher={query === 'voucher'} /></Suspense>
         : current.id === 'password'

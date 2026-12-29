@@ -1,6 +1,16 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-29",
+    "items": [
+      {
+        "kind": "优化",
+        "tone": "improved",
+        "text": "更新日志中的平台名称统一为 ease2k Life。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-28",
     "items": [
       {
@@ -131,7 +141,7 @@ export const changes = [
       {
         "kind": "优化",
         "tone": "improved",
-        "text": "沿用 Review 的标志和品牌蓝，统一导航、按钮、表单和页面提示的样式，改善手机操作与键盘导航。"
+        "text": "沿用 ease2k Life 的标志和品牌蓝，统一导航、按钮、表单和页面提示的样式，改善手机操作与键盘导航。"
       },
       {
         "kind": "新增",

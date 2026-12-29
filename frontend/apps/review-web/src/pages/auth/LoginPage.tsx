@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
-import { useRef } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { session, openTakeout, notify, request } from "../../api";
 
 // 与后端按 Unicode 码点和 UTF-8 字节分别检查长度，只记录各项是否满足。
@@ -16,13 +16,35 @@ function passwordRules(password: string) {
   ] as const;
 }
 
+// 只保留规则和比对结果，确认密码留在无 name 的输入框中，不随 FormData 提交。
+export function checkNewPassword(password: string, confirmation: string) {
+  const rules = passwordRules(password);
+  const mismatch = confirmation !== "" && password !== confirmation;
+  return {
+    rules,
+    mismatch,
+    ready: confirmation !== "" && !mismatch && rules.every(([, met]) => met),
+  };
+}
+
 export function Login() {
   const state = useLocation().state;
   const [mode, setMode] = useState<"code" | "password" | "reset">(
     state?.resetPassword ? "reset" : "code",
   );
-  const [rules, setRules] = useState(() => passwordRules(""));
-  const ready = rules.every(([, met]) => met);
+  const [validation, setValidation] = useState(() => checkNewPassword("", ""));
+  const { rules, mismatch, ready } = validation;
+  const [visible, setVisible] = useState(false);
+  const password = useRef<HTMLInputElement>(null);
+  const confirmation = useRef<HTMLInputElement>(null);
+  function validatePasswords() {
+    const result = checkNewPassword(
+      password.current?.value ?? "",
+      confirmation.current?.value ?? "",
+    );
+    setValidation(result);
+    return result.ready;
+  }
   const resetting = mode === "reset";
   const [email, edit] = useState(""),
     [left, count] = useState(0),
@@ -99,13 +121,14 @@ export function Login() {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
         if (resetting) {
-          if (ready) savePassword.mutate(data);
+          // 提交时重新读取两次输入，兼容密码管理器自动填充后再次修改的情况。
+          if (!busy && validatePasswords()) savePassword.mutate(data);
         } else login.mutate(data);
       }}
     >
       <h1 className="row">
         <img width="48" src="/favicon.svg" alt="" />
-        {resetting ? "设置或重置密码" : "登录 ease2k Review"}
+        {resetting ? "设置或重置密码" : "登录 ease2k Life"}
       </h1>
       {!resetting && (
         <div className="row login-method">
@@ -172,23 +195,57 @@ export function Login() {
           </span>
         </label>
       )}
-      {mode !== "code" && (
+      {mode === "password" && (
         <label>
-          {resetting ? "新密码" : "密码"}
-          <input
-            key={mode}
-            name="password"
-            type="password"
-            required
-            minLength={8}
-            onChange={
-              resetting
-                ? (e) => setRules(passwordRules(e.target.value))
-                : undefined
-            }
-            autoComplete={resetting ? "new-password" : "current-password"}
-          />
+          密码
+          <input name="password" type="password" required minLength={8} autoComplete="current-password" />
         </label>
+      )}
+      {resetting && (
+        <>
+          <div>
+            <label htmlFor="new-password">新密码</label>
+            <div className="password-input">
+              <input
+                id="new-password"
+                ref={password}
+                name="password"
+                type={visible ? "text" : "password"}
+                required
+                minLength={8}
+                autoComplete="new-password"
+                spellCheck={false}
+                autoCapitalize="none"
+                onChange={validatePasswords}
+              />
+              <button
+                type="button"
+                aria-label={visible ? "隐藏新密码" : "显示新密码"}
+                title={visible ? "隐藏新密码" : "显示新密码"}
+                aria-controls="new-password"
+                onClick={() => setVisible(!visible)}
+              >
+                {visible ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
+            </div>
+          </div>
+          <div>
+            <label htmlFor="confirm-password">确认新密码</label>
+            <input
+              id="confirm-password"
+              ref={confirmation}
+              type="password"
+              required
+              autoComplete="new-password"
+              aria-invalid={mismatch}
+              aria-describedby={mismatch ? "password-error" : undefined}
+              onChange={validatePasswords}
+            />
+            {mismatch && (
+              <p id="password-error" role="alert">两次输入的新密码不一致</p>
+            )}
+          </div>
+        </>
       )}
       {mode === "code" && (
         <p className="muted">首次使用邮箱验证码登录将自动创建账号。</p>
@@ -212,7 +269,8 @@ export function Login() {
           className="link"
           disabled={busy}
           onClick={() => {
-            setRules(passwordRules(""));
+            setVisible(false);
+            setValidation(checkNewPassword("", ""));
             setMode("reset");
           }}
         >

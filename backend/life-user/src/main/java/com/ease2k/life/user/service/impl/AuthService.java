@@ -60,6 +60,8 @@ public class AuthService {
     private static final Pattern PASSWORD_TYPES = Pattern.compile(
             "(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[\\p{P}\\p{S}]).*", Pattern.DOTALL);
     private static final SecureRandom RANDOM = new SecureRandom();
+    // 登录和密码设置共用 Life 账号，邮件主题和两种正文统一使用平台名称。
+    private static final String EMAIL_BRAND = "ease2k-Life";
     private static final ClassPathResource CODE_TEMPLATE =
             new ClassPathResource("templates/email/verification-code.html");
 
@@ -137,25 +139,26 @@ public class AuthService {
         if (StrUtil.isNotBlank(mailReplyTo)) {
             helper.setReplyTo(mailReplyTo);
         }
-        helper.setSubject("【ease2k-Review】您的邮箱验证码");
+        helper.setSubject("【" + EMAIL_BRAND + "】您的邮箱验证码");
 
         // 两种邮件正文都按分钟展示验证码的缓存有效期。
         String minutes = Long.toString(LoginKeys.EMAIL_CODE_TTL.toMinutes());
         String html = CODE_TEMPLATE.getContentAsString(StandardCharsets.UTF_8)
+                .replace("{{brand}}", EMAIL_BRAND)
                 .replace("{{code}}", code)
                 .replace("{{minutes}}", minutes);
         String plain = """
                 您好！
-                请在 ease2k-Review 的登录或密码设置页面输入以下验证码：
+                请在 %s 的登录或密码设置页面输入以下验证码：
 
                 %s
 
                 验证码在 %s 分钟内有效。请勿将验证码告知任何人，包括平台工作人员。
                 如果您没有发起此次操作，请忽略这封邮件。
 
-                ease2k-Review 团队
+                %s 团队
                 此邮件由系统自动发送，请勿直接回复。
-                """.formatted(code, minutes);
+                """.formatted(EMAIL_BRAND, code, minutes, EMAIL_BRAND);
         helper.setText(plain, html);
         return message;
     }

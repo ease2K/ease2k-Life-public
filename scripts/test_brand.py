@@ -6,6 +6,17 @@ from xml.etree import ElementTree
 
 
 class BrandTest(unittest.TestCase):
+    def test_life_brand(self):
+        # 只核对页面展示的品牌，保留模块路径、接口和浏览器存储键。
+        apps = Path(__file__).resolve().parents[1] / "frontend/apps"
+        for app, title in (("review-web", "城市生活"), ("review-admin", "平台管理")):
+            with self.subTest(app=app):
+                html = (apps / app / "index.html").read_text()
+                self.assertIn(f"<title>ease2k Life · {title}</title>", html)
+        for app in ("merchant-web", "takeout-app"):
+            with self.subTest(app=app):
+                self.assertNotIn("Review", (apps / app / "src/changes.ts").read_text())
+
     def test_review_logo(self):
         # Review 更换标志后，任一版本漏同步都应在项目检查中报错。
         root = Path(__file__).resolve().parents[1]
