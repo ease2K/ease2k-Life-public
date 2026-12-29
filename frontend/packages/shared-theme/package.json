@@ -3,5 +3,9 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "exports": "./tokens.css"
+  "exports": {
+    ".": "./tokens.css",
+    "./mode": "./mode.ts",
+    "./spotlight": "./spotlight.ts"
+  }
 }

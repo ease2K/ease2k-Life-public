@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { History, ChevronDown, KeyRound, LogOut, X } from 'lucide-react'
 import { api, expanded, errorMessage, readSession, saveSession } from './api'
 import type { EmployeeAccess, Session } from './api'
-import { QuickNav, NavDrawer, ViewState } from '@life/admin-ui'
+import { ThemePicker, QuickNav, NavDrawer, ViewState } from '@life/admin-ui'
 import { orderStatus } from '@life/shared-types'
 import { changes } from './changes'
 import { Confirm, ErrorNotice, Modal, Status, useOperation, useResource } from './components/common/ui'
@@ -266,6 +266,7 @@ function Admin({ session, access, home, path, search, onLogout }: {
             <button type="button" className="text-button changes-trigger" aria-label="更新日志" title="更新日志" aria-haspopup="dialog" onClick={() => setDialog('changes')}>
               <History size={17} aria-hidden="true" /><span>更新日志</span>
             </button>
+            <ThemePicker />
             <details className="account">
               <summary aria-label="员工账号菜单"><span className="account-name">{role} · {userName}</span><span className="avatar" aria-hidden="true">{userName?.charAt(0).toUpperCase() || '员'}</span><ChevronDown size={15} aria-hidden="true" /></summary>
               <div className="account-menu">

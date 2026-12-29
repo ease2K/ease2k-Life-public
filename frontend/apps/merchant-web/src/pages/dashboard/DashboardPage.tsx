@@ -1,3 +1,4 @@
+import { spotlight } from '@life/shared-theme/spotlight'
 import { DashboardStock } from '../catalog/StockAlerts'
 import { Ranking } from '../../components/common/Ranking'
 import { useEffect, useState } from 'react'
@@ -120,7 +121,7 @@ export default function Dashboard({ name, canStock, canManageOrders, canManageCa
           <section className="panel overview dashboard-business">
             <div className="section-heading"><h2><Store size={20} aria-hidden="true" />今日运营</h2>{canViewReports && <a className="text-button" href="#/statistics">数据统计<ArrowUpRight size={14} aria-hidden="true" /></a>}</div>
             <Snapshot {...business}>
-              <dl className="metrics">
+              <dl className="metrics" {...spotlight}>
                 <div><dt>营业额</dt><dd>{money(data?.turnover)}</dd></div>
                 <div><dt>有效订单</dt><dd>{data?.validOrderCount ?? '—'}</dd></div>
                 <div><dt>订单完成率</dt><dd>{data?.orderCompletionRate == null ? '—' : (data.orderCompletionRate * 100).toFixed(1) + '%'}</dd></div>
@@ -135,7 +136,7 @@ export default function Dashboard({ name, canStock, canManageOrders, canManageCa
         <div className="section-heading"><h2>今日实时经营</h2><span>每 15 秒更新，数据可能略有延迟</span></div>
         <Snapshot {...realtime} loading={realtime.loading && !realtime.data}>
           {realtime.data?.enabled && realtime.data.data ? <>
-            <dl className="metrics">
+            <dl className="metrics" {...spotlight}>
               <div><dt>已创建订单</dt><dd key={realtime.data.data.createdOrders}>{realtime.data.data.createdOrders}</dd></div>
               <div><dt>已完成订单</dt><dd key={realtime.data.data.completedOrders}>{realtime.data.data.completedOrders}</dd></div>
               <div><dt>已取消订单</dt><dd key={realtime.data.data.cancelledOrders}>{realtime.data.data.cancelledOrders}</dd></div>

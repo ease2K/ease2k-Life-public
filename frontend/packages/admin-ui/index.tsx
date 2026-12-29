@@ -1,6 +1,12 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { getMode, subscribeTheme, themeButton } from '@life/shared-theme/mode'
+import { useSyncExternalStore, useEffect, useId, useRef, useState } from 'react'
 import { destinations, type Destination } from './navigation'
 import './style.css'
+
+export function ThemePicker() {
+  const mode = useSyncExternalStore(subscribeTheme, getMode)
+  return <button {...themeButton(mode)} />
+}
 
 export function QuickNav({ items, current }: { items: Destination[]; current: string }) {
   const modal = useRef<HTMLDialogElement>(null)

@@ -1,3 +1,4 @@
+import { ThemePicker } from '@life/admin-ui'
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, Eye, EyeOff } from 'lucide-react'
 import { api, type Session } from '../../api'
@@ -32,7 +33,7 @@ export function Login({ onLogin, expired }: { onLogin: (value: Session) => void;
       </div>
       <div className="login-body">
         <form className="login-form admin-entry" onSubmit={submit}>
-          <Brand />
+          <div className="life-entry-head"><Brand /><ThemePicker /></div>
           <div><h1>商家后台登录</h1><p>平台、店长或员工账号均可登录，功能按角色显示。</p></div>
           <fieldset disabled={operation.busy}>
             <Field label="管理账号"><input name="username" autoComplete="username" placeholder="输入管理账号" required /></Field>

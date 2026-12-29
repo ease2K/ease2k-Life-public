@@ -1,3 +1,4 @@
+import { spotlight } from "@life/shared-theme/spotlight";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, ImageOff, Star, Heart, UserRound } from "lucide-react";
@@ -110,7 +111,7 @@ export function Status({
         className="cards picks animate-pulse"
       >
         {[1, 2, 3, 4, 5].map((i) => (
-          <div key={i} className="cover bg-zinc-100" />
+          <div key={i} className="cover" />
         ))}
       </div>
     );
@@ -179,7 +180,7 @@ export function Rating({ shop }: { shop: Shop }) {
 export function ShopCard({ shop: s, sales = false }: { shop: Shop; sales?: boolean }) {
   const types = useTypes();
   return (
-    <Link to={"/shops/" + s.id} className="tile">
+    <Link to={"/shops/" + s.id} className="tile" {...spotlight}>
       <div className="cover">
         <Photo src={photos(s.images)[0]} alt={s.name} />
       </div>
@@ -355,7 +356,7 @@ export function Posts({
     <div className="posts">
       {items.map((p) => (
         <article key={p.id}>
-          <Link className="tile" to={"/posts/" + p.id}>
+          <Link className="tile" {...spotlight} to={"/posts/" + p.id}>
             <div className="postImg">
               <Photo src={photos(p.images)[0]} alt={p.title} />
             </div>

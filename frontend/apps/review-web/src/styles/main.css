@@ -7,14 +7,19 @@
   --control-radius: var(--life-control-radius);
   --panel-radius: var(--life-panel-radius);
   --soft: var(--life-canvas);
-  --grey: #717171;
+  --grey: var(--life-muted);
   --orange: #f56623;
-  --line: #e8e9ec;
+  --line: var(--life-line);
   --cols: 5;
   --gap: 24px;
   font-family: "Inter Variable", "PingFang SC", "Noto Sans SC", sans-serif;
   font-size: 14px;
   color: var(--life-ink);
+}
+/* 搜索框和图片占位需要与纯黑画布区分。 */
+:root[data-theme="dark"] {
+  --soft: var(--life-subtle);
+  --orange: #ff955e;
 }
 button,
 summary {
@@ -107,7 +112,7 @@ section + section {
   font-weight: 500;
 }
 header {
-  background: white;
+  background: var(--life-surface);
   position: sticky;
   top: 0;
   z-index: 10;
@@ -135,7 +140,7 @@ header {
   flex: 1;
   max-width: 400px;
   background: var(--soft);
-  color: #626570;
+  color: var(--life-muted);
   border-radius: 99px;
   padding: 12px 18px;
 }
@@ -150,7 +155,7 @@ header {
 }
 .tabs .create,
 .primary {
-  background: var(--blue);
+  background: var(--life-fill);
   color: white;
   border-radius: var(--control-radius);
   min-height: 44px;
@@ -159,7 +164,7 @@ header {
 }
 .primary:hover:enabled,
 .create:hover {
-  background: var(--blue-hover);
+  background: var(--life-fill-hover);
 }
 .categories {
   display: flex;
@@ -173,7 +178,7 @@ header {
 .categories a {
   flex-direction: column;
   flex-shrink: 0;
-  color: #62646b;
+  color: var(--life-muted);
   font-size: 13px;
   white-space: nowrap;
   border-bottom: 2px solid transparent;
@@ -206,8 +211,8 @@ header {
   padding: 0 16px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  color: #62646b;
-  background: white;
+  color: var(--life-muted);
+  background: var(--life-surface);
   font-weight: 500;
 }
 .sceneCategory svg {
@@ -217,7 +222,7 @@ header {
 .sceneCategory[aria-pressed="true"] {
   color: var(--blue);
   border-color: var(--blue);
-  background: #f1f5ff;
+  background: var(--life-selected);
 }
 .sceneAll {
   flex: 0 0 auto;
@@ -238,7 +243,7 @@ header {
 }
 .sceneSubcategories a:hover {
   color: var(--blue);
-  background: #f1f5ff;
+  background: var(--life-selected);
 }
 .categories a:focus-visible,
 .gallery button:focus-visible {
@@ -426,9 +431,9 @@ header {
   text-overflow: ellipsis;
   font-size: 16px;
   padding: 10px 12px;
-  border: 1px solid #b9c6da;
+  border: 1px solid var(--life-control-line);
   border-radius: var(--control-radius);
-  background: white;
+  background: var(--life-surface);
 }
 @media (max-width: 480px) {
   .order-shops { grid-template-columns: minmax(0, 1fr); }
@@ -440,7 +445,7 @@ header {
   left: 50%;
   transform: translateX(-50%);
   background: var(--life-ink);
-  color: white;
+  color: var(--life-surface);
   padding: 12px 20px;
   border-radius: 14px;
   z-index: 12;
@@ -453,7 +458,7 @@ header {
 .otp-slots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; width: 100%; }
 .otp-slot { display: grid; height: 42px; place-items: center; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--soft); font-size: 20px; font-variant-numeric: tabular-nums; }
 .otp-input.focused .otp-slot { border-color: color-mix(in srgb, var(--blue) 65%, var(--line)); }
-.otp-slot i { width: 2px; height: 23px; background: var(--blue); animation: otp-blink 1s step-end infinite; }
+.otp-slot i { width: 2px; height: 23px; background: var(--life-fill); animation: otp-blink 1s step-end infinite; }
 .otp-native-input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: text; }
 @keyframes otp-blink { 50% { opacity: 0; } }
 .searchForm {
@@ -537,7 +542,7 @@ dialog {
   position: absolute;
   z-index: 1;
   top: 50%;
-  background: white;
+  background: var(--life-surface);
   border-radius: 99px;
   padding: 8px;
   transform: translateY(-50%);
@@ -601,13 +606,13 @@ aside .cover:not(:first-child) {
   display: none;
 }
 .coupon {
-  background: #fff5ed;
+  background: var(--life-warning-soft);
   border-radius: 14px;
   padding: 18px;
   margin-top: 12px;
 }
 .price {
-  color: #bb4109;
+  color: var(--life-warning);
   font-size: 26px;
   font-weight: 600;
   margin: 10px 0;
@@ -695,7 +700,7 @@ textarea {
   position: absolute;
   right: 4px;
   top: 4px;
-  background: white;
+  background: var(--life-surface);
   border-radius: 50%;
   padding: 4px;
 }
@@ -711,7 +716,7 @@ textarea {
 }
 .uploads span.coverTag,
 .uploads button.coverTag:hover {
-  background: var(--blue);
+  background: var(--life-fill);
 }
 .uploads label {
   display: flex;
@@ -804,7 +809,7 @@ textarea {
     bottom: 0;
     left: 0;
     width: 100%;
-    background: white;
+    background: var(--life-surface);
     border-top: 1px solid var(--line);
     /* 五个入口平分底栏，窄屏不叠加桌面导航的固定间距。 */
     display: grid;
@@ -950,7 +955,7 @@ textarea {
   height: auto;
   max-height: min(720px, 85dvh);
   padding: clamp(16px, 4vw, 24px);
-  background: white;
+  background: var(--life-surface);
   color: inherit;
 }
 .cityDialog[open] {
@@ -980,7 +985,7 @@ body:has(dialog[open]) {
   overflow: hidden;
 }
 .cityDialog::backdrop {
-  background: rgb(15 23 42 / 35%);
+  background: var(--life-overlay, rgb(15 23 42 / 35%));
 }
 .cityDialog input {
   width: 100%;
@@ -1042,12 +1047,12 @@ dialog.report-dialog {
   width: min(92vw, 430px);
   height: auto;
   padding: 24px;
-  background: white;
+  background: var(--life-surface);
   color: var(--life-ink);
   border-radius: var(--panel-radius);
 }
 .report-dialog form { display: grid; gap: 16px; }
-.report-dialog [role="alert"] { color: #ab3028; }
+.report-dialog [role="alert"] { color: var(--life-danger); }
 
 /* 个人中心按任务切换，窄屏保留两排可直接点击的入口。 */
 .profile-links {
@@ -1088,7 +1093,7 @@ dialog.report-dialog {
 .uploads button.upload-handle, .uploads button.upload-move { background: #000b; color: white; border-radius: 8px; }
 .uploads button.upload-handle { touch-action: none; cursor: grab; right: auto; user-select: none; -webkit-touch-callout: none; }
 .uploads .lifted { z-index: 2; outline: 2px solid var(--blue); box-shadow: 0 6px 18px #17264430; }
-.uploads .photo-status { position: absolute; inset: 100% 0 auto; background: #172644ed; color: white; font-size: 12px; text-align: center; padding: 5px; border-radius: 0 0 12px 12px; }
+.uploads .photo-status { position: absolute; inset: 100% 0 auto; background: #181818ed; color: white; font-size: 12px; text-align: center; padding: 5px; border-radius: 0 0 12px 12px; }
 .uploads [data-photo]:has(.photo-status) { margin-bottom: 30px; align-self: start; width: 100%; }
 .leave-post p { margin-block: 16px; }
 @media (prefers-reduced-motion: no-preference) {
@@ -1141,15 +1146,15 @@ dialog.report-dialog {
 .profile-head a { flex: none; min-height: 44px; }
 .profile-head section { margin: 0; padding: 14px 16px; background: var(--life-selected); border-radius: var(--panel-radius); }
 .profile-head section h2, .account-settings .identity { font-size: 17px; }
-.profile-head section button { flex: none; background: white; color: var(--blue-hover); }
-.profile-head section .primary { background: var(--blue); color: white; }
-.profile-links a { background: white; padding: 12px 0; gap: 6px; }
+.profile-head section button { flex: none; background: var(--life-surface); color: var(--blue-hover); }
+.profile-head section .primary { background: var(--life-fill); color: white; }
+.profile-links a { background: var(--life-surface); padding: 12px 0; gap: 6px; }
 .profile-links { margin: 16px 0; }
 .account-settings .back { margin: 0; }
 .password-link, .sign-out { min-height: 48px; padding: 12px; }
 .password-link { border-block: 1px solid var(--line); }
 .password-link svg:last-child { margin-left: auto; }
-.sign-out { color: #a43137; justify-content: center; }
+.sign-out { color: var(--life-danger); justify-content: center; }
 /* 给显示按钮预留空间，长密码滚动时不被图标遮住。 */
 .password-input { position: relative; display: flow-root; }
 .login .password-input input:not([type="file"]) { padding-right: 52px; }
@@ -1163,11 +1168,11 @@ dialog.report-dialog {
   border-radius: var(--control-radius);
 }
 .password-input button:is(:hover, :focus-visible) { color: var(--blue); }
-.login input[aria-invalid="true"] { box-shadow: inset 0 0 0 1px #b42318; }
-.login #password-error { margin-top: 6px; color: #b42318; }
+.login input[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--life-danger); }
+.login #password-error { margin-top: 6px; color: var(--life-danger); }
 .login-method { padding: 4px; background: var(--soft); border-radius: 12px; }
 .login-method button { flex: 1; border-radius: 9px; padding-inline: 6px; }
-.login-method [aria-pressed="true"] { background: white; box-shadow: 0 1px 4px #17233a1a; }
+.login-method [aria-pressed="true"] { background: var(--life-surface); box-shadow: 0 1px 4px #17233a1a; }
 .login label, .editor label { font-weight: 600; }
 .login input, .editor :is(input, textarea) { font-weight: 400; }
 .editor small, .editor .muted { font-size: 13px; font-weight: 400; color: var(--life-muted); }
@@ -1245,7 +1250,7 @@ dialog.report-dialog {
 }
 .favorite-editor { width: 100%; }
 .favorite-editor input { flex: 1 1 180px; max-width: 320px; }
-.favorite-editor [role="alert"] { width: 100%; color: #b42318; }
+.favorite-editor [role="alert"] { width: 100%; color: var(--life-danger); }
 @media (hover: hover) {
   .library-refresh:enabled:hover,
   .favorite-actions button:enabled:hover {
@@ -1253,7 +1258,7 @@ dialog.report-dialog {
     border-color: var(--blue);
     color: var(--blue);
   }
-  .favorite-actions .favorite-delete:enabled:hover { color: #b42318; background: #fff1f0; }
+  .favorite-actions .favorite-delete:enabled:hover { color: var(--life-danger); background: var(--life-danger-soft); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .library-refresh[aria-busy="true"] svg { animation: library-spin 1s linear infinite; }
@@ -1278,14 +1283,14 @@ dialog.report-dialog {
   height: 36px;
   border-radius: 50%;
   color: var(--blue);
-  background: white;
+  background: var(--life-surface);
   box-shadow: 0 1px 5px rgb(0 0 0 / 16%);
 }
 .history-remove { color: var(--life-ink); }
-.library-corner:focus-visible { box-shadow: 0 0 0 7px white; }
+.library-corner:focus-visible { box-shadow: 0 0 0 7px var(--life-surface); }
 @media (hover: hover) {
   .favorite-bookmark:enabled:hover { background: var(--life-selected); color: var(--blue-hover); }
-  .history-remove:enabled:hover { background: #fff1f0; color: #b42318; }
+  .history-remove:enabled:hover { background: var(--life-danger-soft); color: var(--life-danger); }
 }
 @media (pointer: coarse) {
   .library-corner { width: 44px; height: 44px; top: 6px; right: 6px; }
@@ -1304,11 +1309,11 @@ dialog.report-dialog {
   font-size: 14px;
 }
 dialog.sign-calendar { max-height: 90dvh; overflow-y: auto; padding: clamp(14px, 4vw, 24px); }
-.sign-calendar::backdrop { background: #111d393d; }
+.sign-calendar::backdrop { background: var(--life-overlay, #111d393d); }
 .sign-calendar button { min-width: 40px; min-height: 40px; color: var(--blue); }
 .sign-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 6px; margin: 8px 0 18px; }
 .sign-grid > span { width: min(88%, 38px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; justify-self: center; }
-.sign-grid [data-signed=true] { background: var(--blue); color: white; }
+.sign-grid [data-signed=true] { background: var(--life-fill); color: white; }
 .sign-grid [aria-current=date] { outline: 1px solid var(--blue); outline-offset: 2px; }
 .sign-grid [data-future=true] { color: #a1a7b4; }
 
@@ -1318,11 +1323,11 @@ dialog.sign-calendar { max-height: 90dvh; overflow-y: auto; padding: clamp(14px,
 .account-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 38%); gap: 32px; align-items: start; }
 .account-columns h2 { font-size: 19px; }
 .form.profile-editor { width: 100%; max-width: 600px; margin: 0; }
-.profile-editor [role=alert] { color: #a43137; }
+.profile-editor [role=alert] { color: var(--life-danger); }
 .avatar-field { gap: 18px; }
 .avatar-field > button { position: relative; color: var(--blue); flex: none; }
 .avatar-field .portrait { width: 72px; height: 72px; object-fit: cover; }
-.avatar-field > button > span:last-child { position: absolute; right: -2px; bottom: 0; border-radius: 50%; border: 2px solid white; padding: 5px; color: white; background: var(--blue); }
+.avatar-field > button > span:last-child { position: absolute; right: -2px; bottom: 0; border-radius: 50%; border: 2px solid var(--life-surface); padding: 5px; color: white; background: var(--life-fill); }
 .avatar-action { color: var(--blue); font-weight: 600; min-height: 32px; }
 .account-security { display: grid; gap: 16px; }
 .account-security .sign-out { justify-self: start; }
@@ -1330,4 +1335,21 @@ dialog.sign-calendar { max-height: 90dvh; overflow-y: auto; padding: clamp(14px,
   .account-columns { grid-template-columns: minmax(0, 1fr); }
   .account-settings { padding-block: 16px; }
   .form.profile-editor { max-width: none; }
+}
+
+/* 窄屏为城市名和主题菜单保留宽度，品牌文字不与选择城市重叠。 */
+.top .brand { flex: none; }
+@media (max-width: 370px), (min-width: 761px) and (max-width: 880px) {
+  .top .brand img { display: none; }
+  .top { gap: 4px; }
+  .top .city { padding-inline: 5px; }
+}
+@media (min-width: 761px) and (max-width: 880px) {
+  .top .tabs { gap: 4px; }
+  .top .tabs a:not(.create) { padding-inline: 4px; }
+}
+
+/* 让封面下的标题和商户信息也有少许高光留白。 */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .tile[data-life-spotlight]::before { inset: 0 -6px -6px; border-radius: var(--panel-radius); }
 }

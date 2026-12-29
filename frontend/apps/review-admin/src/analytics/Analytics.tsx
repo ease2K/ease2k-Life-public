@@ -1,3 +1,4 @@
+import { spotlight } from '@life/shared-theme/spotlight'
 import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { api, message } from '../platform'
@@ -133,8 +134,8 @@ function Content({ section, data, refresh, query, comparing }: {
       </>
       const title = comparing ? label + ' ' + format(key, data.previous[key]) : undefined
       return section === 'overview'
-        ? <a key={key} className="an-card" title={title} href={'#/' + destinations[key]}>{body}</a>
-        : <div key={key} className="an-card" title={title}>{body}</div>
+        ? <a key={key} className="an-card" {...spotlight} title={title} href={'#/' + destinations[key]}>{body}</a>
+        : <div key={key} className="an-card" {...spotlight} title={title}>{body}</div>
     })}</div>
     {section === 'content' ? <>
       <small>举报平均处理时间 {data.minutes == null ? '—' : data.minutes + ' 分钟'} · 点赞与关注仅统计保留的明细。笔记排行按本期发布的可见笔记当前互动数排序。</small>
