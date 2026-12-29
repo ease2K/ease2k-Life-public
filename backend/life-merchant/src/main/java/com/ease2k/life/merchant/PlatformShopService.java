@@ -88,18 +88,25 @@ public class PlatformShopService {
         }
         LocalDate end = LocalDate.now(ZoneId.of("Asia/Shanghai")).plusDays(1);
         // 时间条件留在左连接中。与门店报表一致，按原订单日扣除已批准退款，完成单量不变。
-        return db.query("""
-                SELECT m.shop_id, m.name, m.enabled, COUNT(o.id) AS total,
+        var rows = db.query("""
+                SELECT m.shop_id, m.enabled, COUNT(o.id) AS total,
                        COUNT(CASE WHEN o.status=5 THEN 1 END) AS completed,
                        COALESCE(SUM(CASE WHEN o.status=5 THEN o.amount-COALESCE(r.amount,0) END),0) AS turnover
                 FROM life_merchant m LEFT JOIN life_orders o ON o.merchant_id=m.shop_id
                     AND o.order_time>=? AND o.order_time<?
                 LEFT JOIN life_order_refund r ON r.order_id=o.id AND r.merchant_id=m.shop_id AND r.state='REFUNDED'
-                GROUP BY m.shop_id, m.name, m.enabled
+                GROUP BY m.shop_id, m.enabled
                 ORDER BY turnover DESC, completed DESC, m.shop_id
-                """, (rs, index) -> new Performance(rs.getLong("shop_id"), rs.getString("name"),
+                """, (rs, index) -> new Performance(rs.getLong("shop_id"), "",
                 rs.getBoolean("enabled"), rs.getLong("total"), rs.getLong("completed"),
                 rs.getBigDecimal("turnover")), end.minusDays(days).atStartOfDay(), end.atStartOfDay());
+        if (rows.isEmpty()) return rows;
+        var names = review.query("SELECT id,name FROM tb_shop WHERE id IN (:ids)",
+                Map.of("ids", rows.stream().map(Performance::id).toList()), (rs, index) ->
+                        Map.entry(rs.getLong("id"), rs.getString("name"))).stream()
+                .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        return rows.stream().map(row -> new Performance(row.id(), names.getOrDefault(row.id(), ""),
+                row.enabled(), row.orders(), row.completed(), row.turnover())).toList();
     }
 
     /**

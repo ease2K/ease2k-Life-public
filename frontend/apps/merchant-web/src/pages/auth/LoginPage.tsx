@@ -28,12 +28,12 @@ export function Login({ onLogin, expired }: { onLogin: (value: Session) => void;
   return (
     <main className="login">
       <div className="login-cover">
-        <div className="login-cover-copy"><h2>统一管理后台</h2><p>管理商铺服务、门店经营与员工权限。</p></div>
+        <div className="login-cover-copy"><h2>商家后台</h2><p>Life 店铺通过平台审核开通外卖后，店长在此管理菜单、订单和员工。</p></div>
       </div>
       <div className="login-body">
         <form className="login-form admin-entry" onSubmit={submit}>
           <Brand />
-          <div><h1>管理后台登录</h1><p>使用平台、店长或员工账号登录。</p></div>
+          <div><h1>商家后台登录</h1><p>平台、店长或员工账号均可登录，功能按角色显示。</p></div>
           <fieldset disabled={operation.busy}>
             <Field label="管理账号"><input name="username" autoComplete="username" placeholder="输入管理账号" required /></Field>
             <Field label="密码" controlId="login-password"><span className="password-field">

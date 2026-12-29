@@ -115,7 +115,7 @@ function App() {
   }
 
   if (!session || !access) return <main className="entry">
-    <section className="admin-entry"><Brand /><h1>平台管理</h1>
+    <section className="admin-entry"><Brand /><h1>平台管理后台</h1>
       {error && <p className="life-error" role="alert">{error}</p>}
       {session ? error ? <div className="actions">
         <button onClick={() => setSession(readSession())}>重试</button>
@@ -132,14 +132,14 @@ function App() {
   const allowed = menu.filter(item => routes(access).includes(item.id))
   const [route, query] = hash.split('?')
   const current = allowed.find(item => route === '#/' + item.id) ?? allowed[0]
-  const pages = allowed.map(({ id, title }) => ({ path: '/' + id, label: title, group: '点评管理' }))
+  const pages = allowed.map(({ id, title }) => ({ path: '/' + id, label: title, group: '平台管理' }))
   const tools = !access.mustChange && <QuickNav key={session.id} current={'/' + current.id} items={pages} />
   return <ViewState key={session.id}><div className="shell">
     <aside>
       {!access.mustChange && <NavDrawer current={'/' + current.id} items={pages} />}
       <Brand />
       {tools}
-      <nav aria-label="点评管理">{allowed.map(({ id, title, icon: Icon }) =>
+      <nav aria-label="平台管理">{allowed.map(({ id, title, icon: Icon }) =>
         <Fragment key={id}>
           {id === 'overview' && <small>数据中心</small>}
           {id === 'shops' && <small>业务管理</small>}

@@ -203,6 +203,7 @@ def main():
                                       "CREATE DATABASE p3_test CHARACTER SET utf8mb4"], check=True)
         # 先建外卖基础表，再安装依赖这些表的 Life 视图与触发器。
         for name, sql in [("review_sale_test", "database/review/ease2k_review.sql"),
+                          ("review_sale_test", "database/review/shop-owners.sql"),
                           ("review_sale_test", "database/review/shop-library.sql"),
                           ("review_sale_test", "database/review/content-moderation.sql"),
                           ("review_sale_test", "database/review/user-governance.sql"),

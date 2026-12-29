@@ -101,6 +101,24 @@ public class ReviewCatalogService {
     }
 
     /**
+     * 在 Life 店铺创建时复用平台资料规则，并初始化经营统计字段。
+     * @param profile 新店资料
+     * @return 新建的 Life 店铺编号
+     * @throws PlatformShopException 资料格式不正确或分类不存在
+     */
+    @Transactional("reviewTransactionManager")
+    public long create(Profile profile) {
+        validate(profile);
+        if (catalog.holdType(profile.typeId()) == null) throw new PlatformShopException(TYPE);
+        Shop shop = shop(profile, null);
+        shop.setSold(0).setComments(0).setScore(0);
+        if (shops.insert(shop) != 1) throw new PlatformShopException(PROFILE);
+        geo.changed(null, shop.getId());
+        cache.evictShop(shop.getId());
+        return shop.getId();
+    }
+
+    /**
      * 按用户端查询规则统一城市名，保留两字短名。
      * @param input 原始城市名
      * @return 规范化名称
@@ -136,7 +154,24 @@ public class ReviewCatalogService {
      */
     @Transactional("reviewTransactionManager")
     public void edit(long id, Edit edit) {
-        Profile p = edit.value();
+        Profile p = edit == null ? null : edit.value();
+        validate(p);
+        if (catalog.holdType(p.typeId()) == null) throw new PlatformShopException(TYPE);
+        Shop before = shops.lockLocation(id);
+        if (before == null) throw new PlatformShopException(MISSING);
+        if (!profile(id).equals(edit.original())) throw new PlatformShopException(STALE);
+        catalog.updateProfile(shop(p, id));
+        // 两个适配器均在点评事务提交后生效，回滚不污染详情和附近索引。
+        geo.changed(before, id);
+        cache.evictShop(id);
+    }
+
+    /**
+     * 校验点评资料字段，统计信息和店铺编号由服务端维护。
+     * @param p 待保存的点评资料
+     * @throws PlatformShopException 资料格式无效
+     */
+    private void validate(Profile p) {
         if (p == null || p.name() == null || p.name().isBlank() || p.name().length() > 128
                 || p.address() == null || p.address().isBlank() || p.address().length() > 255
                 || p.area() == null || p.area().isBlank() || p.area().length() > 128
@@ -150,16 +185,19 @@ public class ReviewCatalogService {
             if (!validImage(path)) throw new PlatformShopException(IMAGE);
         }
         String city = cityName(p.city());
-        if (catalog.holdType(p.typeId()) == null) throw new PlatformShopException(TYPE);
-        Shop before = shops.lockLocation(id);
-        if (before == null) throw new PlatformShopException(MISSING);
-        if (!profile(id).equals(edit.original())) throw new PlatformShopException(STALE);
-        catalog.updateProfile(new Shop().setId(id).setName(p.name().strip()).setTypeId(p.typeId())
+    }
+
+    /**
+     * 只映射可维护的 Life 店铺字段，不接受统计数据或服务开通状态。
+     * @param p 校验后的店铺资料
+     * @param id 既有店铺编号，新建时为空
+     * @return 可供点评 Mapper 写入的店铺对象
+     */
+    private Shop shop(Profile p, Long id) {
+        String city = cityName(p.city());
+        return new Shop().setId(id).setName(p.name().strip()).setTypeId(p.typeId())
                 .setImages(p.images()).setCity(city).setArea(p.area().strip()).setAddress(p.address().strip())
-                .setX(p.x()).setY(p.y()).setAvgPrice(p.avgPrice()).setOpenHours(Objects.toString(p.openHours(), "").strip()));
-        // 两个适配器均在点评事务提交后生效，回滚不污染详情和附近索引。
-        geo.changed(before, id);
-        cache.evictShop(id);
+                .setX(p.x()).setY(p.y()).setAvgPrice(p.avgPrice()).setOpenHours(Objects.toString(p.openHours(), "").strip());
     }
 
     /**

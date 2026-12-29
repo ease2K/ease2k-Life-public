@@ -6,7 +6,7 @@ type NavItem = { path: string; label: string; icon: typeof House; permission: Em
 
 export const navGroups: { label: string; items: NavItem[] }[] = [
   {
-    label: '平台管理',
+    label: '外卖平台管理',
     items: [
       { path: '/shops', label: '商铺管理', icon: House, permission: 'PLATFORM_SHOPS' },
       { path: '/applications', label: '入驻审核', icon: ClipboardList, permission: 'PLATFORM_SHOPS' },

@@ -1,6 +1,6 @@
 # Life 开发指南
 
-[返回项目首页](README.md) · [本地启动](#本地启动) · [首次建库](#首次准备本地库) · [管理后台](#life-统一管理后台) · [多商户与库存](#多商户与库存) · [单点登录](#life-用户中心与单点登录) · [验证](#维护和验证)
+[返回项目首页](README.md) · [本地启动](#本地启动) · [首次建库](#首次准备本地库) · [商家后台](#商家后台) · [平台管理后台](#平台管理后台) · [多商户与库存](#多商户与库存) · [单点登录](#life-用户中心与单点登录) · [验证](#维护和验证)
 
 ## 工程与构建
 
@@ -13,7 +13,7 @@
 | merchant-web | npm run dev:merchant | npm run build:merchant |
 | review-admin | npm run dev:review-admin | npm run build:review-admin |
 
-原 `build:customer` 和 `build:admin` 保留为别名。平台管理员可独立登录点评管理端，原商家后台入口保留。单独在 `backend/life-takeout` 下构建时用 `mvn -Pstandalone verify` 同时聚合公共模块。
+原 `build:customer` 和 `build:admin` 保留为别名。平台管理员可登录平台管理后台，店长和员工使用商家后台。单独在 `backend/life-takeout` 下构建时用 `mvn -Pstandalone verify` 同时聚合公共模块。
 
 ## 本地启动
 
@@ -35,12 +35,12 @@ cp .env.example .env
 | Review 网站 | http://127.0.0.1:5173 | frontend/apps/review-web |
 | 更新日志 | http://127.0.0.1:5173/changelog | [CHANGELOG.md](CHANGELOG.md) |
 | 顾客点餐 H5 | http://127.0.0.1:5174 | frontend/apps/takeout-app |
-| Life 统一管理后台 | http://127.0.0.1:5175 | frontend/apps/merchant-web |
-| 点评管理端 | http://127.0.0.1:5176 | frontend/apps/review-admin |
+| 商家后台 | http://127.0.0.1:5175 | frontend/apps/merchant-web |
+| 平台管理后台 | http://127.0.0.1:5176 | frontend/apps/review-admin |
 | 点评兼容入口 | http://127.0.0.1:8081/shop/25/takeout/status | backend/life-review |
 | Life 主入口 | http://127.0.0.1:8080/user/shop/status | backend/life-server |
 
-启动时按 `frontend/package-lock.json` 一次安装四端依赖，打包并启动一个 life-server，等待外卖分类与点评分类两个接口均返回成功后启动网页。统一管理后台在联合启动时使用 5175。后端日志在 `.life/life.log`，启动失败时会关闭本轮创建的服务。脚本不操作原项目进程，不初始化数据库，不切换门店营业状态。Life 的业务库与缓存同原项目分开，操作订单仅影响 Life 副本。外卖签名密钥如未配置会首次生成并保存在 .life/，原外卖登录可能需要重新登录。请勿共享 .life/、.env 或本机启动配置。
+启动时按 `frontend/package-lock.json` 一次安装四端依赖，打包并启动一个 life-server，等待外卖分类与点评分类两个接口均返回成功后启动网页。商家后台使用 5175，平台管理后台使用 5176。后端日志在 `.life/life.log`，启动失败时会关闭本轮创建的服务。脚本不操作原项目进程，不初始化数据库，不切换门店营业状态。Life 的业务库与缓存同原项目分开，操作订单仅影响 Life 副本。外卖签名密钥如未配置会首次生成并保存在 .life/，原外卖登录可能需要重新登录。请勿共享 .life/、.env 或本机启动配置。
 
 ## 首次准备本地库
 
@@ -49,6 +49,8 @@ cp .env.example .env
 ```sh
 mysql -u root -p -e 'CREATE DATABASE ease2k_life_review CHARACTER SET utf8mb4; CREATE DATABASE ease2k_life_takeout CHARACTER SET utf8mb4'
 mysql -u root -p ease2k_life_review < database/review/ease2k_review.sql
+mysql -u root -p ease2k_life_review < database/review/shop-owners.sql
+mysql -u root -p ease2k_life_review < database/review/shop-owners.sql
 mysql -u root -p ease2k_life_review < database/review/shop-library.sql
 mysql -u root -p ease2k_life_review < database/review/content-moderation.sql
 mysql -u root -p ease2k_life_review < database/review/user-governance.sql
@@ -91,6 +93,8 @@ python3 scripts/init_platform.py
 
 10. 从 P28 升级时先备份 Life 外卖库，暂停写入，在 `ease2k_life_takeout` 执行一次 [rider-dispatch.sql](database/life/rider-dispatch.sql)，确认三张表及触发器创建成功后启动新版。历史订单继续由商家自送，脚本不回填旧地址。
 
+11. 升级 Life 商户店铺管理时，先备份点评库并暂停写入，在 `ease2k_life_review` 执行一次 [shop-owners.sql](database/review/shop-owners.sql)。新表保存 Life 用户创建的店铺归属，已有店铺不会自动分配给用户。外卖申请表和平台 Takeout 审核流程不变。
+
 ## 缓存与列表查询升级
 
 存量库先在隔离副本核对表和索引。点评库在启动新版前执行一次 `database/review/cache-invalidation.sql` 和 `database/review/blog-list-indexes.sql`。已有外卖失效表但缺少 `idx_cache_lookup` 的库执行一次 `database/takeout/cache-lookup.sql`。新库按上文初始化即可。DDL 可能等待元数据锁，建索引前检查磁盘余量。
@@ -121,9 +125,9 @@ python3 scripts/init_platform.py
 - 店长在取餐前可手动指派或转派其他符合条件的在线骑手，沟通后也可重新指定曾拒单的骑手。已接单的骑手无法继续时，由店长转派或商家接管。订单管理中的「商家自送」会解除当前指派。商家取消、完成和原超时完成均同步释放运力。最近 30 条派单记录供店长核对。
 - `life_rider` 保存资格和负载，`life_delivery_task` 以订单为主键，`life_dispatch_log` 按订单和任务版本记录动作。派单依据门店、区县、运力和派单时间，未使用地图定位、路线规划或实时轨迹。
 
-## 点评管理端
+## 平台管理后台
 
-在 Life 后端运行时，进入 `frontend` 运行 `npm run dev:review-admin`，访问 [点评管理端](http://127.0.0.1:5176/)。也可通过根目录联合启动。开发和本地预览将同源 `/api/` 转到 8080 的 `/admin/`。构建产物位于 `frontend/apps/review-admin/dist`，独立托管需配置相同的代理规则。
+在 Life 后端运行时，进入 `frontend` 运行 `npm run dev:review-admin`，访问[平台管理后台](http://127.0.0.1:5176/)。也可通过根目录联合启动。开发和本地预览将同源 `/api/` 转到 8080 的 `/admin/`。构建产物位于 `frontend/apps/review-admin/dist`，独立托管需配置相同的代理规则。
 
 - 使用已有平台账号。登录、刷新和重新聚焦时通过 `/employee/me` 核验角色。首次登录若要求改密，保存后重新登录。店长、员工仍使用 5175。
 - 商铺管理支持按名称、编号、地址、城市和服务状态筛选，开通、停用或恢复外卖。入驻审核默认只看待审核，审核意见对申请人可见。开通时核实经营权，初始密码仅展示一次。
@@ -235,9 +239,11 @@ P38 功能可直接运行在 P37 结构上。P38.2 增加查询索引，已按�
 
 城市和区域沿用 `tb_shop.city` 和 `area`，区域指商圈。为第一家商铺填写新地名即可新增分组，最后一家迁走后空分组自动消失。整市调整时 `source.area` 为空字符串，`source.count` 为全市商铺数，保留各店商圈。单个商圈可更名或迁移到其他城市。提交时重新核对影响数量，地址与坐标需要单独核实。点评用户端打开选城面板时通过 `GET /shop/of/cities` 补充有商铺的城市，本地定位候选保持原规则。
 
-## Life 统一管理后台
+## 商家后台
 
-[life-merchant](backend/life-merchant/) 管理商铺目录、外卖开停、店长账号、登录保护、审计和消息的门店范围。平台审核沿用原有权限位，需先完成上面的入驻申请表迁移。在根目录运行 `mvn -pl backend/life-merchant -am test` 可检查角色限制，运行 `python3 scripts/check_monolith.py` 可验证真实双库下的门店隔离和事务。
+[life-merchant](backend/life-merchant/) 将 Life 店铺归属和 Takeout 服务拆开。Life 用户从个人中心“商户”页创建并维护自己的 Life 店铺，点评库记录用户与店铺的归属。商户可从店铺详情页另行申请 Takeout，平台仍按现有流程审核，通过后创建店长账号。商家后台（5175）负责已开通门店的外卖菜单、订单、员工和配送。店铺资料维护不会改变外卖申请或服务状态。新库初始化需导入 `database/review/shop-owners.sql`，已有点评库备份后执行一次该迁移。运行 `python3 scripts/check_monolith.py` 可验证真实双库下的门店隔离和事务。
+
+Life 登录态接口 `GET /merchant/shops` 列出当前用户持有的店铺，`GET /merchant/shops/categories` 提供可选分类，`POST /merchant/shops` 创建 Life 店铺。`GET /merchant/shops/{id}` 与 `PUT /merchant/shops/{id}` 只允许持有者读取或修改资料，更新时提交 `original` 和 `value` 快照。资料字段不包含 Takeout 服务状态。
 
 [平台管理员、店长和员工共用 5175 登录页](http://127.0.0.1:5175/)。登录后根据服务端返回的角色显示菜单，权限按每次请求重新核验，平台账号不能切换为商户身份。
 
@@ -270,7 +276,7 @@ P38 功能可直接运行在 P37 结构上。P38.2 增加查询索引，已按�
 ## 多商户与库存
 
 - 在 [早安三镇](http://127.0.0.1:5173/shops/2) 和 [原餐厅](http://127.0.0.1:5173/shops/25) 分别进入点餐，个人中心按店查单。未开通的店隐藏入口，打烊后可查历史订单。H5 在当前标签页保留门店，顾客接口通过 shopId 选择已开通商铺，未指定门店的请求默认 25。账号和地址簿共用，购物袋、订单、菜单、价格及统计按店隔离。
-- 店长在 [统一管理后台](http://127.0.0.1:5175/) 登录后，顶部显示员工所属店铺。菜品及套餐列表可调整库存。-1 不限量，0 售罄，每份套餐按整套扣减，不拆扣组成菜品。有限库存可选「按份补货」，输入新增份数并核对合计。库存冲突时弹窗会保留输入，按最新余量重新计算。请求失败时先核对上次补货是否生效，避免重复提交。店长可为本店员工分配工作台、订单、商品、报表和营业开关权限。
+- 店长在[商家后台](http://127.0.0.1:5175/)登录后，顶部显示员工所属店铺。菜品及套餐列表可调整库存。-1 不限量，0 售罄，每份套餐按整套扣减，不拆扣组成菜品。有限库存可选「按份补货」，输入新增份数并核对合计。库存冲突时弹窗会保留输入，按最新余量重新计算。请求失败时先核对上次补货是否生效，避免重复提交。店长可为本店员工分配工作台、订单、商品、报表和营业开关权限。
 - 外卖表使用 merchant_id。每次借出连接都重设门店，旧 Mapper 通过带检查条件的视图读写，管理接口只采用已认证员工的门店。下单在同一事务内锁定库存、扣减并记录预留。取消、拒单和超时只回补实际预留，完成后释放记录。新增顾客按本店首次下单统计。定时任务按商户逐个执行，WebSocket 按员工与订单归属过滤。
 - 也可在根目录运行 `python3 scripts/add_merchant.py 商铺编号 店长账号` 为已有点评店铺开通外卖。需本机 mysql 和 htpasswd。账号全局唯一，门店信息取自点评，初始菜单为空、默认打烊。初始登录资料仅保存至 `.life/merchant-编号.txt`，首次登录后请改密。数据库操作失败会保留文件，核实事务结果后再处理，避免重复开通。
 

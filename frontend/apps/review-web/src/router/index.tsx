@@ -34,6 +34,9 @@ const Profile = lazy(async () => ({
 const UserPage = lazy(async () => ({
   default: (await import("../pages/user/UserHomePage")).UserPage,
 }));
+const MerchantShops = lazy(async () => ({
+  default: (await import("../pages/user/MerchantShopsPage")).MerchantShopsPage,
+}));
 const Publish = lazy(async () => ({
   default: (await import("../pages/blog/PublishPage")).Publish,
 }));
@@ -49,11 +52,13 @@ function Shell() {
             ease2k <span>Life</span>
           </Link>
           <CityPicker />
-          {pathname !== "/search" && <Link className="search" to="/search" aria-label="搜索商户">
-            {/* 小屏保留搜索图标，为城市选择框留出空间。 */}
-            <Search size={19} />
-            <span>搜索商户</span>
-          </Link>}
+          {pathname !== "/search" && (
+            <Link className="search" to="/search" aria-label="搜索商户">
+              {/* 小屏保留搜索图标，为城市选择框留出空间。 */}
+              <Search size={19} />
+              <span>搜索商户</span>
+            </Link>
+          )}
           <nav className="tabs" aria-label="主导航">
             <NavLink to="/">
               <Compass />
@@ -157,6 +162,14 @@ export const router = createBrowserRouter([
         element: (
           <Member>
             <Profile settings />
+          </Member>
+        ),
+      },
+      {
+        path: "merchant/shops",
+        element: (
+          <Member>
+            <MerchantShops />
           </Member>
         ),
       },
