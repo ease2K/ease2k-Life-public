@@ -7,6 +7,8 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
+import java.util.stream.IntStream;
 
 import static com.ease2k.life.review.utils.RedisConstants.USER_SIGN_KEY;
 
@@ -52,6 +54,22 @@ public class SignService {
             // 本段全部签到才查上月，日期运算自动处理跨年和闰日。
             end = end.minusDays(days);
         }
+    }
+
+    /**
+     * 一次读取当月位图，按自然日返回已签到日期
+     * @param userId 当前登录用户
+     * @param end 本月为今天，历史月份为月末
+     * @return 升序的月内日期
+     */
+    public List<Integer> signedDays(long userId, LocalDate end) {
+        int days = end.getDayOfMonth();
+        var command = BitFieldSubCommands.create()
+                .get(BitFieldSubCommands.BitFieldType.unsigned(days)).valueAt(0);
+        long bits = redis.opsForValue().bitField(key(userId, end), command).getFirst();
+        // 首日对应本次读取的最高位，不能按机器字长倒序。
+        return IntStream.rangeClosed(1, days)
+                .filter(day -> (bits & (1L << (days - day))) != 0).boxed().toList();
     }
 
     /**

@@ -1,3 +1,4 @@
+import { categoryList } from "../utils/shopCategories";
 import { useQuery } from "@tanstack/react-query";
 import { request, useCity } from "./request";
 import { usePages } from "../hooks/usePages";
@@ -6,6 +7,7 @@ import type { Shop } from "../types/models";
 export function useTypes() {
   return useQuery({
     queryKey: ["types"],
+    select: categoryList,
     queryFn: () => request<{ id: number; name: string }[]>("/shop-type/list"),
   });
 }

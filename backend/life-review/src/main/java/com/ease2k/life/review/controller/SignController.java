@@ -11,6 +11,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.springframework.web.bind.annotation.RequestParam;
+import java.util.Map;
+import java.time.YearMonth;
 import java.time.LocalDate;
 import java.time.ZoneId;
 
@@ -46,5 +49,19 @@ public class SignController {
     @Operation(summary = "查询连续签到天数")
     public Result signCount() {
         return Result.ok(signService.count(UserHolder.getUser().getId(), LocalDate.now(ZONE)));
+    }
+
+    /**
+     * 查询北京时间当前月或历史月的签到情况
+     * @param monthsAgo 从本月往前的月份数
+     * @return 月份、业务日期和签到日列表
+     */
+    @GetMapping("/calendar")
+    public Result calendar(@RequestParam(value = "monthsAgo", defaultValue = "0") int monthsAgo) {
+        LocalDate today = LocalDate.now(ZONE);
+        YearMonth month = YearMonth.from(today).minusMonths(Math.clamp(monthsAgo, 0, 119));
+        LocalDate end = monthsAgo <= 0 ? today : month.atEndOfMonth();
+        return Result.ok(Map.of("today", today.toString(), "month", month.toString(),
+                "days", signService.signedDays(UserHolder.getUser().getId(), end)));
     }
 }

@@ -14,6 +14,7 @@ import com.ease2k.life.user.exception.VerificationCodeException;
 import com.ease2k.life.review.handler.GlobalExceptionHandler;
 import com.ease2k.life.user.mapper.UserMapper;
 import com.ease2k.life.user.service.UserInfoService;
+import com.ease2k.life.review.service.ProfileService;
 import com.ease2k.life.review.service.UserService;
 import com.ease2k.life.user.service.PlatformSessionService;
 import com.ease2k.life.user.service.impl.AuthService;
@@ -83,7 +84,7 @@ class LoginTest {
     @Configuration
     @EnableWebMvc
     @ComponentScan(basePackageClasses = GlobalExceptionHandler.class)
-    @Import({MvcConfig.class, UserController.class, UserServiceImpl.class, AuthService.class,
+    @Import({MvcConfig.class, UserController.class, ProfileService.class, UserServiceImpl.class, AuthService.class,
             PlatformSessionService.class, EmailHmacUtils.class})
     static class Config {}
 
@@ -440,6 +441,7 @@ class LoginTest {
     void anonymousRequests() throws Exception {
         mvc.perform(post("/user/login").contentType("application/json").content("{}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(false));
+        mvc.perform(post("/user/profile").param("nickName", "访客")).andExpect(status().isUnauthorized());
         mvc.perform(get("/user/me")).andExpect(status().isUnauthorized());
         mvc.perform(post("/user/logout").header("authorization", "expired"))
                 .andExpect(status().isUnauthorized());
@@ -453,8 +455,11 @@ class LoginTest {
         String key = LOGIN_USER_KEY + "demo";
         when(values.get(key)).thenReturn("{\"id\":7}");
         when(redis.expire(key, Duration.ofHours(24))).thenReturn(true);
+        // 会话只恢复身份，昵称从数据库读取。
+        when(mapper.selectById(7L)).thenReturn(new User().setId(7L).setNickName("新昵称"));
         mvc.perform(get("/user/me").header("authorization", "demo"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(7));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(7))
+                .andExpect(jsonPath("$.data.nickName").value("新昵称"));
         verify(redis).expire(key, Duration.ofHours(24));
         assertThat(UserHolder.getUser()).isNull();
         mvc.perform(post("/user/logout").header("authorization", "demo"))

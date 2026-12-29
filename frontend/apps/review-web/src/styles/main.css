@@ -163,7 +163,9 @@ header {
 }
 .categories {
   display: flex;
-  gap: clamp(20px, 3.3vw, 56px);
+  /* 宽屏铺满分类栏，窄屏保持标签完整并横向滚动。 */
+  justify-content: space-between;
+  gap: 20px;
   overflow: auto;
   scrollbar-width: none;
   box-shadow: inset 0 -1px var(--line);
@@ -1289,3 +1291,43 @@ dialog.report-dialog {
   .library-corner { width: 44px; height: 44px; top: 6px; right: 6px; }
 }
 .favorite-select { max-width: 100%; text-overflow: ellipsis; cursor: pointer; }
+
+/* 日历按周一对齐，今天的外圈可与已签到底色叠加。 */
+/* 日历文字和箭头作为一个整体，窄屏也不拆行。 */
+.profile-head section .calendar-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  background: transparent;
+  min-height: 32px;
+  font-size: 14px;
+}
+dialog.sign-calendar { max-height: 90dvh; overflow-y: auto; padding: clamp(14px, 4vw, 24px); }
+.sign-calendar::backdrop { background: #111d393d; }
+.sign-calendar button { min-width: 40px; min-height: 40px; color: var(--blue); }
+.sign-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 6px; margin: 8px 0 18px; }
+.sign-grid > span { width: min(88%, 38px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; justify-self: center; }
+.sign-grid [data-signed=true] { background: var(--blue); color: white; }
+.sign-grid [aria-current=date] { outline: 1px solid var(--blue); outline-offset: 2px; }
+.sign-grid [data-future=true] { color: #a1a7b4; }
+
+/* 设置和个人中心沿用同一个页面容器，控制表单行长而不收窄页面。 */
+.account-settings { padding-block: 24px; }
+.account-settings h1 { margin-block: 14px 24px; }
+.account-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 38%); gap: 32px; align-items: start; }
+.account-columns h2 { font-size: 19px; }
+.form.profile-editor { width: 100%; max-width: 600px; margin: 0; }
+.profile-editor [role=alert] { color: #a43137; }
+.avatar-field { gap: 18px; }
+.avatar-field > button { position: relative; color: var(--blue); flex: none; }
+.avatar-field .portrait { width: 72px; height: 72px; object-fit: cover; }
+.avatar-field > button > span:last-child { position: absolute; right: -2px; bottom: 0; border-radius: 50%; border: 2px solid white; padding: 5px; color: white; background: var(--blue); }
+.avatar-action { color: var(--blue); font-weight: 600; min-height: 32px; }
+.account-security { display: grid; gap: 16px; }
+.account-security .sign-out { justify-self: start; }
+@media (max-width: 760px) {
+  .account-columns { grid-template-columns: minmax(0, 1fr); }
+  .account-settings { padding-block: 16px; }
+  .form.profile-editor { max-width: none; }
+}

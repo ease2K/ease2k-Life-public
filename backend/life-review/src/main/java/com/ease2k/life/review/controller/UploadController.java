@@ -47,7 +47,14 @@ public class UploadController {
     @Operation(summary = "上传探店图片", description = "保存图片并返回生成的相对路径")
     public Result uploadImage(@RequestParam("file") MultipartFile image) {
         try {
+            // 客户端压缩仅用于节省流量，服务端在创建目录前独立校验。
+            if (image.getSize() > 300 * 1024) {
+                throw new FileUploadException(FileUploadMessageConstant.BLOG_LIMIT);
+            }
             String originalFilename = image.getOriginalFilename();
+            if (originalFilename == null || !originalFilename.matches("(?i).+[.](png|jpe?g|webp)")) {
+                throw new FileUploadException(FileUploadMessageConstant.INVALID_IMAGE);
+            }
             String fileName = createNewFileName(originalFilename);
             image.transferTo(new File(imageUploadDir, fileName));
             log.debug("文件上传成功，{}", fileName);
@@ -69,7 +76,9 @@ public class UploadController {
     public Result deleteBlogImg(@RequestParam("name") String filename) {
         log.info("删除探店图片");
         File file = new File(imageUploadDir, filename);
-        if (file.isDirectory()) {
+        // 删除入口仅接受本站生成的笔记路径，不允许跨目录访问头像。
+        if (!filename.matches("(?i)/blogs/[0-9]{1,2}/[0-9]{1,2}/[0-9a-f-]{36}[.](png|jpe?g|webp|gif)")
+                || file.isDirectory()) {
             throw new FileUploadException(FileUploadMessageConstant.FILE_NAME_INVALID);
         }
         FileUtil.del(file);

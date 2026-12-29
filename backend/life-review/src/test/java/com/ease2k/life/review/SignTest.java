@@ -38,6 +38,7 @@ class SignTest {
         var mvc = MockMvcBuilders.standaloneSetup(new SignController(mock(SignService.class)))
                 .addInterceptors(new LoginInterceptor()).build();
         mvc.perform(post("/user/sign")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/user/sign/calendar")).andExpect(status().isUnauthorized());
         mvc.perform(get("/user/sign/count")).andExpect(status().isUnauthorized());
     }
 
@@ -61,6 +62,10 @@ class SignTest {
             service.sign(id, start.minusDays(2));
             start.datesUntil(end).forEach(day -> service.sign(id, day));
             assertThat(redis.opsForValue().getBit("sign:" + id + ":2023-12", 30)).isTrue();
+            // 月初和月末之间存在断签，闰日及不同账号独立读取。
+            assertThat(service.signedDays(id, start)).containsExactly(29, 31);
+            assertThat(service.signedDays(id, end.minusDays(1))).hasSize(29).endsWith(29);
+            assertThat(service.signedDays(id + 1, start)).isEmpty();
             assertThat(service.count(id, end)).isZero();
             IntStream.range(0, 16).parallel().forEach(i -> service.sign(id, end));
             assertThat(service.count(id, end)).isEqualTo(62);
