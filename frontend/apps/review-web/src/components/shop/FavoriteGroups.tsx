@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { client, notify, request } from "../../api";
 
 export const groupsPath = "/shop-library/groups";
@@ -30,6 +31,7 @@ export function FavoriteGroups({
   const [draft, edit] = useState<Edit>();
   const current = groups.find((item) => String(item.id) === selected);
   const save = useMutation({
+    mutationKey: [groupsPath],
     mutationFn: ({ id, name, remove }: Action) =>
       request(
         id ? groupsPath + "/" + id : groupsPath,
@@ -57,7 +59,7 @@ export function FavoriteGroups({
 
   return (
     <div className="favorite-groups">
-      <div className="row flex-wrap sortOptions" aria-label="按收藏分类筛选">
+      <div className="row flex-wrap sortOptions" role="group" aria-label="按收藏分类筛选">
         {[{ id: "", name: "全部" }, { id: "0", name: "未分类" }, ...groups].map(
           (group) => (
             <button
@@ -77,7 +79,7 @@ export function FavoriteGroups({
       </div>
       {draft ? (
         <form
-          className="row flex-wrap"
+          className="row flex-wrap favorite-editor"
           onSubmit={(event) => {
             event.preventDefault();
             if (!disabled && name && !invalid) save.mutate({ ...draft, name });
@@ -111,25 +113,27 @@ export function FavoriteGroups({
           )}
         </form>
       ) : (
-        <div className="row flex-wrap gap-4">
+        <div className="row flex-wrap favorite-actions">
           <button
-            className="link"
+            className="row favorite-create"
             disabled={disabled}
             onClick={() => edit({ name: "" })}
           >
+            <Plus size={16} aria-hidden="true" />
             新建分类
           </button>
           {current && (
             <>
               <button
-                className="link"
+                className="row favorite-rename"
                 disabled={disabled}
                 onClick={() => edit(current)}
               >
+                <Pencil size={16} aria-hidden="true" />
                 重命名
               </button>
               <button
-                className="link"
+                className="row favorite-delete"
                 disabled={disabled}
                 onClick={() => {
                   if (
@@ -145,17 +149,11 @@ export function FavoriteGroups({
                     );
                 }}
               >
+                <Trash2 size={16} aria-hidden="true" />
                 删除分类
               </button>
             </>
           )}
-          <button
-            className="link"
-            disabled={disabled}
-            onClick={() => void refreshFavorites()}
-          >
-            刷新收藏
-          </button>
         </div>
       )}
     </div>
