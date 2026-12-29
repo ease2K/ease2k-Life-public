@@ -1,5 +1,6 @@
 import { Visitors } from "../components/shop/Visitors";
-import { lazy, Suspense } from "react";
+import { getMode, getScheme, subscribeTheme, themeButton } from "@life/shared-theme/mode";
+import { lazy, Suspense, useSyncExternalStore } from "react";
 import {
   createBrowserRouter,
   Outlet,
@@ -41,6 +42,8 @@ const Publish = lazy(async () => ({
   default: (await import("../pages/blog/PublishPage")).Publish,
 }));
 function Shell() {
+  const mode = useSyncExternalStore(subscribeTheme, getMode);
+  const scheme = useSyncExternalStore(subscribeTheme, getScheme);
   const signed = useSession((state) => state.signed);
   const { pathname } = useLocation();
   return (
@@ -81,6 +84,7 @@ function Shell() {
               {signed ? "我的" : "登录"}
             </NavLink>
           </nav>
+          <button {...themeButton(mode)} />
         </div>
       </header>
       <motion.main
@@ -100,7 +104,7 @@ function Shell() {
           <Outlet />
         </Suspense>
       </motion.main>
-      <Toaster position="bottom-center" offset={92} closeButton={false} />
+      <Toaster theme={scheme} position="bottom-center" offset={92} closeButton={false} />
       <footer className="wrap">
         <Visitors />
       </footer>

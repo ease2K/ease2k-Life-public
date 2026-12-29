@@ -2,7 +2,7 @@ import { Fragment, lazy, Suspense, useEffect, useState, type FormEvent } from 'r
 import { createRoot } from 'react-dom/client'
 import { ChartNoAxesCombined, ClipboardCheck, BookOpen, Flag, Ticket, Users, MessagesSquare, MapPinned, Tags, KeyRound, LogOut, Store } from 'lucide-react'
 import { api, message, readSession, routes, sessionKey, type Access, type Session } from './platform'
-import { QuickNav, NavDrawer, ViewState } from '@life/admin-ui'
+import { ThemePicker, QuickNav, NavDrawer, ViewState } from '@life/admin-ui'
 import Directory from './Directory'
 import Vouchers from './Vouchers'
 import Reports from './Reports'
@@ -115,7 +115,7 @@ function App() {
   }
 
   if (!session || !access) return <main className="entry">
-    <section className="admin-entry"><Brand /><h1>平台管理后台</h1>
+    <section className="admin-entry"><div className="life-entry-head"><Brand /><ThemePicker /></div><h1>平台管理后台</h1>
       {error && <p className="life-error" role="alert">{error}</p>}
       {session ? error ? <div className="actions">
         <button onClick={() => setSession(readSession())}>重试</button>
@@ -152,7 +152,7 @@ function App() {
       </div>
     </aside>
     <main>
-      <header><small>平台管理</small><h1>{current.title}</h1></header>
+      <header className="life-entry-head"><div><small>平台管理</small><h1>{current.title}</h1></div><ThemePicker /></header>
       {analysis.some(item => item.id === current.id)
         ? <Suspense fallback={<p>正在加载数据中心…</p>}><Analytics section={current.id} voucher={query === 'voucher'} /></Suspense>
         : current.id === 'password'

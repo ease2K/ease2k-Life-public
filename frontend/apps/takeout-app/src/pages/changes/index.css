@@ -52,21 +52,21 @@
   border-radius: 6px;
   font-size: 12px;
   font-weight: 700;
-  background: #ffedb2;
-  color: #714308;
+  background: var(--life-warning-soft);
+  color: var(--life-warning);
 }
 
 .changes-tag.improved {
-  color: #17604c;
-  background: #dfefe7;
+  color: var(--life-success);
+  background: var(--life-success-soft);
 }
 
 .changes-tag.fixed {
-  color: var(--red-deep);
+  color: var(--red);
   background: var(--pale);
 }
 
 .changes-tag.changed {
-  color: #59457d;
-  background: #eee7f8;
+  color: var(--life-purple);
+  background: var(--life-purple-soft);
 }

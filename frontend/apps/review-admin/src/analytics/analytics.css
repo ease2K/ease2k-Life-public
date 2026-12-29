@@ -1,15 +1,15 @@
-.analytics { display: grid; gap: 14px; min-width: 0; grid-template-columns: minmax(0,1fr); --panel: white }
+.analytics { display: grid; gap: 14px; min-width: 0; grid-template-columns: minmax(0,1fr) }
 .an-actions, .an-head, .an-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
 .an-actions { align-items: end }
 .an-actions button { padding: 7px 13px }
-.an-actions [aria-pressed=true] { background: var(--blue); border-color: transparent; color: white }
+.an-actions [aria-pressed=true] { background: var(--life-fill-hover); border-color: transparent; color: white }
 .an-metrics, .an-grid { display: grid; gap: 16px; grid-template-columns: repeat(4,minmax(0,1fr)) }
 .an-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) }
-.an-card, .an-grid section { padding: 16px; border: 1px solid var(--line); border-radius: 14px; min-width: 0; background: var(--panel) }
+.an-card, .an-grid section { padding: 16px; border: 1px solid var(--line); border-radius: 14px; min-width: 0; background: var(--life-surface) }
 .an-card { display: block; font-weight: 500; color: inherit; overflow-wrap: anywhere }
 .an-card strong { display: block; font-size: clamp(21px, 1.9vw, 30px); letter-spacing: -.03em; margin: 5px 0 }
-.an-up { color: #087d62 }
-.an-down { color: #b34239 }
+.an-up { color: var(--life-success) }
+.an-down { color: var(--life-danger) }
 .an-chart, .an-empty { height: 260px; margin-top: 12px; color: var(--muted) }
 .an-empty { display: grid; place-items: center; height: 140px; background: var(--life-canvas); border-radius: 10px }
 .an-head, .an-row { justify-content: space-between; min-height: 38px }
@@ -25,25 +25,6 @@
   .an-metrics { gap: 8px }
 }
 .an-stack { display: grid; gap: 16px; min-width: 0; grid-template-columns: minmax(0, 1fr) }
-
-/* 数据中心独立适配系统深色偏好，离开后不影响已有表单。 */
-@media (prefers-color-scheme: dark) {
-  .shell:has(.analytics) {
-    color-scheme: dark;
-    --line: #334258;
-    --muted: #b1bfd6;
-    --life-canvas: #162134;
-    --blue: #345fca;
-    background: #101827;
-    color: #eef3ff;
-  }
-  .shell:has(.analytics) :is(nav a, .account strong) { color: inherit }
-  .shell:has(.analytics) :is(button, select, input, nav a:hover, .analytics a:hover) { background: #21304a; border-color: #465b7b }
-  .shell:has(.analytics) :is(nav a[aria-current], button[aria-pressed=true]) { background: var(--blue); color: white }
-  .analytics { --panel: #182438 }
-  .an-up { color: #5edbb6 }
-  .an-down { color: #ffa6a1 }
-}
 
 /* 根据指标数量配平行宽，手机端奇数项先突出首项，避免末行孤立。 */
 .an-period { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0; }
@@ -67,15 +48,6 @@
   .an-chart { height: 220px; }
   .an-actions label { min-width: 0; max-width: 100%; }
 }
-@media (prefers-color-scheme: dark) {
-  .analytics .an-card:first-child { background: #20385f; }
-  .analytics .an-card:first-child strong { color: #a9caff; }
-}
-
-@media (prefers-color-scheme: dark) {
-  .shell:has(.analytics) :is(.quick-trigger, .drawer-trigger) { color: #dbe8ff; }
-}
-
 /* 窄屏按完整指标换行，避免金额与涨跌幅挤在一起。 */
 .an-compare-values { display: flex; flex-wrap: wrap; gap: 3px 12px; }
 .an-actions > strong { align-self: center; font-size: 14px; }

@@ -1,7 +1,9 @@
+import { spotlight } from '@life/shared-theme/spotlight'
 import { captureNavigation, navigate } from '../navigation'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useComputed, useSignal } from '@preact/signals-react'
-import { useEffect, useRef } from 'react'
+import { getMode, subscribeTheme, themeButton } from '@life/shared-theme/mode'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { customerSession } from '../api/customer'
 import { returnToLife } from '../api/platform'
 import logo from '../assets/e-code.png'
@@ -29,6 +31,7 @@ import DeliveryPanel from './DeliveryPanel'
 // 菜单和弹层状态属于当前页面，购物袋与结算页共享。
 export default function CustomerMenu() {
   useSignals()
+  const mode = useSyncExternalStore(subscribeTheme, getMode)
 
   const preview = useRef<HTMLDialogElement>(null)
   const categories = useSignal<Category[]>([])
@@ -201,6 +204,7 @@ export default function CustomerMenu() {
             <span>ease2k</span><span className="brand-product">Takeout</span>
           </button>
           <div className="customer-actions" aria-label="顾客账号">
+            <button {...themeButton(mode)} />
             <button className="quiet control" onClick={showOrders}>
               我的订单
             </button>
@@ -336,7 +340,7 @@ export default function CustomerMenu() {
               ) : (
                 <div className="menulist">
                   {filteredMenu.value.map((item) => (
-                    <div className="dish" key={item.key}>
+                    <div className="dish" {...spotlight} key={item.key}>
                       {item.image && !missingImages.value.has(item.key) ? (
                         <img
                           className="dish-photo ui-img"

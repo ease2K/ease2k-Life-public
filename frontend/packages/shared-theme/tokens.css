@@ -4,6 +4,25 @@
   --life-muted: #536176;
   --life-line: #d8dfea;
   --life-selected: #eff6ff;
+  color-scheme: light;
+  --life-surface: #fff;
+  --life-subtle: #f0f4fa;
+  --life-hover: #f8faff;
+  --life-control-line: #aebacd;
+  --life-secondary: #394763;
+  --life-success: #086253;
+  --life-success-soft: #eaf8f2;
+  --life-success-line: #c4e7da;
+  --life-danger: #a43137;
+  --life-danger-soft: #fff3f4;
+  --life-danger-line: #f3d9de;
+  --life-warning: #884110;
+  --life-warning-soft: #fff2db;
+  --life-purple: #60428c;
+  --life-purple-soft: #f2eafb;
+  /* 实心按钮始终配白字，链接在黑底上单独提亮。 */
+  --life-fill: #2563eb;
+  --life-fill-hover: #174fc9;
   --life-gutter: clamp(16px, 4vw, 48px);
   --life-primary: #2563eb;
   --life-primary-hover: #174fc9;
@@ -12,7 +31,37 @@
   --life-panel-radius: 16px;
 }
 
-/* 三端共用反馈层级，提示不覆盖当前列表，窄屏允许操作独立换行。 */
+/* 系统偏好与手动选择统一解析后，原生控件和所有栏目使用同一主题。 */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  background: var(--life-canvas);
+  --life-canvas: #000;
+  --life-overlay: #000b;
+  --life-surface: #151515;
+  --life-subtle: #202020;
+  --life-hover: #292929;
+  --life-selected: #303030;
+  --life-line: #393939;
+  --life-control-line: #737373;
+  --life-ink: #f5f5f5;
+  --life-secondary: #dedede;
+  --life-muted: #b8b8b8;
+  --life-primary: #90bdff;
+  --life-primary-hover: #bad6ff;
+  --life-success: #76dfb7;
+  --life-success-soft: #102a21;
+  --life-success-line: #315e4c;
+  --life-danger: #ff9999;
+  --life-danger-soft: #341919;
+  --life-danger-line: #713939;
+  --life-warning: #ffc479;
+  --life-warning-soft: #342611;
+  --life-purple: #d5b5ff;
+  --life-purple-soft: #2d213b;
+}
+:root[data-theme="dark"] dialog { background: var(--life-surface); color: var(--life-ink); }
+
+/* 四端共用反馈层级，提示不覆盖当前列表，窄屏允许操作独立换行。 */
 .life-loading, .life-empty, .life-error, .life-success {
   box-sizing: border-box;
   display: flex;
@@ -34,7 +83,7 @@
   content: "";
   width: 14px;
   height: 14px;
-  border: 2px solid #d8e4f8;
+  border: 2px solid var(--life-line);
   border-top-color: var(--life-primary);
   border-radius: 50%;
 }
@@ -50,15 +99,15 @@
 }
 .life-error, .life-success {
   padding: 10px 14px;
-  border: 1px solid #f3d9de;
+  border: 1px solid var(--life-danger-line);
   border-radius: var(--life-control-radius);
-  color: #912f3c;
-  background: #fff3f4;
+  color: var(--life-danger);
+  background: var(--life-danger-soft);
 }
 .life-success {
-  color: #086253;
-  border-color: #c4e7da;
-  background: #eaf8f2;
+  color: var(--life-success);
+  border-color: var(--life-success-line);
+  background: var(--life-success-soft);
 }
 .life-message { flex: 1 1 140px; min-width: 0; }
 /* 限定在反馈区域内，避免影响表单主按钮和菜单加购按钮。 */
@@ -73,9 +122,9 @@
   padding: 0 14px;
   font: inherit;
   font-weight: 600;
-  background: #fff;
+  background: var(--life-surface);
   color: var(--life-primary-hover);
-  border: 1px solid #cad9f4;
+  border: 1px solid var(--life-control-line);
   border-radius: var(--life-control-radius);
   cursor: pointer;
   white-space: normal;
@@ -84,3 +133,101 @@
 .life-action:focus-visible { outline: 3px solid var(--life-primary); outline-offset: 2px; }
 .life-action:enabled:hover, .life-action:active { background: var(--life-selected); }
 .life-action:disabled { opacity: .6; cursor: default; }
+
+.life-entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 半圆表示自动，月亮与太阳提示明暗切换，图标随文字颜色变化。 */
+button.life-theme {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--life-control-radius);
+  background: transparent;
+  color: var(--life-secondary);
+  cursor: pointer;
+}
+button.life-theme::before {
+  content: "";
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.6px solid currentColor;
+  background: linear-gradient(to right, currentColor 50%, transparent 50%);
+}
+.life-theme[data-mode="light"]::before {
+  background: currentColor;
+  mask: radial-gradient(circle at 74% 27%, transparent 51%, #000 55%);
+}
+.life-theme[data-mode="dark"]::before {
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  box-shadow: 0 -8px 0 -4px, 0 8px 0 -4px, 8px 0 0 -4px, -8px 0 0 -4px,
+    6px 6px 0 -4px, 6px -6px 0 -4px, -6px 6px 0 -4px, -6px -6px 0 -4px;
+}
+button.life-theme:is(:hover, :focus-visible) {
+  color: var(--life-primary-hover);
+  background: var(--life-selected);
+}
+button.life-theme:focus-visible { outline: 2px solid var(--life-primary); outline-offset: 2px; }
+
+@keyframes life-reveal {
+  from { clip-path: circle(0 at var(--life-origin)); }
+  to { clip-path: circle(150vmax at var(--life-origin)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  button.life-theme { transition: transform 180ms ease-out, background-color 180ms ease; }
+  button.life-theme:active { transform: scale(.9) rotate(15deg); }
+  /* 关闭浏览器默认交叉淡化，保留圆形边界两侧的文字对比度。 */
+  :root[data-switching="theme"]::view-transition-old(root),
+  :root[data-switching="theme"]::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  :root[data-switching="theme"]::view-transition-new(root) { animation: life-reveal 420ms ease-out; }
+  :root[data-switching="theme"] * { transition: none !important; }
+}
+
+/* 占位文字和禁用操作仍需可读，通过灰底区分禁用状态，避免整块降低透明度。 */
+:root[data-theme="dark"] :is(input, textarea)::placeholder {
+  color: var(--life-muted);
+  opacity: 1;
+}
+:root[data-theme="dark"] :is(button, select, textarea):disabled { opacity: 1; }
+:root[data-theme="dark"] :is(button, select, textarea, input):disabled {
+  color: var(--life-muted);
+  -webkit-text-fill-color: currentColor;
+  background-color: var(--life-subtle);
+  border-color: var(--life-line);
+  cursor: not-allowed;
+}
+
+/* 卡片光晕位于内容下方，不遮挡图片、按钮或焦点框。 */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  [data-life-spotlight] { position: relative; isolation: isolate; }
+  [data-life-spotlight]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background: radial-gradient(240px circle at var(--life-spot, center),
+      color-mix(in srgb, var(--life-primary) 8%, transparent), transparent);
+    opacity: 0;
+    transition: opacity 220ms ease;
+  }
+  [data-life-spotlight]:hover::before { opacity: 1; }
+  a[data-life-spotlight]:focus-visible::before { opacity: 1; --life-spot: center; }
+}

@@ -1,3 +1,4 @@
+import { spotlight } from '@life/shared-theme/spotlight'
 import { useState, type FormEvent } from 'react'
 import { Plus } from 'lucide-react'
 import { api } from '../../api'
@@ -75,7 +76,7 @@ function Editor({ draft, close, done }: { draft?: Campaign; close: () => void; d
 function Statistics({ row, close }: { row: Campaign; close: () => void }) {
   return <Modal title="活动效果" onClose={close}>
     <h3>{row.title} · {terms(row)}</h3>
-    <dl className="metrics">
+    <dl className="metrics" {...spotlight}>
       <div><dt>已核销优惠</dt><dd>{yuan(row.cost)}</dd></div>
       <div><dt>预算</dt><dd>{row.budget == null ? '不限' : yuan(row.budget)}</dd></div>
       <div><dt>已发券面额合计</dt><dd>{yuan(row.claimed * row.discount)}</dd></div>

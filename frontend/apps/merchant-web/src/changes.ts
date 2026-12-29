@@ -4,6 +4,16 @@ export const changes = [
     "date": "2026-12-29",
     "items": [
       {
+        "kind": "新增",
+        "tone": "added",
+        "text": "四个前端支持自动、浅色和暗色主题循环切换，并增加圆形过渡动画。"
+      },
+      {
+        "kind": "优化",
+        "tone": "improved",
+        "text": "商户卡片、菜品和经营指标增加鼠标跟随高光，支持减少动态效果设置。"
+      },
+      {
         "kind": "优化",
         "tone": "improved",
         "text": "更新日志中的平台名称统一为 ease2k Life。"

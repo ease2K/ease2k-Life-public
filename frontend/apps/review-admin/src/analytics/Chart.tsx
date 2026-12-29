@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { subscribeTheme } from '@life/shared-theme/mode'
 import * as echarts from 'echarts/core'
 import { BarChart, LineChart, PieChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
@@ -22,17 +23,22 @@ export function Chart({ title, rows, mode = 'bar', action }: {
     const scale = { type: 'value', splitLine: { lineStyle: { color: '#95a4be33' } } }
     const textStyle = { color: getComputedStyle(ref.current).color }
     const axisColors = (color: string) => ({ axisLabel: { color }, axisLine: { lineStyle: { color } } })
-    // 图表文字由 SVG 绘制，系统切换深浅色时同步刷新轴与图例。
-    const scheme = matchMedia('(prefers-color-scheme: dark)')
+    // 图表文字由 SVG 绘制，系统切换深浅色时同步刷新轴、图例与提示框。
     const updateTheme = () => {
       if (!ref.current) return
-      const style = { color: getComputedStyle(ref.current).color }
+      const theme = getComputedStyle(ref.current)
+      const style = { color: theme.color }
+      const tooltip = {
+        backgroundColor: theme.getPropertyValue('--life-surface').trim(),
+        borderColor: theme.getPropertyValue('--life-line').trim(),
+        textStyle: { color: theme.getPropertyValue('--life-ink').trim() },
+      }
       const axisStyle = axisColors(style.color)
       chart.setOption(pie
-        ? { legend: { textStyle: style, pageTextStyle: style, pageIconColor: style.color } }
-        : { xAxis: axisStyle, yAxis: axisStyle })
+        ? { tooltip, legend: { textStyle: style, pageTextStyle: style, pageIconColor: style.color } }
+        : { tooltip, xAxis: axisStyle, yAxis: axisStyle })
     }
-    scheme.addEventListener('change', updateTheme)
+    const unsubscribe = subscribeTheme(updateTheme)
     chart.setOption({
       color: ['#396fea', '#13a38d', '#eb9942', '#956bea', '#e46278'],
       textStyle,
@@ -49,7 +55,7 @@ export function Chart({ title, rows, mode = 'bar', action }: {
     const observer = new ResizeObserver(() => chart.resize())
     observer.observe(ref.current)
     return () => {
-      scheme.removeEventListener('change', updateTheme)
+      unsubscribe()
       observer.disconnect()
       chart.dispose()
     }

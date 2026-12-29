@@ -1,5 +1,4 @@
 :root {
-  color-scheme: light;
   font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   color: var(--ink);
   background: var(--paper);
@@ -8,10 +7,10 @@
   --muted: var(--life-muted);
   --primary: var(--life-primary);
   --primary-hover: var(--life-primary-hover);
-  --red: #b73720;
+  --red: var(--life-danger);
   --navy: #172644;
   --paper: var(--life-canvas);
-  --surface: #ffffff;
+  --surface: var(--life-surface);
   --line: var(--life-line);
   --pale: var(--life-selected);
   --shadow: 0 14px 38px #1726440d;
@@ -84,7 +83,7 @@ body {
   position: relative;
   z-index: 2;
   border-bottom: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
 }
 
 .header {
@@ -133,8 +132,8 @@ body {
 }
 
 .quiet:hover {
-  border-color: #b9c6da !important;
-  background: #eff6ff !important;
+  border-color: var(--life-control-line) !important;
+  background: var(--life-selected) !important;
 }
 
 /* 宽屏直接展示账号操作，手机端由更多按钮展开。 */
@@ -229,7 +228,7 @@ body {
 
 .hero .ui-p {
   margin-top: 13px;
-  color: var(--life-selected);
+  color: #fff;
   font-size: 16px;
   letter-spacing: .02em;
 }
@@ -283,7 +282,7 @@ body {
   min-height: 42px;
   border-bottom: 2px solid transparent;
   padding: 0 17px !important;
-  color: #536176 !important;
+  color: var(--life-muted) !important;
   font-size: 14px !important;
   font-weight: 650 !important;
   transition: color .18s ease, border-color .18s ease;
@@ -320,7 +319,7 @@ body {
   border-radius: 10px;
   grid-column: 1;
   grid-row: 1;
-  background: #eaf0f7;
+  background: var(--life-subtle);
 }
 
 .dish-info {
@@ -428,9 +427,9 @@ body {
   min-height: 42px;
   align-items: center;
   justify-content: center;
-  border: 1px solid #c5d0e0 !important;
+  border: 1px solid var(--life-control-line) !important;
   padding: 0 13px !important;
-  background: #fff !important;
+  background: var(--surface) !important;
   color: var(--primary) !important;
   font-size: 13px !important;
   font-weight: 700 !important;
@@ -443,7 +442,7 @@ body {
 }
 
 .details.add-icon {
-  --action-color: var(--primary);
+  --action-color: var(--life-fill);
   width: 44px;
   min-width: 44px;
   height: 44px;
@@ -469,7 +468,7 @@ body {
 }
 
 .details.add-icon:hover:not(:disabled) {
-  --action-color: var(--primary-hover);
+  --action-color: var(--life-fill-hover);
 }
 
 .dish-placeholder {
@@ -521,7 +520,7 @@ body {
 }
 
 .primary {
-  --action-color: var(--primary);
+  --action-color: var(--life-fill);
   display: inline-flex;
   width: 100%;
   min-height: 50px;
@@ -537,13 +536,13 @@ body {
 }
 
 .primary:hover:not(:disabled) {
-  --action-color: var(--primary-hover);
+  --action-color: var(--life-fill-hover);
 }
 
 /* 真正不可操作时用灰底区分，避免将禁用态误认成浅蓝色主按钮。 */
 .customer-h5 :is(.primary, .add-icon):disabled {
-  --action-color: #e2e8f0;
-  color: #526175 !important;
+  --action-color: var(--life-subtle);
+  color: var(--life-muted) !important;
   opacity: 1;
 }
 
@@ -629,7 +628,7 @@ body {
   align-items: center;
   justify-content: center;
   z-index: 1000;
-  background: #211a12a6;
+  background: var(--life-overlay, #211a12a6);
   backdrop-filter: blur(2px);
 }
 
@@ -651,7 +650,7 @@ body {
   width: 44px;
   min-height: 44px;
   place-items: center;
-  background: #eaf0f7;
+  background: var(--life-subtle);
   font-size: 23px;
 }
 
@@ -693,7 +692,7 @@ body {
   gap: 7px;
   border: 1px solid var(--line);
   padding: 0 13px;
-  background: #fff;
+  background: var(--surface);
   font-size: 14px;
   cursor: pointer;
 }
@@ -786,10 +785,10 @@ body {
   width: 100%;
   min-width: 0;
   min-height: 48px;
-  border: 1px solid #b9c6da;
+  border: 1px solid var(--life-control-line);
   border-radius: var(--corner-small);
   padding: 11px 13px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
   font-size: 16px;
@@ -1119,7 +1118,7 @@ body {
     display: block;
     border-top: 1px solid var(--line);
     padding: 10px 0 calc(10px + env(safe-area-inset-bottom));
-    background: #fff;
+    background: var(--surface);
     box-shadow: 0 -10px 34px #1726440d;
   }
 
@@ -1202,17 +1201,8 @@ body {
   }
 }
 
-@media (max-width: 560px) {
-  .shell {
-    width: calc(100% - 32px);
-  }
-
-  /* 单行导航为小屏保留菜单空间。 */
-  .header {
-    height: 56px;
-    gap: 4px;
-  }
-
+/* 加入主题入口后，平板窄屏也将次要操作收进更多菜单。 */
+@media (max-width: 760px) {
   .customer-actions {
     flex-wrap: nowrap;
     gap: 0;
@@ -1260,6 +1250,18 @@ body {
 
   .account-links.is-open {
     display: flex;
+  }
+}
+
+@media (max-width: 560px) {
+  .shell {
+    width: calc(100% - 32px);
+  }
+
+  /* 单行导航为小屏保留菜单空间。 */
+  .header {
+    height: 56px;
+    gap: 4px;
   }
 
   .hero {
@@ -1391,8 +1393,11 @@ body {
   }
 }
 
-@media (max-width: 365px) {
+/* 为主题选择器和账号操作预留空间。 */
+@media (max-width: 430px) {
   .brand-product { display: none; }
+}
+@media (max-width: 365px) {
   .dish {
     grid-template-columns: 74px minmax(0, 1fr);
     gap: 8px;
@@ -1426,7 +1431,7 @@ body {
 .delivery-page {
   --accent: var(--primary);
   min-height: 100vh;
-  background: #f7f8fa;
+  background: var(--life-canvas);
   color: var(--ink);
   font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }
@@ -1539,7 +1544,7 @@ body { font-size: 16px; }
 .photo-preview { max-width: 96vw; padding: 0; border: 0; background: transparent; }
 .photo-preview::backdrop { background: rgb(0 0 0 / 80%); }
 .photo-preview img { display: block; max-width: 94vw; max-height: 88vh; }
-.photo-preview button { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; background: #fff; font-size: 24px; }
+.photo-preview button { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; background: var(--surface); font-size: 24px; }
 .menu-search .control { display: flex; align-items: center; width: auto; min-height: 40px; color: var(--primary); background: transparent; }
 .menu-matches { display: block; color: var(--muted); font-size: 13px; margin-bottom: 6px; }
 .detail-photo { cursor: zoom-in; }
@@ -1556,7 +1561,7 @@ body { font-size: 16px; }
 .dish-info > :first-child { width: 100%; min-width: 0; }
 .dish .price, .bag-total .price, .mobile-bag-info .price { font-variant-numeric: tabular-nums; }
 .order-page .life-empty { border: 1px dashed var(--line); min-height: 180px; gap: 16px; }
-.order-page .life-empty .life-action { background: var(--primary); color: white; min-width: 128px; }
+.order-page .life-empty .life-action { background: var(--life-fill); color: white; min-width: 128px; }
 .order-page .order-list-card, .order-page .address-card { border-radius: var(--corner-small); }
 .order-page .order-actions { justify-content: space-between; }
 .order-filter { grid-template-columns: auto 1fr; align-items: center; gap: 12px; }
@@ -1627,7 +1632,16 @@ body { font-size: 16px; }
 
 .rating-stars .control[data-filled="true"],
 .rating-stars .control:hover {
-  color: #a75906;
+  color: var(--life-warning);
   border-color: #efbb67;
-  background: #fff7e6;
+  background: var(--life-warning-soft);
+}
+
+/* 宽屏和窄屏都用黑色遮罩衬托白字，保留右侧餐品照片原色。 */
+:root[data-theme="dark"] .hero { background: var(--life-canvas); }
+:root[data-theme="dark"] .hero::before { background: linear-gradient(90deg, #000, #000b 58%, #0003); }
+/* 顾客端的实心按钮由伪元素绘制，禁用时同步处理填充和文字。 */
+:root[data-theme="dark"] .control:disabled {
+  --action-color: var(--life-subtle);
+  color: var(--life-muted) !important;
 }
