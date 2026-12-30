@@ -35,6 +35,8 @@
 
 ### 从开店到配送
 
+![开店审核、可选的外卖开通和本店骑手配送流程](docs/journey.zh-CN.svg)
+
 1. **提交店铺资料。** 商家在[商家注册页](http://127.0.0.1:5175/#/register)创建账号并提交开店申请。平台审核通过后，顾客就能在点评中找到店铺。申请被驳回时，商家可以查看原因、修改后重新提交。
 2. **按需申请外卖。** 店铺公开后，商家在[商家中心](http://127.0.0.1:5175/#/merchant)提交经营说明。平台通过外卖审核后，商家用原账号选择「进入外卖经营」。已有店长和员工仍可从[门店登录页](http://127.0.0.1:5175/#/login)进入。
 3. **安排本店配送。** 店长在「骑手与派单」中为本店员工设置配送范围和接单容量。骑手用员工账号登录骑手端，按提示完成首次改密后上线，只接收本店任务。
@@ -68,7 +70,10 @@ cd ease2k-Life-public
 
 [LifeApplication](backend/life-server/src/main/java/com/ease2k/life/server/LifeApplication.java) 在一个 Spring Boot 进程内装配各业务模块。`8080` 是主入口，`8081` 保留点评兼容入口。两个端口由同一个进程提供。
 
-### 请求从哪里进入
+![五端共用 Life 后端，连接点评库、外卖库、Redis 和可选消息通道](docs/architecture.zh-CN.svg)
+
+<details>
+<summary>请求从哪里进入</summary>
 
 下图以本地开发环境为例，展示各端经过 Vite 代理后的代表性接口。商家后台用商家账号办理入驻，进入外卖经营后使用门店会话。平台、门店和骑手的操作由后端分别校验权限。
 
@@ -110,7 +115,10 @@ flowchart LR
     linkStyle default stroke-width:2px
 ```
 
-### 模块、数据与订单事件
+</details>
+
+<details>
+<summary>模块、数据与订单事件</summary>
 
 `life-server` 负责装配业务模块，`life-common` 提供共享类型和组件。下图按数据访问路径分组。以商家入驻为例，商家账号和公开店铺保存在点评库，外卖申请、员工权限和订单保存在外卖库。
 
@@ -144,6 +152,8 @@ flowchart TB
 
 - **事务边界**由 [PersistenceConfig](backend/life-server/src/main/java/com/ease2k/life/server/PersistenceConfig.java) 配置。两个 MySQL 数据源各自提交本地事务，跨库写入没有统一的原子提交保证。
 - **虚线表示可选的异步投递。** 本地默认用进程内事件发送订单通知。启用消息通道后，订单事务将待投递记录写入外卖库，[OutboxDispatcher](backend/life-takeout/takeout-service/src/main/java/com/ease2k/life/takeout/messaging/OutboxDispatcher.java) 再向已启用的通道投递。RabbitMQ 和 Kafka 可以[独立配置](GUIDE.md#多商户订单消息与补偿)。
+
+</details>
 
 ### 源码导航
 

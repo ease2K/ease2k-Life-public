@@ -35,6 +35,8 @@ Each web app has its own development port. All five connect to the same backend.
 
 ### From a shop listing to the first delivery
 
+![Listing approval, optional delivery setup and store fulfillment](docs/journey.svg)
+
 1. **Submit a listing.** [Register a merchant account](http://127.0.0.1:5175/#/register) and submit the shop details. Once the platform approves the listing, customers can find it on the review site. If the application is rejected, read the feedback, edit the details and resubmit.
 2. **Apply for delivery if needed.** After the listing goes live, open the [merchant center](http://127.0.0.1:5175/#/merchant) and describe your role at the shop. Once approved, use the same account to manage delivery orders. Existing managers and employees can still use [staff sign-in](http://127.0.0.1:5175/#/login).
 3. **Set up store delivery.** The manager selects employees in the dispatch settings and sets their delivery areas and order limits. Riders sign in with their employee accounts, change their initial passwords when prompted and go online. They only receive assignments from their own store.
@@ -68,7 +70,10 @@ Once the apps are ready, open the [sample shop](http://127.0.0.1:5173/shops/25).
 
 [LifeApplication](backend/life-server/src/main/java/com/ease2k/life/server/LifeApplication.java) assembles the backend modules in one Spring Boot process. It serves the main API on port `8080` and keeps port `8081` for compatibility with the review API.
 
-### Request routing
+![Five web apps share one backend, two MySQL databases, Redis and optional messaging](docs/architecture.svg)
+
+<details>
+<summary>Request routing</summary>
 
 The diagram shows representative API routes after the local Vite proxies rewrite requests. The merchant console uses a merchant account for onboarding and a store session for order management. The backend checks platform, store and rider permissions separately.
 
@@ -110,7 +115,10 @@ flowchart LR
     linkStyle default stroke-width:2px
 ```
 
-### Modules, data and order events
+</details>
+
+<details>
+<summary>Modules, data and order events</summary>
 
 `life-server` assembles the business modules, and `life-common` provides shared types and components. The diagram groups modules by data access. For example, merchant accounts and public listings live in the Review database, while delivery applications, staff permissions and orders live in Takeout.
 
@@ -144,6 +152,8 @@ flowchart TB
 
 - **Transaction boundaries** are configured in [PersistenceConfig](backend/life-server/src/main/java/com/ease2k/life/server/PersistenceConfig.java). Each MySQL data source commits its own local transactions. Writes across the two databases do not commit atomically.
 - **Dashed arrows show optional asynchronous delivery.** Local development uses in-process order notifications by default. With messaging enabled, the order transaction writes outbox records to Takeout. [OutboxDispatcher](backend/life-takeout/takeout-service/src/main/java/com/ease2k/life/takeout/messaging/OutboxDispatcher.java) then publishes them to the enabled channels. RabbitMQ and Kafka can be [configured independently](GUIDE.md#多商户订单消息与补偿).
+
+</details>
 
 ### Source map
 

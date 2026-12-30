@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="750" viewBox="0 0 1040 750" role="img" aria-labelledby="title" font-family="Inter, Segoe UI, Arial, PingFang SC, Microsoft YaHei, sans-serif">
+<title id="title">ease2k Life · 系统架构</title>
+<defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#647c98"/></marker></defs>
+<rect x="1" y="1" width="1038" height="748" rx="20" fill="#f8fafc" stroke="#cedbe9" stroke-width="1.6"/>
+<text x="29" y="47" font-size="21" font-weight="750" text-anchor="start" fill="#10254b">五端应用</text>
+<text x="1012" y="47" font-size="17" font-weight="600" text-anchor="end" fill="#38506b">React  ·  Vite  ·  npm workspaces</text>
+<rect x="28" y="70" width="184" height="94" rx="12" fill="#fff" stroke="#b6cce6" stroke-width="1.6"/>
+<rect x="41" y="96" width="42" height="42" rx="11" fill="#e5efff" stroke="none" stroke-width="1.6"/>
+<path transform="translate(50 105)" d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0" fill="none" stroke="#155bc4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="147" y="112" font-size="19" font-weight="650" text-anchor="middle" fill="#10254b">点评网站</text>
+<text x="147" y="139" font-size="17" font-weight="650" text-anchor="middle" fill="#155bc4">5173</text>
+<path d="M120 164v21" fill="none" stroke="#647c98" stroke-width="2.2"/>
+<rect x="228" y="70" width="184" height="94" rx="12" fill="#fff" stroke="#b6cce6" stroke-width="1.6"/>
+<rect x="241" y="96" width="42" height="42" rx="11" fill="#e5efff" stroke="none" stroke-width="1.6"/>
+<path transform="translate(250 105)" d="M4 7h16l1 14H3Z M8 10V6a4 4 0 0 1 8 0v4" fill="none" stroke="#155bc4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="347" y="112" font-size="19" font-weight="650" text-anchor="middle" fill="#10254b">顾客点餐</text>
+<text x="347" y="139" font-size="17" font-weight="650" text-anchor="middle" fill="#155bc4">5174</text>
+<path d="M320 164v21" fill="none" stroke="#647c98" stroke-width="2.2"/>
+<rect x="428" y="70" width="184" height="94" rx="12" fill="#fff" stroke="#b6cce6" stroke-width="1.6"/>
+<rect x="441" y="96" width="42" height="42" rx="11" fill="#e5efff" stroke="none" stroke-width="1.6"/>
+<path transform="translate(450 105)" d="M4 11v10h16V11 M2 8l3-5h14l3 5v1a3.3 3.3 0 0 1-6.6 0 3.4 3.4 0 0 1-6.8 0A3.3 3.3 0 0 1 2 9Z M9 21v-6h6v6" fill="none" stroke="#155bc4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="547" y="112" font-size="19" font-weight="650" text-anchor="middle" fill="#10254b">商家后台</text>
+<text x="547" y="139" font-size="17" font-weight="650" text-anchor="middle" fill="#155bc4">5175</text>
+<path d="M520 164v21" fill="none" stroke="#647c98" stroke-width="2.2"/>
+<rect x="628" y="70" width="184" height="94" rx="12" fill="#fff" stroke="#b6cce6" stroke-width="1.6"/>
+<rect x="641" y="96" width="42" height="42" rx="11" fill="#e5efff" stroke="none" stroke-width="1.6"/>
+<path transform="translate(650 105)" d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z" fill="none" stroke="#155bc4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="747" y="112" font-size="19" font-weight="650" text-anchor="middle" fill="#10254b">平台管理</text>
+<text x="747" y="139" font-size="17" font-weight="650" text-anchor="middle" fill="#155bc4">5176</text>
+<path d="M720 164v21" fill="none" stroke="#647c98" stroke-width="2.2"/>
+<rect x="828" y="70" width="184" height="94" rx="12" fill="#fff" stroke="#b6cce6" stroke-width="1.6"/>
+<rect x="841" y="96" width="42" height="42" rx="11" fill="#e5efff" stroke="none" stroke-width="1.6"/>
+<path transform="translate(850 105)" d="M8 17a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M23 17a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M4.5 17l5-9h6l4 9 M9 8l3 9H5 M15 8l-2-4h4 M6 6h4" fill="none" stroke="#155bc4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="947" y="112" font-size="19" font-weight="650" text-anchor="middle" fill="#10254b">门店骑手</text>
+<text x="947" y="139" font-size="17" font-weight="650" text-anchor="middle" fill="#155bc4">5177</text>
+<path d="M920 164v21" fill="none" stroke="#647c98" stroke-width="2.2"/>
+<path d="M120 185H920" fill="none" stroke="#647c98" stroke-width="2.2"/>
+<path d="M520 185v25" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
+<rect x="28" y="213" width="984" height="65" rx="12" fill="#10254b" stroke="none" stroke-width="1.6"/>
+<path transform="translate(48 233)" d="M8 6l-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18" fill="none" stroke="#80ddff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="86" y="252" font-size="23" font-weight="750" text-anchor="start" fill="white">life-server</text>
+<text x="289" y="251" font-size="18" font-weight="600" text-anchor="start" fill="#c3e2ff">Spring Boot  ·  单进程</text>
+<text x="987" y="251" font-size="18" font-weight="650" text-anchor="end" fill="white">主入口 8080     /     点评兼容 8081</text>
+<path d="M520 278v22" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
+<rect x="28" y="305" width="984" height="193" rx="12" fill="#e9f2ff" stroke="#a3bfe9" stroke-width="1.6"/>
+<text x="49" y="339" font-size="20" font-weight="750" text-anchor="start" fill="#155bc4">业务模块</text>
+<text x="990" y="338" font-size="17" font-weight="600" text-anchor="end" fill="#38506b">life-common   /   共享类型与工具</text>
+<rect x="44" y="357" width="184" height="123" rx="9" fill="white" stroke="#cadcf6" stroke-width="1.6"/>
+<text x="136" y="389" font-size="18" font-weight="750" text-anchor="middle" fill="#155bc4">life-review</text>
+<text x="136" y="425" font-size="17" font-weight="650" text-anchor="middle" fill="#10254b">店铺与笔记</text>
+<text x="136" y="453" font-size="17" font-weight="650" text-anchor="middle" fill="#10254b">收藏与搜索</text>
+<rect x="236" y="357" width="184" height="123" rx="9" fill="white" stroke="#cadcf6" stroke-width="1.6"/>
+<text x="328" y="389" font-size="18" font-weight="750" text-anchor="middle" fill="#155bc4">life-user</text>
+<text x="328" y="425" font-size="17" font-weight="650" text-anchor="middle" fill="#10254b">用户身份</text>
+<text x="328" y="453" font-size="17" font-weight="650" text-anchor="middle" fill="#10254b">跨端登录</text>
+<rect x="428" y="357" width="184" height="123" rx="9" fill="white" stroke="#cadcf6" stroke-width="1.6"/>
+<text x="520" y="389" font-size="18" font-weight="750" text-anchor="middle" fill="#155bc4">life-merchant</text>
+<text x="520" y="425" font-size="17" font-weight="650" text-anchor="middle" fill="#10254b">店铺归属</text>
+<text x="520" y="453" font-size="17" font-weight="650" text-anchor="middle" fill="#10254b">外卖入驻</text>
+<rect x="620" y="357" width="184" height="123" rx="9" fill="white" stroke="#cadcf6" stroke-width="1.6"/>
+<text x="712" y="389" font-size="18" font-weight="750" text-anchor="middle" fill="#155bc4">life-marketing</text>
+<text x="712" y="425" font-size="17" font-weight="650" text-anchor="middle" fill="#10254b">到店券</text>
+<text x="712" y="453" font-size="17" font-weight="650" text-anchor="middle" fill="#10254b">外卖抵扣</text>
+<rect x="812" y="357" width="184" height="123" rx="9" fill="white" stroke="#cadcf6" stroke-width="1.6"/>
+<text x="904" y="389" font-size="18" font-weight="750" text-anchor="middle" fill="#155bc4">life-takeout</text>
+<text x="904" y="425" font-size="17" font-weight="650" text-anchor="middle" fill="#10254b">菜单与库存</text>
+<text x="904" y="453" font-size="17" font-weight="650" text-anchor="middle" fill="#10254b">订单履约</text>
+<path d="M520 498v18H188v17" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
+<path d="M520 516H852v17" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
+<path d="M520 516v17" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
+<rect x="28" y="537" width="320" height="97" rx="12" fill="#e1f6f0" stroke="#82cbbd" stroke-width="1.6"/>
+<path transform="translate(48 557)" d="M3 6a9 3.5 0 1 0 18 0 9 3.5 0 1 0-18 0V18a9 3.5 0 0 0 18 0V6 M3 12a9 3.5 0 0 0 18 0" fill="none" stroke="#006f62" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="84" y="576" font-size="19" font-weight="750" text-anchor="start" fill="#006f62">MySQL  /  点评库</text>
+<text x="188" y="611" font-size="17" font-weight="650" text-anchor="middle" fill="#10254b">商家账号、店铺与到店券</text>
+<rect x="360" y="537" width="320" height="97" rx="12" fill="#e1f6f0" stroke="#82cbbd" stroke-width="1.6"/>
+<path transform="translate(380 557)" d="M2 7l10-5 10 5-10 5Z M2 12l10 5 10-5 M2 17l10 5 10-5" fill="none" stroke="#006f62" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="416" y="576" font-size="19" font-weight="750" text-anchor="start" fill="#006f62">Redis  /  共享缓存</text>
+<text x="520" y="611" font-size="17" font-weight="650" text-anchor="middle" fill="#10254b">会话、热点数据与地理索引</text>
+<rect x="692" y="537" width="320" height="97" rx="12" fill="#e1f6f0" stroke="#82cbbd" stroke-width="1.6"/>
+<path transform="translate(712 557)" d="M3 6a9 3.5 0 1 0 18 0 9 3.5 0 1 0-18 0V18a9 3.5 0 0 0 18 0V6 M3 12a9 3.5 0 0 0 18 0" fill="none" stroke="#006f62" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="748" y="576" font-size="19" font-weight="750" text-anchor="start" fill="#006f62">MySQL  /  外卖库</text>
+<text x="852" y="611" font-size="17" font-weight="650" text-anchor="middle" fill="#10254b">员工、订单、库存与配送</text>
+<path d="M852 634v23" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
+<rect x="28" y="661" width="984" height="64" rx="12" fill="#fff5df" stroke="#dca45d" stroke-width="1.6" stroke-dasharray="6 4"/>
+<path transform="translate(46 681)" d="M2 6h20v13H2Z M2 6l10 8L22 6" fill="none" stroke="#9a480a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="83" y="700" font-size="18" font-weight="750" text-anchor="start" fill="#9a480a">可选消息通道</text>
+<text x="432" y="700" font-size="17" font-weight="650" text-anchor="middle" fill="#10254b">RabbitMQ  ·  订单通知与支付检查</text>
+<text x="834" y="700" font-size="17" font-weight="650" text-anchor="middle" fill="#10254b">Kafka  ·  历史与经营统计</text>
+</svg>
