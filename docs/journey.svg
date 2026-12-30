@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="524" viewBox="0 0 1040 524" role="img" aria-labelledby="title" font-family="Inter, Segoe UI, Arial, PingFang SC, Microsoft YaHei, sans-serif">
+<title id="title">From listing to delivery</title>
+<defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#647c98"/></marker></defs>
+<rect x="1" y="1" width="1038" height="522" rx="20" fill="#f8fafc" stroke="#cedbe9" stroke-width="1.6"/>
+<rect x="28" y="25" width="38" height="28" rx="7" fill="#10254b" stroke="none" stroke-width="1.6"/>
+<text x="47" y="45" font-size="16" font-weight="650" text-anchor="middle" fill="white">01</text>
+<text x="78" y="47" font-size="21" font-weight="750" text-anchor="start" fill="#10254b">Shop listing</text>
+<text x="1012" y="47" font-size="17" font-weight="600" text-anchor="end" fill="#38506b">Approval makes the listing public</text>
+<rect x="28" y="190" width="38" height="28" rx="7" fill="#10254b" stroke="none" stroke-width="1.6"/>
+<text x="47" y="210" font-size="16" font-weight="650" text-anchor="middle" fill="white">02</text>
+<text x="78" y="212" font-size="21" font-weight="750" text-anchor="start" fill="#10254b">Delivery setup</text>
+<text x="1012" y="212" font-size="17" font-weight="600" text-anchor="end" fill="#38506b">Optional · same merchant account</text>
+<rect x="28" y="355" width="38" height="28" rx="7" fill="#10254b" stroke="none" stroke-width="1.6"/>
+<text x="47" y="375" font-size="16" font-weight="650" text-anchor="middle" fill="white">03</text>
+<text x="78" y="377" font-size="21" font-weight="750" text-anchor="start" fill="#10254b">Store delivery</text>
+<text x="1012" y="377" font-size="17" font-weight="600" text-anchor="end" fill="#38506b">Example · automatic assignment</text>
+<rect x="28" y="70" width="216" height="92" rx="12" fill="#fff" stroke="#c7d5e6" stroke-width="1.6"/>
+<rect x="86" y="80" width="100" height="29" rx="14" fill="#e4eeff" stroke="none" stroke-width="1.6"/>
+<text x="136" y="101" font-size="16" font-weight="750" text-anchor="middle" fill="#155bc4">Merchant</text>
+<text x="136" y="139" font-size="18" font-weight="650" text-anchor="middle" fill="#10254b">Register</text>
+<path d="M247 116h32" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
+<rect x="284" y="70" width="216" height="92" rx="12" fill="#fff" stroke="#c7d5e6" stroke-width="1.6"/>
+<rect x="342" y="80" width="100" height="29" rx="14" fill="#e4eeff" stroke="none" stroke-width="1.6"/>
+<text x="392" y="101" font-size="16" font-weight="750" text-anchor="middle" fill="#155bc4">Merchant</text>
+<text x="392" y="139" font-size="18" font-weight="650" text-anchor="middle" fill="#10254b">Submit listing</text>
+<path d="M503 116h32" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
+<rect x="540" y="70" width="216" height="92" rx="12" fill="#fff" stroke="#c7d5e6" stroke-width="1.6"/>
+<rect x="598" y="80" width="100" height="29" rx="14" fill="#f0eaff" stroke="none" stroke-width="1.6"/>
+<text x="648" y="101" font-size="16" font-weight="750" text-anchor="middle" fill="#6842ad">Platform</text>
+<text x="648" y="139" font-size="18" font-weight="650" text-anchor="middle" fill="#10254b">Approve listing</text>
+<path d="M759 116h32" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
+<rect x="796" y="70" width="216" height="92" rx="12" fill="#fff" stroke="#c7d5e6" stroke-width="1.6"/>
+<rect x="854" y="80" width="100" height="29" rx="14" fill="#dcf6ef" stroke="none" stroke-width="1.6"/>
+<text x="904" y="101" font-size="16" font-weight="750" text-anchor="middle" fill="#006f62">Customer</text>
+<text x="904" y="139" font-size="18" font-weight="650" text-anchor="middle" fill="#10254b">Find the shop</text>
+<rect x="28" y="235" width="216" height="92" rx="12" fill="#fff" stroke="#c7d5e6" stroke-width="1.6"/>
+<rect x="86" y="245" width="100" height="29" rx="14" fill="#e4eeff" stroke="none" stroke-width="1.6"/>
+<text x="136" y="266" font-size="16" font-weight="750" text-anchor="middle" fill="#155bc4">Merchant</text>
+<text x="136" y="304" font-size="18" font-weight="650" text-anchor="middle" fill="#10254b">Apply for delivery</text>
+<path d="M247 281h32" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
+<rect x="284" y="235" width="216" height="92" rx="12" fill="#fff" stroke="#c7d5e6" stroke-width="1.6"/>
+<rect x="342" y="245" width="100" height="29" rx="14" fill="#f0eaff" stroke="none" stroke-width="1.6"/>
+<text x="392" y="266" font-size="16" font-weight="750" text-anchor="middle" fill="#6842ad">Platform</text>
+<text x="392" y="304" font-size="18" font-weight="650" text-anchor="middle" fill="#10254b">Verify operator</text>
+<path d="M503 281h32" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
+<rect x="540" y="235" width="216" height="92" rx="12" fill="#fff" stroke="#c7d5e6" stroke-width="1.6"/>
+<rect x="598" y="245" width="100" height="29" rx="14" fill="#e4eeff" stroke="none" stroke-width="1.6"/>
+<text x="648" y="266" font-size="16" font-weight="750" text-anchor="middle" fill="#155bc4">Merchant</text>
+<text x="648" y="304" font-size="18" font-weight="650" text-anchor="middle" fill="#10254b">Set menu and stock</text>
+<path d="M759 281h32" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
+<rect x="796" y="235" width="216" height="92" rx="12" fill="#fff" stroke="#c7d5e6" stroke-width="1.6"/>
+<rect x="854" y="245" width="100" height="29" rx="14" fill="#e4eeff" stroke="none" stroke-width="1.6"/>
+<text x="904" y="266" font-size="16" font-weight="750" text-anchor="middle" fill="#155bc4">Merchant</text>
+<text x="904" y="304" font-size="18" font-weight="650" text-anchor="middle" fill="#10254b">Open the store</text>
+<rect x="28" y="400" width="216" height="92" rx="12" fill="#fff" stroke="#c7d5e6" stroke-width="1.6"/>
+<rect x="86" y="410" width="100" height="29" rx="14" fill="#dcf6ef" stroke="none" stroke-width="1.6"/>
+<text x="136" y="431" font-size="16" font-weight="750" text-anchor="middle" fill="#006f62">Customer</text>
+<text x="136" y="469" font-size="18" font-weight="650" text-anchor="middle" fill="#10254b">Order and pay</text>
+<path d="M247 446h32" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
+<rect x="284" y="400" width="216" height="92" rx="12" fill="#fff" stroke="#c7d5e6" stroke-width="1.6"/>
+<rect x="342" y="410" width="100" height="29" rx="14" fill="#e4eeff" stroke="none" stroke-width="1.6"/>
+<text x="392" y="431" font-size="16" font-weight="750" text-anchor="middle" fill="#155bc4">Store</text>
+<text x="392" y="469" font-size="18" font-weight="650" text-anchor="middle" fill="#10254b">Accept and prepare</text>
+<path d="M503 446h32" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
+<rect x="540" y="400" width="216" height="92" rx="12" fill="#fff" stroke="#c7d5e6" stroke-width="1.6"/>
+<rect x="598" y="410" width="100" height="29" rx="14" fill="#e5ebf3" stroke="none" stroke-width="1.6"/>
+<text x="648" y="431" font-size="16" font-weight="750" text-anchor="middle" fill="#38506b">System</text>
+<text x="648" y="469" font-size="18" font-weight="650" text-anchor="middle" fill="#10254b">Assign a rider</text>
+<path d="M759 446h32" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
+<rect x="796" y="400" width="216" height="92" rx="12" fill="#fff" stroke="#c7d5e6" stroke-width="1.6"/>
+<rect x="854" y="410" width="100" height="29" rx="14" fill="#fff1d6" stroke="none" stroke-width="1.6"/>
+<text x="904" y="431" font-size="16" font-weight="750" text-anchor="middle" fill="#9a480a">Rider</text>
+<text x="904" y="469" font-size="18" font-weight="650" text-anchor="middle" fill="#10254b">Accept, pick up, deliver</text>
+</svg>
