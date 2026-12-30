@@ -4,7 +4,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-  <p>A local lifestyle platform for reviews, in-store offers and multi-store food delivery.</p>
+  <p>Local reviews, merchant onboarding and store delivery</p>
 
 [![Build and integration tests](https://github.com/ease2K/ease2k-Life-public/actions/workflows/ci.yml/badge.svg)](https://github.com/ease2K/ease2k-Life-public/actions/workflows/ci.yml)
 ![Java 21](https://img.shields.io/badge/Java-21-ED8B00)
@@ -13,137 +13,165 @@
 ![Vite](https://img.shields.io/badge/Vite-646CFF)
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE.md)
 
-[Overview](#overview) · [Run locally](#run-locally) · [Architecture](#architecture) · [Development and tests](#development-and-tests) · [Changelog](CHANGELOG.md)
+[Apps](#apps) · [Run locally](#run-locally) · [Project structure](#project-structure) · [Development and testing](#development-and-testing) · [Changelog](CHANGELOG.md)
 
 </div>
 
-Life merchants and shops are the business entities in ease2k-Life. Merchants create and maintain their Life shop profiles with a Life account. Takeout is an optional service that requires a separate application and platform approval before delivery operations become available.
+Customers use the review site to find nearby shops, read local recommendations, save favorites and claim in-store vouchers. When a shop offers delivery, customers can open its menu, place an order, track delivery and request a refund without signing in again.
 
-## Overview
+**Shop listings and delivery have separate approval steps.** Once a listing is approved, the merchant can manage its public details. Merchants who want to accept delivery orders can apply later with the same account.
 
-| User | Features | App |
-| --- | --- | --- |
-| Customer | Browse by city and category, search and filter, personalized recommendations, reviews and comments, follows, saved-store groups, browsing history, check-in calendar, avatar and profile settings | [Review website](frontend/apps/review-web/) |
-| Customer | Browse menus, manage addresses and carts, use delivery vouchers, place and pay for orders, track delivery, review purchases and request refunds or platform review | [Ordering H5](frontend/apps/takeout-app/) |
-| Life merchants | Create and maintain Life shop profiles, then apply separately for Takeout service | [Review website](frontend/apps/review-web/) |
-| Store managers and staff | Menus, inventory, orders, delivery, staff permissions, reports and audit logs for takeout-enabled stores | [Merchant Console](frontend/apps/merchant-web/) |
-| Platform administrators | Life review shop details, categories and regions, takeout applications, user and content moderation, in-store vouchers and platform analytics | [Platform Management Console](frontend/apps/review-admin/) |
+## Apps
 
-Merchants manage Life shop profiles from the merchant area in the review website. They can apply for Takeout separately from a shop page. Platform approval creates the Takeout store-manager account. Carts, inventory, orders and operating metrics are isolated by merchant. The repository also includes local development tools, database setup materials, OpenAPI specifications, and container verification and deployment guides.
+Each web app has its own development port. All five connect to the same backend.
 
-Merchants register on 5175 and use the same account to run their store after Takeout approval. Platform staff handle shop applications, Takeout approvals, moderation and operations on 5176. Store riders sign in on 5177 with their employee accounts.
+| App | Local port | What you can do | Source |
+| --- | --- | --- | --- |
+| Review site | [5173](http://127.0.0.1:5173/) | Find shops, publish posts and comments, manage favorites and browsing history, claim in-store vouchers | [review-web](frontend/apps/review-web/) |
+| Mobile ordering | [5174](http://127.0.0.1:5174/) | Browse menus, apply delivery coupons, place and track orders, leave reviews and request refunds | [takeout-app](frontend/apps/takeout-app/) |
+| Merchant console | [5175](http://127.0.0.1:5175/) | Register a shop, edit its listing, apply for delivery and manage menus, stock, orders and staff | [merchant-web](frontend/apps/merchant-web/) |
+| Platform console | [5176](http://127.0.0.1:5176/) | Review shop and delivery applications, moderate content, manage vouchers, resolve appeals and view analytics | [review-admin](frontend/apps/review-admin/) |
+| Rider app | [5177](http://127.0.0.1:5177/) | Go online, accept assignments and confirm pickup and delivery for your store | [rider-app](frontend/apps/rider-app/) |
+
+### From a shop listing to the first delivery
+
+1. **Submit a listing.** [Register a merchant account](http://127.0.0.1:5175/#/register) and submit the shop details. Once the platform approves the listing, customers can find it on the review site. If the application is rejected, read the feedback, edit the details and resubmit.
+2. **Apply for delivery if needed.** After the listing goes live, open the [merchant center](http://127.0.0.1:5175/#/merchant) and describe your role at the shop. Once approved, use the same account to manage delivery orders. Existing managers and employees can still use [staff sign-in](http://127.0.0.1:5175/#/login).
+3. **Set up store delivery.** The manager selects employees in the dispatch settings and sets their delivery areas and order limits. Riders sign in with their employee accounts, change their initial passwords when prompted and go online. They only receive assignments from their own store.
 
 ## Run locally
 
-### Requirements
-
-- JDK 21 and Maven 3.9
-- Node.js 22.12+ and npm
-- Python 3.9+
-- MySQL 8+ and Redis for the local application
-
-The following commands are for macOS or Linux. Clone the public repository and prepare local configuration:
+On macOS or Linux, install JDK 21, Maven 3.9, Node.js 22.12 or later, npm and Python 3.9 or later. Clone the public repository below or start in the root of your existing checkout.
 
 ```sh
 git clone https://github.com/ease2K/ease2k-Life-public.git
 cd ease2k-Life-public
-cp .env.example .env
 ```
 
-To check the code without creating application databases, run:
+**To check the code**, run `./start.command check`. This does not require application databases. To run the full platform, follow these steps.
+
+1. Start MySQL 8 on port `3306` and Redis on port `6379`. Reserve Redis database 9 for this project.
+2. For a new setup, copy `.env.example` to `.env` and set `MYSQL_USER`, `MYSQL_PASSWORD` and `REDIS_PASSWORD`. For email verification codes, configure a mail service as described in the [local setup guide](GUIDE.md#本地启动) (Chinese).
+3. Follow the [database setup guide](GUIDE.md#首次准备本地库) to initialize `ease2k_life_review` and `ease2k_life_takeout` in order, then create the platform administrator. The account creation script requires `mysql` and `htpasswd` and saves the initial credentials locally in `.life/platform-admin.txt`.
+4. Run the following commands from the repository root. The first checks ports and configuration. The second starts the backend and all five web apps.
 
 ```sh
-./start.command check
-```
-
-For a local app, follow the [first-time database setup](GUIDE.md#首次准备本地库) to create two new local databases, then start MySQL and Redis. Set `MYSQL_USER`, `MYSQL_PASSWORD` and `REDIS_PASSWORD` in `.env`, and launch the project:
-
-```sh
+./start.command doctor
 ./start.command
 ```
 
-Initialization SQL is for new empty databases. Do not replay it against existing application data. Email-code login also requires an email service. The startup script does not initialize databases or change store opening status.
+Once the apps are ready, open the [sample shop](http://127.0.0.1:5173/shops/25). Use `127.0.0.1` consistently across apps to avoid session issues when switching between it and `localhost`. Press `Ctrl+C` to stop the services started by the launcher.
 
-| App | Local URL |
-| --- | --- |
-| Review website | [http://127.0.0.1:5173](http://127.0.0.1:5173) |
-| Customer ordering H5 | [http://127.0.0.1:5174](http://127.0.0.1:5174) |
-| Merchant Console (5175) | [http://127.0.0.1:5175](http://127.0.0.1:5175) |
-| Platform Management Console (5176) | [http://127.0.0.1:5176](http://127.0.0.1:5176) |
-| Store Rider H5 (5177) | [http://127.0.0.1:5177](http://127.0.0.1:5177) |
+> **Back up existing databases before upgrading.** Initialization scripts are for empty databases only. Check which migrations have already run, especially those for shop ownership, listing applications, merchant accounts and shop names. The launcher does not migrate databases or open stores for business.
 
-Use `127.0.0.1` consistently across local apps to avoid cross-app login issues from mixing it with `localhost`. Opening the ordering H5 from the review website carries the customer's session. Use [merchant registration](http://127.0.0.1:5175/#/register) to open a shop. Existing managers and staff use [staff sign-in](http://127.0.0.1:5175/#/login). The [developer guide](GUIDE.md) covers the full flow, local account setup and database details.
+## Project structure
 
-## Architecture
+[LifeApplication](backend/life-server/src/main/java/com/ease2k/life/server/LifeApplication.java) assembles the backend modules in one Spring Boot process. It serves the main API on port `8080` and keeps port `8081` for compatibility with the review API.
 
-[`LifeApplication`](backend/life-server/src/main/java/com/ease2k/life/server/LifeApplication.java) assembles Review, Takeout, User, Merchant and Marketing in one Spring Boot process. All five web apps call this application. Review reads takeout opening status through an in-process service call.
+### Request routing
 
-Data access follows Mapper and service bindings rather than Maven module boundaries. Review mappers use the review database. Takeout mappers and the default `JdbcTemplate` use the takeout database. User, Merchant and Marketing contain cross-domain data access and may use both databases. Each database has its own local transaction manager, so cross-database operations do not have atomic commit guarantees. The business domains share Redis.
+The diagram shows representative API routes after the local Vite proxies rewrite requests. The merchant console uses a merchant account for onboarding and a store session for order management. The backend checks platform, store and rider permissions separately.
 
 ```mermaid
 flowchart LR
-    subgraph CLIENTS[Browser apps]
-        RW[Review website]
-        H5[Ordering H5]
-        MW[Merchant Console]
-        RA[Platform Management Console]
+    subgraph Apps["Apps · local ports"]
+        R["Reviews · 5173"]
+        T["Ordering · 5174"]
+        M["Merchants · 5175"]
+        P["Platform · 5176"]
+        D["Riders · 5177"]
     end
-
-    subgraph APP[LifeApplication · Spring Boot monolith]
-        R[Review module]
-        T[Takeout module]
-        U[User module]
-        M[Merchant module]
-        K[Marketing module]
-        R -. reads opening status .-> T
+    subgraph App["life-server · Spring Boot"]
+        RA["8081 · /shop, /blog"]
+        TA["8080 · /user"]
+        MA["8080 · /merchant-api"]
+        SA["8080 · /admin"]
+        PA["8080 · /admin/platform"]
+        DA["8080 · /admin/dispatch"]
+        Catalog["Listings and posts"]
+        Cart["Menus, carts and checkout"]
+        Join["Registration and listings"]
+        Store["Stock, orders and dispatch"]
+        Audit["Listing, delivery and content reviews"]
+        Task["Acceptance, pickup and delivery"]
     end
-
-    RW --> APP
-    H5 --> APP
-    MW --> APP
-    RA --> APP
-
-    R --> RDS[Review data source and local transactions]
-    T --> TDS[Takeout data source and local transactions]
-    U --> RDS
-    U --> TDS
-    M --> RDS
-    M --> TDS
-    K --> RDS
-    K --> TDS
-    RDS --> RDB[(Review MySQL)]
-    TDS --> TDB[(Takeout MySQL)]
-    APP --> CACHE[(Shared Redis)]
+    R --> RA --> Catalog
+    T --> TA --> Cart
+    M --> MA --> Join
+    M --> SA --> Store
+    P --> PA --> Audit
+    D --> DA --> Task
+    classDef client fill:#e0f2fe,stroke:#0284c7,color:#0f172a,font-size:16px,font-weight:600
+    classDef route fill:#f1f5f9,stroke:#64748b,color:#020617,font-size:16px,font-weight:600
+    classDef feature fill:#dcfce7,stroke:#16a34a,color:#052e16,font-size:16px,font-weight:600
+    class R,T,M,P,D client
+    class RA,TA,MA,SA,PA,DA route
+    class Catalog,Cart,Join,Store,Audit,Task feature
+    linkStyle default stroke-width:2px
 ```
 
-Backend code lives in `backend/`. The five web apps are in `frontend/apps/`, with shared packages in `frontend/packages/`. Database definitions and migrations are in `database/`, development and test scripts in `scripts/`, and deployment verification docs in `deploy/`. See the [data ownership notes](docs/architecture/data-ownership.md) for details.
+### Modules, data and order events
 
-## Development and tests
+`life-server` assembles the business modules, and `life-common` provides shared types and components. The diagram groups modules by data access. For example, merchant accounts and public listings live in the Review database, while delivery applications, staff permissions and orders live in Takeout.
 
-From the repository root, `./start.command check` runs Maven verification, project script checks, frontend tests and builds all five web apps. It requires JDK, Maven, Node.js, npm and Python, but does not require application databases to be running.
-
-[GitHub Actions](.github/workflows/ci.yml) also runs the build and integration checks.
-
-Maven tests can also be run separately:
-
-```sh
-mvn test
+```mermaid
+flowchart TB
+    Review["life-review<br/>Listings and posts"]
+    Shared["life-user · life-merchant<br/>life-marketing<br/>Identity, merchants and offers"]
+    Takeout["life-takeout<br/>Orders and stock"]
+    Review --> RM["reviewSessions<br/>reviewTransactionManager"]
+    Shared --> RM
+    Review --> Cache[("Shared Redis<br/>Sessions and cache")]
+    Shared --> Cache
+    Takeout --> Cache
+    Shared --> TM["takeoutSessions<br/>JdbcTemplate<br/>transactionManager"]
+    Takeout --> TM
+    RM --> RDB[("Review MySQL<br/>Accounts and shops<br/>Posts and vouchers")]
+    TM --> TDB[("Takeout MySQL<br/>Stores and staff<br/>Orders and deliveries")]
+    TDB -.-> Outbox["message_outbox<br/>Dispatch and retries"]
+    Outbox -.-> Rabbit["RabbitMQ<br/>Notifications and payment timeouts"]
+    Outbox -.-> Kafka["Kafka<br/>Order history and store metrics"]
+    classDef persistence fill:#f1f5f9,stroke:#64748b,color:#020617,font-size:16px,font-weight:600
+    class RM,TM persistence
+    classDef module fill:#e0f2fe,stroke:#0284c7,color:#0f172a,font-size:16px,font-weight:600
+    classDef database fill:#dcfce7,stroke:#16a34a,color:#052e16,font-size:16px,font-weight:600
+    classDef messaging fill:#fef3c7,stroke:#d97706,color:#451a03,font-size:16px,font-weight:600
+    class Review,Shared,Takeout module
+    class RDB,TDB,Cache database
+    class Outbox,Rabbit,Kafka messaging
+    linkStyle default stroke-width:2px
 ```
 
-Redis cache checks and isolated integration tests are documented under [maintenance and verification](GUIDE.md#维护和验证). The integration checks require local MySQL, Redis and `htpasswd`, and start temporary services. Do not point test configuration at business instances.
+- **Transaction boundaries** are configured in [PersistenceConfig](backend/life-server/src/main/java/com/ease2k/life/server/PersistenceConfig.java). Each MySQL data source commits its own local transactions. Writes across the two databases do not commit atomically.
+- **Dashed arrows show optional asynchronous delivery.** Local development uses in-process order notifications by default. With messaging enabled, the order transaction writes outbox records to Takeout. [OutboxDispatcher](backend/life-takeout/takeout-service/src/main/java/com/ease2k/life/takeout/messaging/OutboxDispatcher.java) then publishes them to the enabled channels. RabbitMQ and Kafka can be [configured independently](GUIDE.md#多商户订单消息与补偿).
 
-API specifications:
+### Source map
 
-- [Review API](backend/life-review/api/ease2k-review.openapi.yaml)
-- [Customer takeout API](backend/life-takeout/api/user.openapi.yaml)
-- [Merchant takeout API](backend/life-takeout/api/admin.openapi.yaml)
+| Directory | Responsibilities |
+| --- | --- |
+| [backend/life-server](backend/life-server/) | Application entry point, module wiring, data sources and integration tests |
+| [life-review](backend/life-review/) · [life-takeout](backend/life-takeout/) | Shop listings and community content, menus and order fulfillment |
+| [life-user](backend/life-user/) · [life-merchant](backend/life-merchant/) · [life-marketing](backend/life-marketing/) | User identity, merchant and shop relationships, vouchers and campaigns |
+| [life-common](backend/life-common/) | Shared backend types and utilities |
+| [frontend/apps](frontend/apps/) · [frontend/packages](frontend/packages/) | Five apps in npm workspaces and shared themes, API clients, types and utilities |
+| [database/review](database/review/) · [database/takeout](database/takeout/) · [database/life](database/life/) | Base schemas for Review and Takeout, plus Life extensions applied to the Takeout database |
+| [scripts](scripts/) | Local launcher, account setup, integration tests and reconciliation tools |
 
-## Documentation
 
-- [Developer guide](GUIDE.md) for local configuration, first-time database setup, admin consoles, single sign-on and verification
-- [Changelog](CHANGELOG.md) for updates by date and audience. Once running, it is also available at `/changelog` on the review website.
-- [Deployment and container verification](deploy/README.md)
-- [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security policy](SECURITY.md)
+## Development and testing
+
+| Run from the repository root | Purpose |
+| --- | --- |
+| `./start.command check` | Run Maven verification, script and frontend tests, and all five web builds |
+| `./start.command backend` | Start the backend only |
+| `./start.command frontend` | Start the five web apps only. API requests still need a running backend |
+| `python3 scripts/check_monolith.py` | Test merchant onboarding, access control, orders and inventory with temporary MySQL and Redis instances |
+| `python3 scripts/check_monolith.py --voucher-trade` | Test in-store voucher purchases, redemption and stock recovery |
+
+The isolated tests require `mysqld`, `mysql`, `redis-server` and `htpasswd` on your path. See the [verification guide](GUIDE.md#维护和验证) and the [public CI workflow](.github/workflows/ci.yml) for more scenarios.
+
+- **API specifications** · [Review](backend/life-review/api/ease2k-review.openapi.yaml) · [Customer ordering](backend/life-takeout/api/user.openapi.yaml) · [Merchant operations](backend/life-takeout/api/admin.openapi.yaml)
+- **Project resources** · [Developer guide (Chinese)](GUIDE.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security policy](SECURITY.md)
 
 ## License
 

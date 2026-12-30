@@ -4,7 +4,7 @@
 
 [English](README.md) | **简体中文**
 
-  <p>连接本地生活点评、到店优惠与多门店外卖的一体化平台</p>
+  <p>本地生活点评、商家入驻与门店自配送</p>
 
 [![构建与集成测试](https://github.com/ease2K/ease2k-Life-public/actions/workflows/ci.yml/badge.svg)](https://github.com/ease2K/ease2k-Life-public/actions/workflows/ci.yml)
 ![Java 21](https://img.shields.io/badge/Java-21-ED8B00)
@@ -13,137 +13,165 @@
 ![Vite](https://img.shields.io/badge/Vite-646CFF)
 [![许可证：MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE.md)
 
-[项目概览](#项目概览) · [本地启动](#本地启动) · [架构](#架构) · [开发与测试](#开发与测试) · [更新日志](CHANGELOG.md)
+[五端入口](#五端入口) · [本地启动](#本地启动) · [工程结构](#工程结构) · [开发与验证](#开发与验证) · [更新日志](CHANGELOG.md)
 
 </div>
 
-ease2k-Life 以 Life 商户和店铺为经营主体，商户可在 Life 中创建并维护店铺资料。Takeout 外卖是店铺可选服务，商户单独提交申请，平台审核通过后再开通外卖经营和管理能力。
+顾客可以在点评网站找店、看探店笔记、收藏店铺和领取到店券。支持外卖的店铺还提供点餐入口，顾客可以沿用点评登录状态，在手机网页上选餐、下单、跟踪配送和申请售后。
 
-## 项目概览
+**开店与开通外卖分两次审核。** 只想在点评展示店铺的商家，完成开店审核后就可以维护公开资料。需要接单时，再用同一商家账号申请外卖。
 
-| 使用者 | 功能 | 应用 |
-| --- | --- | --- |
-| 顾客 | 城市与分类找店、搜索筛选、个性化推荐、探店笔记与评论、关注、收藏分组、浏览历史、签到日历、账户头像与昵称设置 | [点评网站](frontend/apps/review-web/) |
-| 顾客 | 浏览菜单、管理地址和购物袋、使用外卖券、下单支付、查看配送、评价订单、申请退款或平台介入 | [点餐 H5](frontend/apps/takeout-app/) |
-| Life 商户 | 创建和维护自己的 Life 店铺资料，可单独申请 Takeout 服务 | [点评网站](frontend/apps/review-web/) |
-| 店长与员工 | 管理已开通门店的外卖菜单、库存、订单、配送、员工权限、报表与操作日志 | [商家后台](frontend/apps/merchant-web/) |
-| 平台管理员 | 管理 Life 点评商铺资料、分类和区域，审核外卖入驻，治理用户与探店内容，运营到店券并查看平台分析 | [平台管理后台](frontend/apps/review-admin/) |
+## 五端入口
 
-平台按商户隔离购物袋、库存、订单和经营数据。Life 店铺资料与 Takeout 开通状态相互独立。商户从店铺详情页提交外卖申请，平台审核通过后创建店长账号。项目还包含本地启动脚本、数据库初始化材料、OpenAPI 文件、容器验收与部署说明。
+启动本地服务后，按角色选择入口。五个应用共用一个后端，各自有独立的页面和开发端口。
 
-商家在 5175 注册开店，外卖审核通过后用同一账号进入本店经营。平台在 5176 统一处理新店、外卖、内容和运营管理。门店骑手在 5177 使用本店员工账号配送。
+| 应用 | 本地入口 | 主要操作 | 源码 |
+| --- | --- | --- | --- |
+| 点评网站 | [5173](http://127.0.0.1:5173/) | 搜索附近店铺、发布笔记和评论、管理收藏与足迹、领取到店券 | [review-web](frontend/apps/review-web/) |
+| 顾客点餐 H5 | [5174](http://127.0.0.1:5174/) | 浏览菜单、使用外卖券、下单、查看配送进度、评价和退款 | [takeout-app](frontend/apps/takeout-app/) |
+| 商家后台 | [5175](http://127.0.0.1:5175/) | 注册开店、维护资料、申请外卖、管理菜单、库存、订单和员工 | [merchant-web](frontend/apps/merchant-web/) |
+| 平台管理后台 | [5176](http://127.0.0.1:5176/) | 审核店铺和外卖申请、管理内容与到店券、处理申诉、查看经营数据 | [review-admin](frontend/apps/review-admin/) |
+| 门店骑手 H5 | [5177](http://127.0.0.1:5177/) | 上线接单、确认取餐和送达，查看本店配送任务 | [rider-app](frontend/apps/rider-app/) |
+
+### 从开店到配送
+
+1. **提交店铺资料。** 商家在[商家注册页](http://127.0.0.1:5175/#/register)创建账号并提交开店申请。平台审核通过后，顾客就能在点评中找到店铺。申请被驳回时，商家可以查看原因、修改后重新提交。
+2. **按需申请外卖。** 店铺公开后，商家在[商家中心](http://127.0.0.1:5175/#/merchant)提交经营说明。平台通过外卖审核后，商家用原账号选择「进入外卖经营」。已有店长和员工仍可从[门店登录页](http://127.0.0.1:5175/#/login)进入。
+3. **安排本店配送。** 店长在「骑手与派单」中为本店员工设置配送范围和接单容量。骑手用员工账号登录骑手端，按提示完成首次改密后上线，只接收本店任务。
 
 ## 本地启动
 
-### 环境要求
-
-- JDK 21 和 Maven 3.9
-- Node.js 22.12+ 与 npm
-- Python 3.9+
-- 本地体验需要 MySQL 8+ 和 Redis
-
-以下命令适用于 macOS 或 Linux。获取公开代码并准备本地配置：
+在 macOS 或 Linux 上准备 JDK 21、Maven 3.9、Node.js 22.12 及以上版本、npm 和 Python 3.9 及以上版本。以下命令从公开仓库开始，已有源码时直接进入仓库根目录。
 
 ```sh
 git clone https://github.com/ease2K/ease2k-Life-public.git
 cd ease2k-Life-public
-cp .env.example .env
 ```
 
-仅检查代码时运行统一检查。此模式无需创建业务数据库：
+**只想检查代码**时，运行 `./start.command check` 即可，无需创建业务库。要体验完整流程，请继续以下步骤。
+
+1. 启动 MySQL 8（`3306`）和 Redis（`6379`），为本地项目预留 Redis 9 号库。
+2. 首次配置时复制 `.env.example` 为 `.env`，填写 `MYSQL_USER`、`MYSQL_PASSWORD` 和 `REDIS_PASSWORD`。如需邮箱验证码登录，另按[本地配置说明](GUIDE.md#本地启动)设置邮件服务。
+3. 按[首次建库指南](GUIDE.md#首次准备本地库)依次初始化 `ease2k_life_review` 和 `ease2k_life_takeout`，再创建平台管理员。创建账号需要 `mysql` 和 `htpasswd`，初始登录资料保存在本机 `.life/platform-admin.txt`。
+4. 在仓库根目录执行以下命令。第一条检查端口与配置项，第二条启动后端和五个前端。
 
 ```sh
-./start.command check
-```
-
-本地体验需要先按[首次建库指南](GUIDE.md#首次准备本地库)创建两个全新的本地业务库，并启动 MySQL 和 Redis。然后在 `.env` 设置 `MYSQL_USER`、`MYSQL_PASSWORD` 和 `REDIS_PASSWORD`，再运行：
-
-```sh
+./start.command doctor
 ./start.command
 ```
 
-初始化 SQL 仅适用于新建空库，请勿对已有业务库重放。邮箱验证码登录还需配置邮件服务。启动脚本不会替你初始化数据库或改变门店营业状态。
+服务就绪后，打开[示例店铺](http://127.0.0.1:5173/shops/25)。跨端体验时统一使用 `127.0.0.1`，避免与 `localhost` 混用。按 `Ctrl+C` 停止本次启动的服务。
 
-| 应用 | 本地地址 |
-| --- | --- |
-| 点评网站 | [http://127.0.0.1:5173](http://127.0.0.1:5173) |
-| 顾客点餐 H5 | [http://127.0.0.1:5174](http://127.0.0.1:5174) |
-| 商家后台（5175） | [http://127.0.0.1:5175](http://127.0.0.1:5175) |
-| 平台管理后台（5176） | [http://127.0.0.1:5176](http://127.0.0.1:5176) |
-| 门店骑手端（5177） | [http://127.0.0.1:5177](http://127.0.0.1:5177) |
+> **已有数据库请先备份。** 初始化脚本仅用于空库。升级时按指南核对已执行的迁移，尤其是店铺归属、开店申请、商家账号和店名占用表。启动脚本不会自动迁移数据库或将门店设为营业中。
 
-建议使用 `127.0.0.1` 访问所有本地应用，避免和 `localhost` 混用影响跨端登录。顾客从点评网站进入点餐 H5 时会携带登录状态。选择「商家入驻」进入[商家注册](http://127.0.0.1:5175/#/register)。历史店长和员工从[原店长与员工登录](http://127.0.0.1:5175/#/login)进入。体验流程、测试账号准备和数据库说明见[开发指南](GUIDE.md)。
+## 工程结构
 
-## 架构
+[LifeApplication](backend/life-server/src/main/java/com/ease2k/life/server/LifeApplication.java) 在一个 Spring Boot 进程内装配各业务模块。`8080` 是主入口，`8081` 保留点评兼容入口。两个端口由同一个进程提供。
 
-后端由 [LifeApplication](backend/life-server/src/main/java/com/ease2k/life/server/LifeApplication.java) 在同一个 Spring Boot 进程中装配点评、外卖、用户、商家和营销模块。五个网页都调用该应用。点评模块读取外卖营业状态时在进程内调用外卖服务。
+### 请求从哪里进入
 
-数据访问按 Mapper 和服务绑定到数据源，不能简单按 Maven 模块划分。点评 Mapper 使用点评库；外卖 Mapper 与默认 `JdbcTemplate` 使用外卖库。用户、商家和营销模块包含跨域的数据访问，可能同时读取或写入两套业务库。各库使用自己的本地事务管理器，跨库操作不具备原子提交保证。两个业务域共享 Redis。
+下图以本地开发环境为例，展示各端经过 Vite 代理后的代表性接口。商家后台用商家账号办理入驻，进入外卖经营后使用门店会话。平台、门店和骑手的操作由后端分别校验权限。
 
 ```mermaid
 flowchart LR
-    subgraph CLIENTS[浏览器端]
-        RW[点评网站]
-        H5[点餐 H5]
-        MW[商家后台]
-        RA[平台管理后台]
+    subgraph Apps["五端 · 本地端口"]
+        R["点评网站 · 5173"]
+        T["顾客点餐 · 5174"]
+        M["商家后台 · 5175"]
+        P["平台后台 · 5176"]
+        D["门店骑手 · 5177"]
     end
-
-    subgraph APP[LifeApplication · 单体 Spring Boot 进程]
-        R[点评模块]
-        T[外卖模块]
-        U[用户模块]
-        M[商家模块]
-        K[营销模块]
-        R -. 查询营业状态 .-> T
+    subgraph App["life-server · Spring Boot"]
+        RA["8081 · /shop, /blog"]
+        TA["8080 · /user"]
+        MA["8080 · /merchant-api"]
+        SA["8080 · /admin"]
+        PA["8080 · /admin/platform"]
+        DA["8080 · /admin/dispatch"]
+        Catalog["店铺查询与社区内容"]
+        Cart["菜单、购物车与下单"]
+        Join["商家注册与开店申请"]
+        Store["门店库存、订单与派单"]
+        Audit["开店、外卖与内容审核"]
+        Task["接单、取餐与送达"]
     end
-
-    RW --> APP
-    H5 --> APP
-    MW --> APP
-    RA --> APP
-
-    R --> RDS[点评数据源与本地事务]
-    T --> TDS[外卖数据源与本地事务]
-    U --> RDS
-    U --> TDS
-    M --> RDS
-    M --> TDS
-    K --> RDS
-    K --> TDS
-    RDS --> RDB[(点评 MySQL)]
-    TDS --> TDB[(外卖 MySQL)]
-    APP --> CACHE[(共享 Redis)]
+    R --> RA --> Catalog
+    T --> TA --> Cart
+    M --> MA --> Join
+    M --> SA --> Store
+    P --> PA --> Audit
+    D --> DA --> Task
+    classDef client fill:#e0f2fe,stroke:#0284c7,color:#0f172a,font-size:16px,font-weight:600
+    classDef route fill:#f1f5f9,stroke:#64748b,color:#020617,font-size:16px,font-weight:600
+    classDef feature fill:#dcfce7,stroke:#16a34a,color:#052e16,font-size:16px,font-weight:600
+    class R,T,M,P,D client
+    class RA,TA,MA,SA,PA,DA route
+    class Catalog,Cart,Join,Store,Audit,Task feature
+    linkStyle default stroke-width:2px
 ```
 
-主要源码位于 `backend/`，五个独立前端位于 `frontend/apps/`，共享前端包位于 `frontend/packages/`。数据库定义及演进脚本在 `database/`，启动与检查工具在 `scripts/`，部署验收文档在 `deploy/`。更细的数据归属见[架构说明](docs/architecture/data-ownership.md)。
+### 模块、数据与订单事件
 
-## 开发与测试
+`life-server` 负责装配业务模块，`life-common` 提供共享类型和组件。下图按数据访问路径分组。以商家入驻为例，商家账号和公开店铺保存在点评库，外卖申请、员工权限和订单保存在外卖库。
 
-在仓库根目录执行 `./start.command check`，运行后端 Maven 验证、项目脚本检查、前端测试和五个网页构建。该命令会使用 JDK、Maven、Node.js、npm 与 Python，但不需要启动业务数据库。
-
-[GitHub Actions](.github/workflows/ci.yml) 也会执行构建和集成测试。
-
-也可以单独运行 Maven 测试：
-
-```sh
-mvn test
+```mermaid
+flowchart TB
+    Review["life-review<br/>店铺与内容"]
+    Shared["life-user · life-merchant<br/>life-marketing<br/>身份、商家与营销"]
+    Takeout["life-takeout<br/>订单与库存"]
+    Review --> RM["reviewSessions<br/>reviewTransactionManager"]
+    Shared --> RM
+    Review --> Cache[("共享 Redis<br/>会话与缓存")]
+    Shared --> Cache
+    Takeout --> Cache
+    Shared --> TM["takeoutSessions<br/>JdbcTemplate<br/>transactionManager"]
+    Takeout --> TM
+    RM --> RDB[("点评库 · MySQL<br/>商家账号与店铺<br/>笔记与到店券")]
+    TM --> TDB[("外卖库 · MySQL<br/>门店与员工<br/>订单与配送任务")]
+    TDB -.-> Outbox["message_outbox<br/>后台投递与重试"]
+    Outbox -.-> Rabbit["RabbitMQ<br/>订单通知与支付超时检查"]
+    Outbox -.-> Kafka["Kafka<br/>状态历史与门店统计"]
+    classDef persistence fill:#f1f5f9,stroke:#64748b,color:#020617,font-size:16px,font-weight:600
+    class RM,TM persistence
+    classDef module fill:#e0f2fe,stroke:#0284c7,color:#0f172a,font-size:16px,font-weight:600
+    classDef database fill:#dcfce7,stroke:#16a34a,color:#052e16,font-size:16px,font-weight:600
+    classDef messaging fill:#fef3c7,stroke:#d97706,color:#451a03,font-size:16px,font-weight:600
+    class Review,Shared,Takeout module
+    class RDB,TDB,Cache database
+    class Outbox,Rabbit,Kafka messaging
+    linkStyle default stroke-width:2px
 ```
 
-Redis 缓存检查和隔离环境集成测试见[维护和验证](GUIDE.md#维护和验证)。后者需要本机提供 MySQL、Redis 和 `htpasswd`，会启动临时服务。不要将测试配置指向业务实例。
+- **事务边界**由 [PersistenceConfig](backend/life-server/src/main/java/com/ease2k/life/server/PersistenceConfig.java) 配置。两个 MySQL 数据源各自提交本地事务，跨库写入没有统一的原子提交保证。
+- **虚线表示可选的异步投递。** 本地默认用进程内事件发送订单通知。启用消息通道后，订单事务将待投递记录写入外卖库，[OutboxDispatcher](backend/life-takeout/takeout-service/src/main/java/com/ease2k/life/takeout/messaging/OutboxDispatcher.java) 再向已启用的通道投递。RabbitMQ 和 Kafka 可以[独立配置](GUIDE.md#多商户订单消息与补偿)。
 
-接口定义：
+### 源码导航
 
-- [点评 API](backend/life-review/api/ease2k-review.openapi.yaml)
-- [顾客外卖 API](backend/life-takeout/api/user.openapi.yaml)
-- [商家外卖 API](backend/life-takeout/api/admin.openapi.yaml)
+| 目录 | 职责 |
+| --- | --- |
+| [backend/life-server](backend/life-server/) | 应用启动、模块装配、数据源配置与跨模块集成测试 |
+| [life-review](backend/life-review/) · [life-takeout](backend/life-takeout/) | 店铺目录与社区内容、外卖菜单与订单履约 |
+| [life-user](backend/life-user/) · [life-merchant](backend/life-merchant/) · [life-marketing](backend/life-marketing/) | 用户身份、商家与门店关系、优惠券与营销活动 |
+| [life-common](backend/life-common/) | 后端共享类型和通用组件 |
+| [frontend/apps](frontend/apps/) · [frontend/packages](frontend/packages/) | 五个 npm 工作区应用及共享主题、接口、类型和工具 |
+| [database/review](database/review/) · [database/takeout](database/takeout/) · [database/life](database/life/) | 点评库、外卖库的基础脚本，以及在外卖库执行的 Life 业务扩展 |
+| [scripts](scripts/) | 本地启动、账号初始化、集成测试与对账工具 |
 
-## 文档
 
-- [开发指南](GUIDE.md)，包含本地配置、首次建库、管理后台、单点登录和验证方式
-- [更新日志](CHANGELOG.md)，按日期和使用角色查看项目变化，也可在启动后的点评网站访问 `/changelog`
-- [部署与容器验收](deploy/README.md)
-- [贡献指南](CONTRIBUTING.zh-CN.md) · [行为准则](CODE_OF_CONDUCT.zh-CN.md) · [安全政策](SECURITY.zh-CN.md)
+## 开发与验证
+
+| 在仓库根目录执行 | 用途 |
+| --- | --- |
+| `./start.command check` | 执行 Maven 验证、脚本测试、前端测试及五端构建 |
+| `./start.command backend` | 仅启动后端 |
+| `./start.command frontend` | 仅启动五个前端，业务请求仍需可用的后端 |
+| `python3 scripts/check_monolith.py` | 在临时 MySQL 和 Redis 中验证商家开通、权限隔离、订单与库存 |
+| `python3 scripts/check_monolith.py --voucher-trade` | 验证到店券交易、核销与库存补偿 |
+
+隔离测试需要本机提供 `mysqld`、`mysql`、`redis-server` 和 `htpasswd`。更多测试场景见[维护和验证](GUIDE.md#维护和验证)与[公开版 CI](.github/workflows/ci.yml)。
+
+- **接口文档** · [点评](backend/life-review/api/ease2k-review.openapi.yaml) · [顾客外卖](backend/life-takeout/api/user.openapi.yaml) · [商家外卖](backend/life-takeout/api/admin.openapi.yaml)
+- **项目文档** · [开发指南](GUIDE.md) · [更新日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.zh-CN.md) · [行为准则](CODE_OF_CONDUCT.zh-CN.md) · [安全政策](SECURITY.zh-CN.md)
 
 ## 许可证
 
