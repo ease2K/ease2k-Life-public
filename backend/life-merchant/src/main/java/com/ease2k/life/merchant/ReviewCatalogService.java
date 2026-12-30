@@ -9,12 +9,14 @@ import com.ease2k.life.merchant.mapper.ShopTypeMapper;
 import com.ease2k.life.merchant.service.ShopCache;
 import com.ease2k.life.merchant.service.ShopGeoService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
 import java.util.List;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 import static com.ease2k.life.merchant.constant.PlatformShopMessageConstant.*;
 
@@ -24,6 +26,8 @@ import static com.ease2k.life.merchant.constant.PlatformShopMessageConstant.*;
 @Service
 @RequiredArgsConstructor
 public class ReviewCatalogService {
+    // 与迁移和触发器保持一致，含全角空格和不间断空格。
+    private static final Pattern NAME_SPACES = Pattern.compile("(?U)^\\s+|\\s+$");
     private final ReviewCatalogMapper catalog;
     private final ShopMapper shops;
     private final ShopTypeMapper types;
@@ -104,18 +108,58 @@ public class ReviewCatalogService {
      * 在 Life 店铺创建时复用平台资料规则，并初始化经营统计字段。
      * @param profile 新店资料
      * @return 新建的 Life 店铺编号
-     * @throws PlatformShopException 资料格式不正确或分类不存在
+     * @throws PlatformShopException 资料无效、分类不存在或名称已占用
      */
     @Transactional("reviewTransactionManager")
     public long create(Profile profile) {
-        validate(profile);
-        if (catalog.holdType(profile.typeId()) == null) throw new PlatformShopException(TYPE);
-        Shop shop = shop(profile, null);
+        Shop shop = checkedShop(profile);
         shop.setSold(0).setComments(0).setScore(0);
-        if (shops.insert(shop) != 1) throw new PlatformShopException(PROFILE);
+        try {
+            if (shops.insert(shop) != 1) throw new PlatformShopException(PROFILE);
+        } catch (DuplicateKeyException duplicate) {
+            throw new PlatformShopException(DUPLICATE_NAME);
+        }
         geo.changed(null, shop.getId());
         cache.evictShop(shop.getId());
         return shop.getId();
+    }
+
+    /**
+     * 在写入申请的同一事务内预占名称，两个并发提交只有一个能成功。
+     * @param profile 用户提交的店铺资料
+     * @return 已预占名称的规范化资料
+     * @throws PlatformShopException 资料无效、分类不存在或名称已占用
+     */
+    Shop prepare(Profile profile) {
+        Shop shop = checkedShop(profile);
+        try {
+            catalog.reserveName(shop.getName());
+        } catch (DuplicateKeyException duplicate) {
+            throw new PlatformShopException(DUPLICATE_NAME);
+        }
+        return shop;
+    }
+
+    /**
+     * 驳回时释放名称，通过时在同一事务内由正式店铺接管，失败则保留原占用。
+     * @param name 锁定的申请快照中的名称
+     * @throws PlatformShopException 预占记录已缺失
+     */
+    void releaseName(String name) {
+        if (catalog.releaseName(name) != 1) throw new PlatformShopException(STALE);
+        catalog.clearName(name);
+    }
+
+    /**
+     * 申请与正式建店共用校验，审核期间分类可能已被移除。
+     * @param profile 用户提交的资料
+     * @return 规范化后的店铺资料
+     * @throws PlatformShopException 资料无效或分类不存在
+     */
+    private Shop checkedShop(Profile profile) {
+        validate(profile);
+        if (catalog.holdType(profile.typeId()) == null) throw new PlatformShopException(TYPE);
+        return shop(profile, null);
     }
 
     /**
@@ -150,7 +194,7 @@ public class ReviewCatalogService {
      * 先锁分类再锁商铺，坐标同时满足数据库无符号字段和 Redis GEO 范围。
      * @param id 商铺编号
      * @param edit 编辑前后资料
-     * @throws PlatformShopException 快照过期、分类不存在或资料无效
+     * @throws PlatformShopException 快照过期、名称已占用、分类不存在或资料无效
      */
     @Transactional("reviewTransactionManager")
     public void edit(long id, Edit edit) {
@@ -160,7 +204,11 @@ public class ReviewCatalogService {
         Shop before = shops.lockLocation(id);
         if (before == null) throw new PlatformShopException(MISSING);
         if (!profile(id).equals(edit.original())) throw new PlatformShopException(STALE);
-        catalog.updateProfile(shop(p, id));
+        try {
+            catalog.updateProfile(shop(p, id));
+        } catch (DuplicateKeyException duplicate) {
+            throw new PlatformShopException(DUPLICATE_NAME);
+        }
         // 两个适配器均在点评事务提交后生效，回滚不污染详情和附近索引。
         geo.changed(before, id);
         cache.evictShop(id);
@@ -172,19 +220,22 @@ public class ReviewCatalogService {
      * @throws PlatformShopException 资料格式无效
      */
     private void validate(Profile p) {
-        if (p == null || p.name() == null || p.name().isBlank() || p.name().length() > 128
+        if (p == null || p.name() == null || p.name().length() > 128 || NAME_SPACES.matcher(p.name()).replaceAll("").isBlank()
                 || p.address() == null || p.address().isBlank() || p.address().length() > 255
                 || p.area() == null || p.area().isBlank() || p.area().length() > 128
                 || p.openHours() != null && p.openHours().length() > 32
                 || p.avgPrice() != null && (p.avgPrice() < 0 || p.avgPrice() > 100000)
-                || p.x() == null || !Double.isFinite(p.x()) || p.x() < 0 || p.x() > 180
-                || p.y() == null || !Double.isFinite(p.y()) || p.y() < 0 || p.y() > 85.05112878
+                || (p.x() == null) != (p.y() == null)
+                || p.x() != null && (!Double.isFinite(p.x()) || p.x() < 0 || p.x() > 180)
+                || p.y() != null && (!Double.isFinite(p.y()) || p.y() < 0 || p.y() > 85.05112878)
                 || p.typeId() == null || p.typeId() <= 0) throw new PlatformShopException(PROFILE);
-        if (p.images() == null || p.images().length() > 1024) throw new PlatformShopException(IMAGE);
+        cityName(p.city());
+        // 无照片可以提交，有照片时每项仍须满足路径和总长度约束。
+        if (p.images() == null || p.images().isEmpty()) return;
+        if (p.images().length() > 1024) throw new PlatformShopException(IMAGE);
         for (String path : p.images().split(",", -1)) {
             if (!validImage(path)) throw new PlatformShopException(IMAGE);
         }
-        String city = cityName(p.city());
     }
 
     /**
@@ -195,9 +246,11 @@ public class ReviewCatalogService {
      */
     private Shop shop(Profile p, Long id) {
         String city = cityName(p.city());
-        return new Shop().setId(id).setName(p.name().strip()).setTypeId(p.typeId())
-                .setImages(p.images()).setCity(city).setArea(p.area().strip()).setAddress(p.address().strip())
-                .setX(p.x()).setY(p.y()).setAvgPrice(p.avgPrice()).setOpenHours(Objects.toString(p.openHours(), "").strip());
+        return new Shop().setId(id).setName(NAME_SPACES.matcher(p.name()).replaceAll("")).setTypeId(p.typeId())
+                .setImages(Objects.toString(p.images(), "")).setCity(city).setArea(p.area().strip()).setAddress(p.address().strip())
+                // 兼容非空坐标列，双零仅表示未定位，不纳入附近索引。
+                .setX(Objects.requireNonNullElse(p.x(), 0d)).setY(Objects.requireNonNullElse(p.y(), 0d))
+                .setAvgPrice(p.avgPrice()).setOpenHours(Objects.toString(p.openHours(), "").strip());
     }
 
     /**

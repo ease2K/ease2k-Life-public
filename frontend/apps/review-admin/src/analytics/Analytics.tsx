@@ -7,10 +7,9 @@ import { compareReport, customQuery, periodDays, previousPeriod, type ComparedRe
 import './analytics.css'
 
 const root = '/platform/analytics/'
-const merchant = import.meta.env.VITE_MERCHANT_ORIGIN || (import.meta.env.DEV ? location.protocol + '//' + location.hostname + ':5175' : '')
 const todos = [
-  ['applications', '待审核入驻', '#/applications'], ['reports', '待处理举报', '#/reports'],
-  ['appeals', '外卖退款申诉', merchant && merchant + '/#/appeals'], ['compensations', '到店券待补偿', '#/vouchers?compensation'],
+  ['applications', '外卖开通待审核', '#/applications'], ['reports', '待处理举报', '#/reports'],
+  ['appeals', '外卖退款申诉', '#/appeals'], ['compensations', '到店券待补偿', '#/vouchers?compensation'],
 ]
 
 // 请求标识和取消信号共同隔离快速切换时的旧结果。
@@ -36,9 +35,8 @@ export function useData<T>(path: string | null, refresh: number): { data?: T; er
 function Todos({ refresh }: { refresh: number }) {
   const { data, error } = useData<Values>('todos', refresh)
   return <section><h2>运营待办 · 当前</h2>{!data ? <p>{error || '正在读取…'}</p> :
-    todos.map(([key, name, href]) => href
-      ? <a className="an-row" href={href} key={key}>{name}<b>{data[key]} ›</b></a>
-      : <div className="an-row" key={key}>{name}（商家后台）<b>{data[key]}</b></div>)}</section>
+    todos.map(([key, name, href]) =>
+      <a className="an-row" href={href} key={key}>{name}<b>{data[key]} ›</b></a>)}</section>
 }
 
 function Ranking({ query, refresh, content }: { query: string; refresh: number; content?: boolean }) {
@@ -157,7 +155,7 @@ function Content({ section, data, refresh, query, comparing }: {
       </div></> : section === 'merchants' ? <>
       <small>审核通过率 {data.approval == null ? '—' : data.approval + '%'} · 按本期通过及驳回总数计算 · 当前共 {data.snapshot.shops} 家商铺</small>
       <div className="an-grid">
-        <Trend title="入驻趋势" data={data} fields={cards.merchants} />
+        <Trend title="外卖申请趋势" data={data} fields={cards.merchants} />
         <Chart title="外卖服务 · 当前" mode="pie" rows={[
           { label: '已开通', amount: data.snapshot.enabled },
           { label: '已停用', amount: data.snapshot.onboarded - data.snapshot.enabled },

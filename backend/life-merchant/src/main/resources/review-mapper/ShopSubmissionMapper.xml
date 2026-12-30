@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.life.merchant.mapper.ShopSubmissionMapper">
+    <insert id="submit" useGeneratedKeys="true" keyProperty="shop.id">
+        INSERT INTO tb_shop_submission(user_id,name,type_id,images,city,area,address,x,y,avg_price,open_hours)
+        VALUES(#{user},#{shop.name},#{shop.typeId},#{shop.images},#{shop.city},#{shop.area},#{shop.address},
+               #{shop.x},#{shop.y},#{shop.avgPrice},#{shop.openHours})
+    </insert>
+    <insert id="submitMerchant" useGeneratedKeys="true" keyProperty="shop.id">
+        INSERT INTO tb_shop_submission(merchant_id,name,type_id,images,city,area,address,x,y,avg_price,open_hours)
+        VALUES(#{merchant},#{shop.name},#{shop.typeId},#{shop.images},#{shop.city},#{shop.area},#{shop.address},
+               #{shop.x},#{shop.y},#{shop.avgPrice},#{shop.openHours})
+    </insert>
+    <!-- 通过后仅展示正式店铺的最新资料，也覆盖历史已有归属的店铺。 -->
+    <select id="mine" resultType="com.ease2k.life.merchant.MerchantLifeShopService$OwnedShop">
+        SELECT id,name,city,area,address,state,reason FROM (
+            SELECT s.id,s.name,s.city,s.area,s.address,0 AS state,NULL AS reason,o.created_at
+            FROM tb_shop_owner o JOIN tb_shop s ON s.id=o.shop_id WHERE o.user_id=#{user}
+            UNION ALL
+            SELECT id,name COLLATE utf8mb4_general_ci,city COLLATE utf8mb4_general_ci,
+                   area COLLATE utf8mb4_general_ci,address COLLATE utf8mb4_general_ci,state,reason,created_at
+            FROM tb_shop_submission
+            WHERE user_id=#{user} AND state IN (2,3)
+        ) mine ORDER BY created_at DESC,id DESC,state
+    </select>
+</mapper>

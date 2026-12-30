@@ -60,6 +60,7 @@ class BlogIntegrationTest {
     @Autowired FollowService follows;
     @Autowired TransactionTemplate tx;
     @Autowired BlogService blogs;
+    @Autowired com.ease2k.life.review.service.ModerationService moderation;
     @Autowired com.ease2k.life.review.mapper.BlogMapper blogMapper;
     @Autowired JdbcTemplate sql;
     @Autowired BlogLikeMapper likes;
@@ -84,13 +85,51 @@ class BlogIntegrationTest {
     private long publish() throws Exception {
         login(1);
         String response = mvc.perform(post("/blog").contentType("application/json").content("""
-                {"shopId":1,"userId":2,"liked":99,"title":"探店","images":"/imgs/blogs/a.jpg","content":"正文"}
+                {"shopId":1,"hidden":0,"userId":2,"liked":99,"title":"探店","images":"/imgs/blogs/a.jpg","content":"正文"}
                 """)).andExpect(jsonPath("$.success").value(true)).andReturn().getResponse().getContentAsString();
         long id = new ObjectMapper().readTree(response).get("data").asLong();
+        // 即使伪造公开状态，审批前也只能在本人列表看到。
+        mvc.perform(get("/blog/" + id)).andExpect(jsonPath("$.success").value(false));
+        login(1);
+        mvc.perform(get("/blog/of/me")).andExpect(jsonPath("$.data[0].hidden").value(2));
+        approve(id);
         mvc.perform(get("/blog/" + id)).andExpect(jsonPath("$.data.name").isNotEmpty())
                 .andExpect(jsonPath("$.data.userId").value(1)).andExpect(jsonPath("$.data.liked").value(0))
                 .andExpect(jsonPath("$.data.isLike").value(false));
         return id;
+    }
+
+    /**
+     * 通过真实审核服务发布测试笔记。
+     * @param id 待审笔记
+     */
+    private void approve(long id) {
+        moderation.decide("blogs", id, 1L,
+                new com.ease2k.life.review.service.ModerationService.Decision(id, 2, false, "审核通过"));
+    }
+
+    /**
+     * 模拟粉丝关注后作者提交并被驳回，验证无提前投递、无公开详情且重放审批失败。
+     * @throws Exception 请求或响应解析失败
+     */
+    @Test
+    void rejectedSubmission() throws Exception {
+        login(1);
+        try {
+            sql.update("INSERT IGNORE INTO tb_follow(user_id,follow_user_id) VALUES(987654,1)");
+            long id = blogs.publish(new Blog().setShopId(1L).setTitle("待审核").setImages("/a").setContent("正文"));
+            assertThat(redis.opsForZSet().score(FEED_KEY + 987654, Long.toString(id))).isNull();
+            moderation.decide("blogs", id, 1L,
+                    new com.ease2k.life.review.service.ModerationService.Decision(id, 2, true, "重复发布"));
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> approve(id))
+                    .isInstanceOf(com.ease2k.life.review.exception.ModerationException.class);
+            mvc.perform(get("/blog/of/me")).andExpect(jsonPath("$.data[0].hidden").value(3));
+            mvc.perform(get("/blog/" + id)).andExpect(jsonPath("$.success").value(false));
+            assertThat(redis.opsForZSet().score(FEED_KEY + 987654, Long.toString(id))).isNull();
+        } finally {
+            sql.update("DELETE FROM tb_follow WHERE user_id=987654 AND follow_user_id=1");
+            UserHolder.removeUser();
+        }
     }
 
     /**
@@ -608,6 +647,7 @@ class BlogIntegrationTest {
             login(1);
             for (int i = 0; i < 23; i++) {
                 long id = blogs.publish(new Blog().setShopId(1L).setTitle("分页").setImages("/a").setContent("正文"));
+                approve(id);
                 ids.add(id);
                 redis.opsForZSet().add(key, Long.toString(id), i == 0 ? 99 : 100);
             }

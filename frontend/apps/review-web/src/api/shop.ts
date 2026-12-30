@@ -21,21 +21,7 @@ export function useShop(id: number) {
 
 export type Nearby = { x: number; y: number; radius: number };
 
-// 城市推荐在本机完成，只有用户选择距离排序时才向商铺接口发送坐标。
-export function locate(): Promise<GeolocationCoordinates> {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error("当前环境不支持定位"));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => resolve(coords),
-      (error) =>
-        reject(new Error(error.code === 1 ? "定位权限未开启" : "定位失败")),
-      { timeout: 10000 },
-    );
-  });
-}
+export { locate } from "../utils/locate";
 
 export function useShops(
   typeId = 0,

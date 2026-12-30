@@ -21,6 +21,15 @@ public interface ModerationMapper {
     List<Map<String, Object>> queue(boolean comments, int state, String keyword, long offset);
 
     /**
+     * 分页读取商户申请快照，保留分类已经删除的申请。
+     * @param state 申请状态，负数表示全部
+     * @param keyword 店名、地址或申请编号
+     * @param offset 跳过条数
+     * @return 最多十一条申请
+     */
+    List<Map<String, Object>> shops(int state, String keyword, long offset);
+
+    /**
      * 查询审核轨迹。
      * @param kind 内容类型
      * @param id 内容编号

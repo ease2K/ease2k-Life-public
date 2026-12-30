@@ -86,9 +86,19 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
         }
         Blog blog = new Blog().setUserId(UserHolder.getUser().getId()).setShopId(input.getShopId())
                 .setTitle(input.getTitle().strip()).setContent(input.getContent().strip())
-                .setImages(images).setLiked(0).setComments(0);
+                .setImages(images).setHidden(2).setLiked(0).setComments(0);
         if (!save(blog)) throw new BlogException(SAVE_FAILED);
-        // 投递失败时回滚笔记。跨存储部分写入的孤立 ID 会在读取时被过滤。
+        return blog.getId();
+    }
+
+    /**
+     * 首次通过审核时投递给当前粉丝，恢复已隐藏内容时不重复推送。
+     * @param id 已通过的笔记编号
+     */
+    @Override
+    public void distribute(long id) {
+        // 与审核共用事务，投递失败时回滚审核，收件箱读取时仍须检查公开状态。
+        Blog blog = baseMapper.selectById(id);
         long timestamp = System.currentTimeMillis();
         byte[] member = blog.getId().toString().getBytes(StandardCharsets.UTF_8);
         List<Long> batch = new ArrayList<>(FEED_BATCH);
@@ -100,7 +110,6 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
             }
         });
         if (!batch.isEmpty()) deliver(batch, timestamp, member);
-        return blog.getId();
     }
 
     /**

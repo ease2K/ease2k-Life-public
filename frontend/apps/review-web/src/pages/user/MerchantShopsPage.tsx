@@ -1,289 +1,107 @@
 import { useState, type FormEvent } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
-import { notify, request } from "../../api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MerchantShopList, root } from "../../components/merchant/MerchantShopList";
+import { ShopFields, ShopPhotos, readProfile, type Category, type Profile } from "../../components/merchant/ShopFields";
+import { MerchantRegistration } from "../../components/merchant/MerchantRegistration";
+import { notify, photos, request } from "../../api";
 import { Back, Status } from "../../components/common/ui";
+import { prepareImage } from "../../utils/imageUpload";
+import { uploadPhotos } from "../../utils/postDraft";
+import "./merchant-form.css";
 
-const root = "/merchant/shops";
-type Profile = {
-  name: string;
-  typeId: number;
-  images: string;
-  city: string;
-  area: string;
-  address: string;
-  x: number;
-  y: number;
-  avgPrice: number | null;
-  openHours: string;
-};
-type Shop = {
-  id: number;
-  name: string;
-  city?: string;
-  area?: string;
-  address: string;
-};
-type Category = { id: number; name: string };
-
-const empty: Profile = {
-  name: "",
-  typeId: 0,
-  images: "",
-  city: "",
-  area: "",
-  address: "",
-  x: 0,
-  y: 0,
-  avgPrice: null,
-  openHours: "",
-};
-
-// Life 商户先维护店铺资料，是否申请 Takeout 由商户另行决定。
-export function MerchantShopsPage() {
-  const [editing, setEditing] = useState<number | "new">();
-  const list = useQuery({
-    queryKey: [root],
-    queryFn: () => request<Shop[]>(root),
-  });
+export function ShopForm({ id, original: initial, close }: {
+  id: number; original: Profile; close: () => void;
+}) {
+  // 固定打开表单时的编辑快照，后台刷新不能覆盖冲突检测依据。
+  const [original] = useState(initial);
+  const client = useQueryClient();
+  const [existing, setExisting] = useState(() => photos(original.images));
+  const [files, setFiles] = useState<File[]>([]);
+  const [uploaded] = useState(() => new WeakMap<File, string>());
+  const [locating, setLocating] = useState(false);
+  const [progress, setProgress] = useState("");
+  const [account] = useState(() => sessionStorage.getItem("token"));
   const categories = useQuery({
     queryKey: [root, "categories"],
     queryFn: () => request<Category[]>(root + "/categories"),
   });
+  const save = useMutation({
+    mutationFn: async (data: FormData) => {
+      function checkAccount() {
+        if (!account || sessionStorage.getItem("token") !== account) throw Error("登录已变更，请重新登录");
+      }
+      const profile = readProfile(data);
+      // 复用探店照片的压缩、上传与失败重试，原有照片无需重新上传。
+      const added = await uploadPhotos(files, uploaded, async file => {
+        setProgress("正在上传第 " + (files.indexOf(file) + 1) + " 张照片…");
+        const body = new FormData();
+        body.append("file", await prepareImage(file, "blog"));
+        checkAccount();
+        return "/imgs" + await request<string>("/upload/blog", undefined, "POST", body);
+      });
+      const images = [...existing, ...added].join(",");
+      if (images.length > 1024) throw Error("图片地址总长度超限，请移除部分照片");
+      checkAccount();
+      setProgress("保存中…");
+      return request(root + "/" + id, undefined, "PUT", { original, value: { ...profile, images } });
+    },
+    onSuccess: async () => {
+      if (account !== sessionStorage.getItem("token")) return;
+      notify("店铺资料已保存");
+      await client.invalidateQueries({ queryKey: [root] });
+      await client.invalidateQueries({ queryKey: ["shop", id] });
+      close();
+    },
+    onSettled: () => setProgress(""),
+  });
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!save.isPending && !locating) save.mutate(new FormData(event.currentTarget));
+  }
+
+  return <form className="form shop-form" onSubmit={submit}>
+    <header>
+      <h1>维护店铺资料</h1>
+      <p className="muted">保存后将更新公开资料，店名不能与其他店铺或待审核申请重复。</p>
+    </header>
+    <Status q={categories} errorMessage="分类加载失败">
+      <ShopFields original={original} categories={categories.data ?? []} disabled={save.isPending}
+        locating={locating} setLocating={setLocating} />
+    </Status>
+    <ShopPhotos existing={existing} files={files} setExisting={setExisting} setFiles={setFiles}
+      disabled={save.isPending} onError={error => error ? notify(error) : save.reset()} />
+    {save.isError && <p role="alert">{save.error.message}</p>}
+    <footer className="row">
+      <button type="button" disabled={save.isPending} onClick={close}>取消</button>
+      <button className="primary" disabled={locating || save.isPending || !categories.data?.length}>
+        {save.isPending ? progress || "提交中…" : "保存资料"}
+      </button>
+    </footer>
+  </form>;
+}
+
+export function MerchantShopsPage() {
+  const [editing, setEditing] = useState<number>();
   const original = useQuery({
     queryKey: [root, editing],
     enabled: typeof editing === "number",
     queryFn: () => request<Profile>(root + "/" + editing),
   });
-  const save = useMutation({
-    mutationFn: (value: Profile) =>
-      editing === "new"
-        ? request<Shop>(root, undefined, "POST", value)
-        : request(root + "/" + editing, undefined, "PUT", {
-            original: original.data,
-            value,
-          }),
-    onSuccess: async () => {
-      notify(editing === "new" ? "Life 店铺已创建" : "Life 店铺资料已保存");
-      setEditing(undefined);
-      await list.refetch();
-    },
-    onError: (error) => notify(error.message),
-  });
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const value: Profile = {
-      name: String(data.get("name")).trim(),
-      typeId: Number(data.get("typeId")),
-      images: String(data.get("images"))
-        .split(/[\n,]+/)
-        .map((item) => item.trim())
-        .filter(Boolean)
-        .join(","),
-      city: String(data.get("city")).trim(),
-      area: String(data.get("area")).trim(),
-      address: String(data.get("address")).trim(),
-      x: Number(data.get("x")),
-      y: Number(data.get("y")),
-      avgPrice: String(data.get("avgPrice")).trim()
-        ? Number(data.get("avgPrice"))
-        : null,
-      openHours: String(data.get("openHours")).trim(),
-    };
-    save.mutate(value);
-  }
-
-  const current = editing === "new" ? empty : original.data;
-  return (
-    <>
-      <Back />
-      <section>
-        <div className="row between">
-          <h1>Life 店铺管理</h1>
-          {!editing && (
-            <button className="primary" onClick={() => setEditing("new")}>
-              创建 Life 店铺
-            </button>
-          )}
-        </div>
-        <p className="muted">
-          这里维护 Life 店铺资料。Takeout
-          外卖是可选服务，可在店铺详情页另行申请并等待平台审核。
-        </p>
-        <Status
-          q={list}
-          empty="你还没有管理中的 Life 店铺。创建店铺后，可随时选择是否申请 Takeout 服务。"
-        >
-          <div className="stack">
-            {list.data?.map((shop) => (
-              <article className="panel" key={shop.id}>
-                <div className="row between flex-wrap">
-                  <div>
-                    <h2>{shop.name}</h2>
-                    <p className="muted">
-                      {shop.city} {shop.area} · {shop.address}
-                    </p>
-                  </div>
-                  <div className="row">
-                    <button onClick={() => setEditing(shop.id)}>
-                      维护资料
-                    </button>
-                    <Link className="button" to={`/shops/${shop.id}`}>
-                      查看店铺
-                    </Link>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        </Status>
-      </section>
-      {editing && (
-        <section className="panel">
-          <h2>{editing === "new" ? "创建 Life 店铺" : "维护 Life 店铺资料"}</h2>
-          {editing !== "new" && original.isPending ? (
-            <p role="status">正在加载店铺资料…</p>
-          ) : (
-            current && (
-              <form className="form" onSubmit={submit}>
-                <label>
-                  店铺名称
-                  <input
-                    name="name"
-                    required
-                    maxLength={128}
-                    defaultValue={current.name}
-                  />
-                </label>
-                <label>
-                  Life 分类
-                  <select
-                    name="typeId"
-                    required
-                    defaultValue={current.typeId || ""}
-                  >
-                    <option value="">请选择分类</option>
-                    {categories.data?.map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  城市
-                  <input
-                    name="city"
-                    required
-                    maxLength={64}
-                    defaultValue={current.city}
-                  />
-                </label>
-                <label>
-                  区域 / 商圈
-                  <input
-                    name="area"
-                    required
-                    maxLength={128}
-                    defaultValue={current.area}
-                  />
-                </label>
-                <label>
-                  详细地址
-                  <input
-                    name="address"
-                    required
-                    maxLength={255}
-                    defaultValue={current.address}
-                  />
-                </label>
-                <div className="row">
-                  <label>
-                    经度
-                    <input
-                      name="x"
-                      required
-                      type="number"
-                      min="0"
-                      max="180"
-                      step="any"
-                      defaultValue={current.x}
-                    />
-                  </label>
-                  <label>
-                    纬度
-                    <input
-                      name="y"
-                      required
-                      type="number"
-                      min="0"
-                      max="85.05112878"
-                      step="any"
-                      defaultValue={current.y}
-                    />
-                  </label>
-                </div>
-                <div className="row">
-                  <label>
-                    人均消费（元）
-                    <input
-                      name="avgPrice"
-                      type="number"
-                      min="0"
-                      max="100000"
-                      defaultValue={current.avgPrice ?? ""}
-                    />
-                  </label>
-                  <label>
-                    营业时间
-                    <input
-                      name="openHours"
-                      maxLength={32}
-                      placeholder="例如 10:00-22:00"
-                      defaultValue={current.openHours}
-                    />
-                  </label>
-                </div>
-                <label>
-                  店铺图片
-                  <textarea
-                    name="images"
-                    required
-                    rows={3}
-                    maxLength={1024}
-                    defaultValue={current.images.split(",").join("\n")}
-                  />
-                  <small>每行一个站内路径或 HTTPS 图片地址。</small>
-                </label>
-                <p className="muted">
-                  保存只更新 Life 店铺资料，不会自动开通或变更 Takeout 服务。
-                </p>
-                <div className="row">
-                  <button
-                    type="button"
-                    disabled={save.isPending}
-                    onClick={() => setEditing(undefined)}
-                  >
-                    取消
-                  </button>
-                  <button
-                    className="primary"
-                    disabled={save.isPending || !categories.data?.length}
-                  >
-                    {save.isPending
-                      ? "保存中…"
-                      : editing === "new"
-                        ? "创建店铺"
-                        : "保存资料"}
-                  </button>
-                </div>
-              </form>
-            )
-          )}
-        </section>
-      )}
-    </>
-  );
+  const close = () => setEditing(undefined);
+  // 编辑时隐藏列表，避免切换其他店铺时沿用当前表单。
+  if (editing) return <Status q={original}>
+    {original.data && <ShopForm key={editing} id={editing} original={original.data} close={close} />}
+  </Status>;
+  return <>
+    <Back />
+    <section>
+      <div className="row between flex-wrap">
+        <h1>Life 店铺管理</h1>
+        <MerchantRegistration />
+      </div>
+      <p className="muted">这里仅显示与顾客账号关联的店铺。新店请到商家后台注册、查看进度和维护资料。</p>
+      <MerchantShopList onEdit={setEditing} />
+    </section>
+  </>;
 }

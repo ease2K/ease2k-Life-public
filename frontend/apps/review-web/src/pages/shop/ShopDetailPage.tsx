@@ -1,4 +1,3 @@
-import { ApplyForTakeout } from "../../components/merchant/Onboarding";
 import { ShopActions } from "../../components/shop/ShopLibrary";
 import { OrderReviews } from "../../components/shop/OrderReviews";
 import { DeliveryCoupons } from "../../components/shop/DeliveryCoupons";
@@ -372,9 +371,6 @@ export function ShopDetail() {
                     <Clock />
                     {s.openHours || "营业时间待补充"}
                   </p>
-                  {!s.services?.some(
-                    (service) => service.type === "TAKEOUT" && service.enabled,
-                  ) && <ApplyForTakeout key={s.id} shop={s.id} />}
                 </div>
                 <Offers id={id} />
               </section>

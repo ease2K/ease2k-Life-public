@@ -1,4 +1,4 @@
-"""不访问真实数据库、订单或端口，模拟单体后端与四个前端的启动与故障。"""
+"""不访问真实数据库、订单或端口，模拟单体后端与五个前端的启动与故障。"""
 import os
 from pathlib import Path
 import tempfile
@@ -72,6 +72,7 @@ class LauncherTest(unittest.TestCase):
         rows = {f"{kind}\t{table}\t{name}"
                 for kind, migrations in (("column", life.REVIEW_COLUMNS), ("index", life.REVIEW_INDEXES))
                 for tables in migrations.values() for table, names in tables.items() for name in names.split()}
+        rows.update(f"trigger\ttb_shop\tlife_shop_name_{action}" for action in ("insert", "update", "delete"))
         values = {"MYSQL_PASSWORD": "sample-password", "MAIL_PASSWORD": "private"}
         run.return_value.stdout = "\n".join(rows)
         life.check_review_schema(values)
@@ -82,6 +83,10 @@ class LauncherTest(unittest.TestCase):
         self.assertNotIn("sample-password", str(cmd))
         self.assertNotIn("MAIL_PASSWORD", run.call_args.kwargs["env"])
         self.assertNotRegex(run.call_args.kwargs["input"].upper(), r"ALTER|UPDATE|INSERT|DELETE|CREATE|DROP")
+        # 迁移中断时不能仅凭名称表存在判定为可用。
+        run.return_value.stdout = "\n".join(rows - {"trigger\ttb_shop\tlife_shop_name_update"})
+        with self.assertRaisesRegex(ValueError, "life_shop_name_update"):
+            life.check_review_schema(values)
         # 模拟仅有收藏和足迹的旧库，启动前应同时指出两个缺失的分类表。
         missing_tables = {"tb_shop_favorite_group", "tb_shop_favorite_member"}
         run.return_value.stdout = "\n".join(row for row in rows if row.split("\t")[1] not in missing_tables)
@@ -134,15 +139,15 @@ class LauncherTest(unittest.TestCase):
     @patch.object(life.sp, "Popen")
     @patch.object(life, "stop")
     def test_launch(self, stop, popen, ready, sleep):
-        # 单个后端先启动，六个端口不冲突，前端不继承后端密钥。
+        # 单个后端先启动，七个端口不冲突，前端不继承后端密钥。
         popen.return_value.poll.return_value = None
         sleep.side_effect = [None, None, KeyboardInterrupt]
         with tempfile.TemporaryDirectory() as folder, patch.object(life, "STATE", Path(folder)):
             with self.assertRaises(KeyboardInterrupt):
                 life.start({"MAIL_PASSWORD": "example", "EASE2K_USER_SECRET_KEY": "example",
                             "MQ_RABBIT_ENABLED": "true", "MQ_RABBIT_PASSWORD": "example"})
-        self.assertEqual([a.args[1] for a in ready.call_args_list], [8080, 8081, 5173, 5174, 5175, 5176])
-        self.assertEqual(len(stop.call_args.args[0]), 5)
+        self.assertEqual([a.args[1] for a in ready.call_args_list], [8080, 8081, 5173, 5174, 5175, 5176, 5177])
+        self.assertEqual(len(stop.call_args.args[0]), 6)
         envs = [a.kwargs["env"] for a in popen.call_args_list]
         self.assertEqual([a.args[0][0] for a in popen.call_args_list].count("java"), 1)
         self.assertIn(life.SERVER, popen.call_args_list[0].args[0])
@@ -163,7 +168,7 @@ class LauncherTest(unittest.TestCase):
         with patch.object(life, "listening", side_effect=lambda p: p in (8080, 8081)):
             life.preflight("frontend")
             maven.assert_not_called()
-        with patch.object(life, "listening", side_effect=lambda p: p in (3306, 6379, 5173, 5174, 5175, 5176)):
+        with patch.object(life, "listening", side_effect=lambda p: p in (3306, 6379, 5173, 5174, 5175, 5176, 5177)):
             life.preflight("backend")
 
     def test_independent_launch(self):
@@ -181,7 +186,7 @@ class LauncherTest(unittest.TestCase):
                     self.assertIn("--spring.profiles.active=dev", spawn.call_args.args[0])
 
     def test_workspace_install(self):
-        # 模拟四个应用共用一次安装，变更共享包声明或缺失链接都要重新准备依赖。
+        # 模拟五个应用共用一次安装，变更共享包声明或缺失链接都要重新准备依赖。
         with tempfile.TemporaryDirectory() as folder, patch.object(life, "run") as run:
             root = Path(folder)
             web = {}
@@ -211,6 +216,17 @@ class LauncherTest(unittest.TestCase):
                 link.unlink()
                 life.build(action="frontend")
                 self.assertEqual(run.call_count, 3)
+
+    def test_rider_proxy(self):
+        # 核实独立骑手站点与员工授权接口的代理契约。
+        life.run(life.WEB["rider"][0], "node", "--input-type=module", "-e", """
+            import assert from 'node:assert/strict'
+            import { resolveConfig } from 'vite'
+            const dev = await resolveConfig({}, 'serve')
+            assert.equal(dev.server.port, 5177)
+            assert.equal(dev.server.strictPort, true)
+            assert.equal(dev.server.proxy['/api/'].rewrite('/api/dispatch/mine'), '/admin/dispatch/mine')
+        """)
 
     def test_local_schema(self):
         # 通过真正的 Vite 配置解析检查 H5 部署目录和本地代理，配置无效时必须报错。

@@ -11,7 +11,7 @@ type Entry = {
   note?: string; username?: string; createdAt: string;
 };
 
-// 仅展开后读取个人申请，不将联系方式放进查询缓存。
+// 管理页按需读取单店进度，历史列表按页加载，不缓存联系方式。
 function useApplications(open: boolean, page: number, shop?: number) {
   return useQuery({
     queryKey: [path, shop, page], enabled: open, staleTime: 0, gcTime: 0,
@@ -49,8 +49,8 @@ export function ApplyForTakeout({ shop }: { shop: number }) {
     onError: (error) => notify(error.message),
   });
   return <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary>我是商家，申请开通外卖</summary>
-    {!signed ? <Link className="link inline-block mt-3" to="/login" state={{ from: "/shops/" + shop }}>登录后申请</Link>
+    <summary>查看或申请外卖服务</summary>
+    {!signed ? <Link className="link inline-block mt-3" to="/login" state={{ from: "/merchant/shops" }}>登录后申请</Link>
       : mine.isError ? <LoadError message="申请进度加载失败" q={mine} />
       : mine.isPending ? <p role="status">正在查询申请进度…</p>
       : <>
@@ -68,7 +68,7 @@ export function ApplyForTakeout({ shop }: { shop: number }) {
                 placeholder="请说明你与本店的经营关系，勿填写证件号码或密码" /></label>
               <p className="muted text-sm">联系方式仅供平台审核使用。请确认店名、地址无误后提交。</p>
               <button className="primary" disabled={action.isPending}>
-                {action.isPending ? "正在提交…" : last ? "重新申请" : "提交入驻申请"}
+                {action.isPending ? "正在提交…" : last ? "重新申请" : "提交外卖申请"}
               </button>
             </form>
           )}
@@ -79,15 +79,17 @@ export function ApplyForTakeout({ shop }: { shop: number }) {
 export function MyApplications() {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
-  const mine = useApplications(open, page);
+  // 兼容旧申请人未绑定门店的情况，空记录不占用新商家的入口。
+  const mine = useApplications(true, page);
+  if (!mine.isError && !mine.data?.total && !open) return null;
   return <section>
     <button className="between w-full" aria-expanded={open} onClick={() => setOpen(!open)}>
-      <strong>商家入驻申请</strong><span className="link">{open ? "收起" : "查看进度"}</span>
+      <strong>历史外卖申请</strong><span className="link">{open ? "收起" : "查看进度"}</span>
     </button>
     {open && (mine.isError ? <LoadError message="申请记录加载失败" q={mine} />
       : mine.isPending ? <p role="status">正在加载…</p>
       : <>
-        {!mine.data.total && <p className="muted mt-3">暂无申请。可从未开通外卖的商铺详情页申请入驻。</p>}
+        {!mine.data.total && <p className="muted mt-3">暂无申请。</p>}
         {mine.data.records.map((row) => <article key={row.id} className="related">
           <Link className="link" to={"/shops/" + row.shopId}>{row.shopName}</Link>
           <Progress row={row} />

@@ -114,8 +114,8 @@ export function ProfileEditor({ id, ...controls }: Controls & { id: number }) {
       <label>纬度<input name="y" required type="number" step="any" min="0" max="85.05112878" defaultValue={original.y} /></label>
       <label>人均消费（元）<input name="avgPrice" type="number" min="0" max="100000" defaultValue={original.avgPrice ?? ''} /></label>
       <label>营业时间<input name="openHours" maxLength={32} defaultValue={original.openHours ?? ''} /></label>
-      <label className="wide">商铺图片<textarea name="images" required rows={3} maxLength={1024}
-        defaultValue={original.images.split(',').join('\n')} /><small>每行一个站内路径或 HTTPS 地址，合计最多 1024 字符。</small></label>
+      <label className="wide">商铺图片（选填）<textarea name="images" rows={3} maxLength={1024}
+        defaultValue={(original.images ?? '').split(',').join('\n')} /><small>每行一个站内路径或 HTTPS 地址，合计最多 1024 字符。</small></label>
       <small className="wide">仅更新点评展示资料。地址变动时请一并核对坐标，外卖门店资料和营业开关保持不变。</small>
     </div>}
   </Editor>

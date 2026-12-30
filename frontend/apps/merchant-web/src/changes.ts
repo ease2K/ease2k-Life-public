@@ -1,6 +1,16 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2026-12-30",
+    "items": [
+      {
+        "kind": "修复",
+        "tone": "fixed",
+        "text": "调整下拉箭头与右边框的间距，避免长文字挤到箭头。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-29",
     "items": [
       {

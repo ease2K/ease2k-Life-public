@@ -1,3 +1,4 @@
+import { MerchantRegistration } from "../../components/merchant/MerchantRegistration";
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
@@ -286,6 +287,12 @@ export function Login() {
         >
           {state?.resetPassword ? "返回账户设置" : "返回密码登录"}
         </button>
+      )}
+      {!resetting && !busy && (
+        <div className="row between flex-wrap">
+          <span className="muted">想在 Life 开店？</span>
+          <MerchantRegistration />
+        </div>
       )}
     </form>
   );

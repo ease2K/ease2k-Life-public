@@ -48,7 +48,7 @@ function Shell() {
   const { pathname } = useLocation();
   return (
     <>
-      <header>
+      <header className="site-header">
         <div className="wrap top">
           <Link className="brand" to="/">
             <img src="/favicon.svg" alt="" />

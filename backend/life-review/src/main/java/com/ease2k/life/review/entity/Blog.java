@@ -41,6 +41,9 @@ public class Blog implements Serializable {
     @TableField(exist = false)
     private Boolean isLike;
 
+    // 0 公开，1 平台隐藏，2 待审，3 驳回。提交接口忽略客户端状态。
+    private Integer hidden;
+
     // 标题
     private String title;
 

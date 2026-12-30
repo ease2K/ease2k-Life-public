@@ -84,3 +84,12 @@ test('手动主题优先于系统，恢复自动后重新响应系统变化', as
   assert.equal(root.dataset.theme, 'dark')
   assert.equal(seen.length, 4)
 })
+
+// 锁定单选框的文字留白和箭头位置，列表框与强制颜色模式沿用系统外观。
+test('共享主题统一单选下拉箭头间距', () => {
+  const rule = theme.match(/@media\s*\(forced-colors: none\)\s*\{\s*:root select:not\(\[multiple\]\):not\(\[size\]\)\s*\{([^}]+)\}/)?.[1]
+  assert.ok(rule)
+  assert.match(rule, /appearance: none;/)
+  assert.match(rule, /padding-right: 38px;/)
+  assert.match(rule, /background-position: right 19px center, right 14px center;/)
+})

@@ -50,9 +50,9 @@ public class MerchantLifeShopController {
     }
 
     /**
-     * 创建 Life 店铺本身，不开通 Takeout 服务。
+     * 提交 Life 店铺申请，通过后仍需另行申请 Takeout。
      * @param profile Life 店铺资料
-     * @return 新店资料及编号
+     * @return 待审资料及申请编号
      */
     @PostMapping
     public ResponseEntity<Result> create(@RequestBody Profile profile) {

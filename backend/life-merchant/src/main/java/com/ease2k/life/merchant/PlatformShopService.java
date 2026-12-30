@@ -5,6 +5,8 @@ import com.ease2k.life.common.page.PageRequest;
 import com.ease2k.life.merchant.exception.PlatformShopException;
 import com.ease2k.life.merchant.entity.Shop;
 import com.ease2k.life.merchant.mapper.ShopMapper;
+import com.ease2k.life.merchant.mapper.MerchantRegistrationMapper;
+import com.ease2k.life.merchant.mapper.MerchantRegistrationMapper.Identity;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -34,6 +36,7 @@ public class PlatformShopService {
     private final TransactionTemplate transactions;
     private final MerchantOperations operations;
     private final ShopMapper shops;
+    private final MerchantRegistrationMapper registrations;
 
     /**
      * 两个连接池分别查询，不要求任一数据库用户有跨库访问权限。
@@ -42,10 +45,12 @@ public class PlatformShopService {
      * @param manager 外卖事务管理器
      * @param operations 外卖业务适配器
      * @param shops 点评商铺
+     * @param registrations 独立商家归属
      */
     public PlatformShopService(JdbcTemplate db, @Qualifier("dataSource") DataSource source,
                          @Qualifier("transactionManager") PlatformTransactionManager manager,
-                         MerchantOperations operations, ShopMapper shops) {
+                         MerchantOperations operations, ShopMapper shops, MerchantRegistrationMapper registrations) {
+        this.registrations = registrations;
         this.db = db;
         this.review = new NamedParameterJdbcTemplate(source);
         this.transactions = new TransactionTemplate(manager);
@@ -61,8 +66,9 @@ public class PlatformShopService {
      * @param address 地址
      * @param service 外卖开通状态
      * @param business 营业状态
+     * @param merchantUsername 通过审核的商家登录名，历史店铺为空
      */
-    public record Row(long id, String name, String city, String address, String service, String business) {}
+    public record Row(long id, String name, String city, String address, String service, String business, String merchantUsername) {}
 
     /**
      * 平台只读取门店汇总，不返回顾客和订单明细。
@@ -152,16 +158,31 @@ public class PlatformShopService {
                     long id = rs.getLong("id");
                     String service = states.getOrDefault(id, "NEW");
                     return new Row(id, rs.getString("name"), rs.getString("city"), rs.getString("address"),
-                            service, service.equals("ENABLED") ? operations.business(id) : null);
+                            service, service.equals("ENABLED") ? operations.business(id) : null, null);
                 });
-        return new PageData<>(total, rows);
+        var identities = owners(rows.stream().map(Row::id).toList());
+        return new PageData<>(total, rows.stream().map(row -> {
+            Identity owner = identities.get(row.id());
+            return owner == null ? row : new Row(row.id(), row.name(), row.city(), row.address(), row.service(),
+                    row.business(), owner.username());
+        }).toList());
+    }
+
+    /**
+     * 目录和审核队列仅查当前页，避免逐店查询。
+     * @param ids 店铺编号
+     * @return 按店铺编号索引的已批准商家
+     */
+    Map<Long, Identity> owners(List<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        return registrations.owners(ids).stream().collect(java.util.stream.Collectors.toMap(Identity::shop, v -> v));
     }
 
     /**
      * 先验证真实商铺，随后在同一外卖事务创建门店及店长。重复提交由唯一键仲裁。
      * @param id 点评编号
      * @param username 新店长账号
-     * @return 仅在本次成功响应中展示的初始密码
+     * @return 历史门店展示一次初始密码，独立商家沿用注册凭据
      * @throws PlatformShopException 商铺不存在、账号不合法或已开通
      */
     public String activate(long id, String username) {
@@ -173,21 +194,39 @@ public class PlatformShopService {
      * @param id 点评商铺编号
      * @param username 店长账号
      * @param review 使用本次开通的商铺快照记录审核结果
-     * @return 一次性初始密码
+     * @return 仅历史门店返回一次性初始密码
      * @throws PlatformShopException 商铺、账号不合法或已开通
      */
     String activate(long id, String username, java.util.function.Consumer<Shop> review) {
-        if (username == null || !username.matches("[A-Za-z][A-Za-z0-9_]{3,19}")
-                || operations.reserved(username)) throw new PlatformShopException(ACCOUNT);
+        Identity owner = owners(List.of(id)).get(id);
+        if (owner == null && (username == null || !username.matches("[A-Za-z][A-Za-z0-9_]{3,19}")
+                || operations.reserved(username))) throw new PlatformShopException(ACCOUNT);
         Shop shop = shops.selectById(id);
         if (shop == null || shop.getName() == null || shop.getName().isBlank()
                 || shop.getAddress() == null || shop.getAddress().isBlank()) throw new PlatformShopException(MISSING);
+        // 旧表的密码列不允许为空。只存不可交付的随机摘要，登录入口还会单独拒绝内部岗位。
+        String disabledHash = owner == null ? null : operations.hash(operations.initialPassword());
         try {
             // 在获取事务连接前绑定门店，员工视图和触发器才会写入正确的 merchant_id。
             return operations.within(id, () -> transactions.execute(tx -> {
                 db.update("INSERT INTO life_merchant(shop_id,name,address) VALUES(?,?,?)",
                         id, shop.getName(), shop.getAddress());
                 review.accept(shop);
+                // 独立商家已有登录凭据。内部岗位没有可验证的密码，仅可由已审核的本人换取会话。
+                if (owner != null) {
+                    // 旧库要求员工资料非空，沿用店长占位值，避免复制商家个人资料。
+                    db.update("""
+                            INSERT INTO life_employee(username,name,password,phone,sex,id_number,
+                                                      permission_mask,create_user,update_user,create_time,update_time)
+                            VALUES(?,?,?,'00000000000','0','000000000000000000',?,?,?,NOW(),NOW())
+                            """, owner.principal(), owner.username(), disabledHash, operations.ownerMask(), operations.actor(), operations.actor());
+                    Long employee = db.queryForObject("SELECT id FROM life_employee WHERE merchant_id=? AND username=?",
+                            Long.class, id, owner.principal());
+                    if (db.update("UPDATE life_account_security SET must_change=0 WHERE employee_id=?", employee) != 1) {
+                        throw new PlatformShopException(CONFLICT);
+                    }
+                    return null;
+                }
                 String password = operations.createOwner(username);
                 if (db.update("UPDATE life_employee SET permission_mask=? WHERE merchant_id=? AND username=?",
                         operations.ownerMask(), id, username) != 1) throw new PlatformShopException(CONFLICT);

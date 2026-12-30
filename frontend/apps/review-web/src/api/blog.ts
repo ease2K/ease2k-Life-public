@@ -4,7 +4,8 @@ import { usePages } from "../hooks/usePages";
 import type { Post } from "../types/models";
 
 export function usePosts(mine = false, enabled = true) {
-  return usePages<Post>(mine ? "/blog/of/me" : "/blog/hot", {}, 10, enabled);
+  // 重新进入我的笔记时刷新审核结果。
+  return usePages<Post>(mine ? "/blog/of/me" : "/blog/hot", {}, 10, enabled, Infinity, mine);
 }
 export type FeedPage = {
   list: Post[];

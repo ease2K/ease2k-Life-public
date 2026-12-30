@@ -12,9 +12,9 @@ export const labels: Record<string, string> = {
   liked: '笔记点赞数', discussed: '笔记评论数', shopPosts: '商铺相关笔记', shopComments: '商铺相关评论',
   created: '到店券下单', paid: '支付量', verifiedFen: '核销金额', returned: '退款完成量', returnedFen: '退款完成额',
   regular: '普通券支付量', flash: '秒杀券支付量',
-  applied: '提交入驻', rejected: '审核驳回', registered: '累计注册', follows: '新增仍在关注',
+  applied: '外卖开通申请', rejected: '外卖审核驳回', registered: '累计注册', follows: '新增仍在关注',
   buyers: '交易用户', guests: '未绑定外卖顾客', activeUsers: '内容活跃用户', reviews: '当前点评数', score: '当前评分',
-  newUsers: '新增用户', approved: '入驻审核通过', orders: '外卖订单', netFen: '外卖净营业额',
+  newUsers: '新增用户', approved: '外卖审核通过', orders: '外卖订单', netFen: '外卖净营业额',
   paidFen: '到店券支付额', verified: '到店券核销量', blogs: '新增笔记', comments: '新增评论',
   completed: '已完成', canceled: '已取消', grossFen: '外卖营业额', refundFen: '外卖退款额',
 }

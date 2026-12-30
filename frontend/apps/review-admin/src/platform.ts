@@ -5,11 +5,13 @@ export const services = { NEW: '未开通', ENABLED: '已开通', DISABLED: '已
 export const states = { PENDING: '待审核', APPROVED: '已通过', REJECTED: '已驳回', CLOSED: '其他渠道已开通' }
 export type Shop = {
   id: number; name: string; city: string; address: string
-  service: keyof typeof services; business?: 'OPEN' | 'CLOSED' | 'UNKNOWN'
+  merchantUsername?: string; service: keyof typeof services; business?: 'OPEN' | 'CLOSED' | 'UNKNOWN'
 }
 export type Application = {
   id: number; shopId: number; shopName: string; address: string; state: keyof typeof states
+  merchantUsername?: string; applicantIsMerchant?: boolean
   contact: string; phone: string; statement: string; createdAt: string; note?: string
+  reviewedAt?: string; reviewerId?: number; username?: string
 }
 export type Page<T> = { total: number; records: T[] }
 export type Filters = Record<string, string>
@@ -27,11 +29,11 @@ export function readSession(): Session | null {
 // 仅信任服务端本次返回的角色，必须改密时不提供业务路由。
 export function routes(access: Access) {
   if (access.role !== 'PLATFORM') return []
-  return access.mustChange ? ['password'] : ['overview', 'audience', 'merchants', 'trade', 'content', 'shops', 'categories', 'regions', 'blogs', 'comments', 'users', 'reports', 'vouchers', 'applications', 'password']
+  return access.mustChange ? ['password'] : ['overview', 'audience', 'merchants', 'trade', 'content', 'shops', 'submissions', 'categories', 'regions', 'blogs', 'comments', 'users', 'reports', 'vouchers', 'applications', 'appeals', 'performance', 'audit', 'password']
 }
 
-export function listPath(resource: 'shops' | 'applications', page: number, filters: Filters) {
-  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
+export function listPath(resource: 'shops' | 'applications', page: number, filters: Filters, size = pageSize) {
+  const params = new URLSearchParams({ page: String(page), pageSize: String(size) })
   for (const [key, value] of Object.entries(filters)) {
     if (value.trim()) params.set(key, value.trim())
   }
@@ -40,18 +42,37 @@ export function listPath(resource: 'shops' | 'applications', page: number, filte
 
 export function serviceRequest(shop: Shop, username: string) {
   const path = '/platform/shops/' + shop.id + '/takeout'
-  if (shop.service === 'NEW') return { path, method: 'POST', body: { username: username.trim() } }
+  if (shop.service === 'NEW') return { path, method: 'POST', body: shop.merchantUsername ? {} : { username: username.trim() } }
   if (shop.service !== 'ENABLED' && shop.service !== 'DISABLED') throw new Error('请刷新商铺状态')
   return { path, method: 'PUT', body: { enabled: shop.service === 'DISABLED' } }
 }
 
-export function decisionRequest(id: number, approve: boolean, note: string, username: string) {
+// 历史顾客申请不能为独立商家店铺取得外卖经营权，缺少来源也不允许通过。
+export function canApprove(row: Pick<Application, 'merchantUsername' | 'applicantIsMerchant'>) {
+  return !row.merchantUsername || row.applicantIsMerchant === true
+}
+
+export function decisionRequest(id: number, approve: boolean, note: string, username: string,
+  row: Pick<Application, 'merchantUsername' | 'applicantIsMerchant'> = {}) {
+  if (approve && !canApprove(row)) throw new Error('请由该店商家账号申请外卖')
   if (!note.trim()) throw new Error('请填写审核意见')
   return {
     path: '/platform/applications/' + id + '/decision', method: 'POST',
-    body: approve ? { decision: 'APPROVE', note: note.trim(), username: username.trim() }
+    body: approve ? { decision: 'APPROVE', note: note.trim(), ...(row.merchantUsername ? {} : { username: username.trim() }) }
       : { decision: 'REJECT', note: note.trim() },
   }
+}
+
+// 共享经营组件传入分页和筛选对象，平台请求统一经过本端的会话及过期处理。
+export function platformTransport<T = void>(path: string, options: Omit<Request, 'path'> & {
+  query?: Record<string, string | number | undefined>
+} = {}): Promise<T> {
+  const { query, ...request } = options
+  const params = new URLSearchParams()
+  for (const [name, value] of Object.entries(query ?? {})) {
+    if (value !== undefined && value !== '') params.set(name, String(value))
+  }
+  return api<T>({ path: params.size ? path + '?' + params : path, ...request })
 }
 
 export function message(error: unknown) {

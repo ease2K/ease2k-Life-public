@@ -105,7 +105,8 @@ public class BlogController {
     public Result queryMyBlog(@RequestParam(value = "current", defaultValue = "1") Integer current) {
         log.debug("查询我的笔记");
         UserDTO user = UserHolder.getUser();
-        List<Blog> records = blogService.query().eq("hidden", 0)
+        // 仅作者自己的列表展示待审和驳回结果，平台隐藏仍撤下。
+        List<Blog> records = blogService.query().in("hidden", 0, 2, 3)
                 .eq("user_id", user.getId()).orderByDesc("id")
                 .last(SystemConstants.pageLimit(current, SystemConstants.MAX_PAGE_SIZE)).list();
         blogService.fillLikes(records);

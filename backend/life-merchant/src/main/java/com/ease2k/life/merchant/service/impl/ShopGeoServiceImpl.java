@@ -68,6 +68,15 @@ public class ShopGeoServiceImpl implements ShopGeoService {
     }
 
     /**
+     * 排除未定位的店铺，查询者的坐标仍沿用原范围校验。
+     * @param shop 待索引或回表的商铺
+     * @return 是否已提供可用位置
+     */
+    private boolean located(Shop shop) {
+        return valid(shop.getX(), shop.getY()) && (shop.getX() != 0 || shop.getY() != 0);
+    }
+
+    /**
      * 城市为空时使用跨城市索引，分类零表示全部
      * @param version 索引版本
      * @param city 城市
@@ -102,7 +111,7 @@ public class ShopGeoServiceImpl implements ShopGeoService {
     private void add(String version, List<Shop> batch) {
         Map<String, Map<String, Point>> groups = new HashMap<>();
         for (Shop shop : batch) {
-            if (!valid(shop.getX(), shop.getY())) continue;
+            if (!located(shop)) continue;
             for (String key : keys(version, shop)) {
                 groups.computeIfAbsent(key, ignored -> new HashMap<>())
                         .put(shop.getId().toString(), new Point(shop.getX(), shop.getY()));
@@ -191,7 +200,7 @@ public class ShopGeoServiceImpl implements ShopGeoService {
             if (active == null) return;
             Shop current = shops.selectById(id);
             var obsolete = keys(active, before);
-            if (current != null && valid(current.getX(), current.getY())) {
+            if (current != null && located(current)) {
                 add(active, List.of(current));
                 obsolete.removeAll(keys(active, current));
             }
@@ -248,7 +257,7 @@ public class ShopGeoServiceImpl implements ShopGeoService {
         // 批量回表后恢复距离顺序，旧成员已被删除或迁移时重新按数据库分页。
         Map<Long, Shop> found = new HashMap<>();
         for (Shop shop : shops.selectByIds(distances.keySet())) {
-            if ((typeId == 0 || shop.getTypeId() == typeId) && (city == null || city.equals(shop.getCity()))) {
+            if (located(shop) && (typeId == 0 || shop.getTypeId() == typeId) && (city == null || city.equals(shop.getCity()))) {
                 found.put(shop.getId(), shop);
             }
         }

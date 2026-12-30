@@ -25,6 +25,8 @@ export function Gallery({
     return () => { api.off("select", onSelect); };
   }, [api, onSelect]);
 
+  // 未上传照片时不渲染空轮播或查看按钮。
+  if (!list.length) return <p className="muted">暂无照片</p>;
   const move = (direction: number) => {
     if (direction < 0) api?.scrollPrev();
     else api?.scrollNext();

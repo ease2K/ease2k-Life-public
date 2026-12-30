@@ -1,8 +1,9 @@
 import { Fragment, lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ChartNoAxesCombined, ClipboardCheck, BookOpen, Flag, Ticket, Users, MessagesSquare, MapPinned, Tags, KeyRound, LogOut, Store } from 'lucide-react'
-import { api, message, readSession, routes, sessionKey, type Access, type Session } from './platform'
+import { History, MessageSquare, TrendingUp, ChartNoAxesCombined, ClipboardCheck, BookOpen, Flag, Ticket, Users, MessagesSquare, MapPinned, Tags, KeyRound, LogOut, Store } from 'lucide-react'
+import { api, message, platformTransport, readSession, routes, sessionKey, type Access, type Session } from './platform'
 import { ThemePicker, QuickNav, NavDrawer, ViewState } from '@life/admin-ui'
+import { setPlatformTransport } from '../../merchant-web/src/api/request'
 import Directory from './Directory'
 import Vouchers from './Vouchers'
 import Reports from './Reports'
@@ -12,6 +13,9 @@ import { Categories, Regions } from './Catalog'
 import '@life/shared-theme'
 import './style.css'
 
+// 页面只复用展示和交互，所有请求持有当前平台会话。
+setPlatformTransport(platformTransport)
+const Business = lazy(() => import('./Business'))
 const Analytics = lazy(() => import('./analytics/Analytics'))
 const analysis = [
   { id: 'overview', title: '运营概览', icon: ChartNoAxesCombined },
@@ -23,6 +27,7 @@ const analysis = [
 const menu = [
   ...analysis,
   { id: 'shops', title: '商铺管理', icon: Store },
+  { id: 'submissions', title: '新店审核', icon: ClipboardCheck },
   { id: 'categories', title: '分类管理', icon: Tags },
   { id: 'regions', title: '城市与区域', icon: MapPinned },
   { id: 'blogs', title: '笔记审核', icon: BookOpen },
@@ -30,7 +35,10 @@ const menu = [
   { id: 'users', title: '用户管理', icon: Users },
   { id: 'reports', title: '举报处理', icon: Flag },
   { id: 'vouchers', title: '到店券管理', icon: Ticket },
-  { id: 'applications', title: '入驻审核', icon: ClipboardCheck },
+  { id: 'applications', title: '外卖开通审核', icon: ClipboardCheck },
+  { id: 'appeals', title: '售后申诉', icon: MessageSquare },
+  { id: 'performance', title: '经营看板', icon: TrendingUp },
+  { id: 'audit', title: '操作日志', icon: History },
   { id: 'password', title: '修改密码', icon: KeyRound },
 ]
 
@@ -143,6 +151,8 @@ function App() {
         <Fragment key={id}>
           {id === 'overview' && <small>数据中心</small>}
           {id === 'shops' && <small>业务管理</small>}
+          {id === 'applications' && <small>外卖运营</small>}
+          {id === 'audit' && <small>系统管理</small>}
           <a href={'#/' + id} aria-current={current.id === id ? 'page' : undefined}>
             <Icon size={18} />{title}
           </a>
@@ -155,6 +165,8 @@ function App() {
       <header className="life-entry-head"><div><small>平台管理</small><h1>{current.title}</h1></div><ThemePicker /></header>
       {analysis.some(item => item.id === current.id)
         ? <Suspense fallback={<p>正在加载数据中心…</p>}><Analytics section={current.id} voucher={query === 'voucher'} /></Suspense>
+        : current.id === 'appeals' || current.id === 'performance' || current.id === 'audit'
+        ? <Suspense fallback={<p role="status">正在加载…</p>}><Business section={current.id} /></Suspense>
         : current.id === 'password'
         ? <Password session={session} required={!!access.mustChange} done={() => logout('密码已更新，请重新登录')} />
         : current.id === 'categories' ? <Categories />
@@ -162,6 +174,7 @@ function App() {
         : current.id === 'vouchers' ? <Vouchers key={hash} compensation={query === 'compensation'} />
         : current.id === 'reports' ? <Reports key={hash} author={new URLSearchParams(query).get('author') || ''} />
         : current.id === 'users' ? <ReviewUsers />
+        : current.id === 'submissions' ? <Moderation key={hash} kind="shops" reported={false} />
         : current.id === 'blogs' || current.id === 'comments' ? <Moderation key={hash} kind={current.id}
           reported={current.id === 'comments' && query === 'reported'} />
         : <Directory key={current.id} resource={current.id === 'shops' ? 'shops' : 'applications'} />}

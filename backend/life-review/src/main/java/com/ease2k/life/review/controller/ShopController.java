@@ -4,6 +4,10 @@ import com.ease2k.life.common.page.PageRequest;
 import cn.hutool.core.util.StrUtil;
 import com.ease2k.life.review.dto.Result;
 import com.ease2k.life.merchant.entity.Shop;
+import com.ease2k.life.merchant.MerchantLifeShopService;
+import com.ease2k.life.merchant.ReviewCatalogService.Profile;
+import com.ease2k.life.merchant.ReviewCatalogService.Edit;
+import com.ease2k.life.user.utils.UserHolder;
 import com.ease2k.life.merchant.service.ShopService;
 import com.ease2k.life.merchant.service.ShopGeoService;
 import com.ease2k.life.review.utils.SystemConstants;
@@ -32,6 +36,8 @@ public class ShopController {
     // 商铺信息维护与查询服务。
     @Resource
     public ShopService shopService;
+    @Resource
+    private MerchantLifeShopService merchant;
     @Resource
     private ShopGeoService geo;
     @Resource
@@ -94,17 +100,14 @@ public class ShopController {
     }
 
     /**
-     * 新增商铺
+     * 旧入口同样提交审核，不能直接写入公开目录。
      * @param shop 商铺信息
-     * @return 商铺 ID
+     * @return 申请编号
      */
     @PostMapping
-    @Operation(summary = "新增商铺", description = "保存商铺信息并返回商铺 ID")
+    @Operation(summary = "新增商铺", description = "提交商铺资料并返回申请编号")
     public Result saveShop(@RequestBody Shop shop) {
-        log.info("新增商铺");
-        shop.setCity(normalizeCity(shop.getCity()));
-        shopService.save(shop);
-        return Result.ok(shop.getId());
+        return Result.ok(merchant.create(UserHolder.getUser().getId(), profile(shop)).id());
     }
 
     /**
@@ -115,10 +118,32 @@ public class ShopController {
     @PutMapping
     @Operation(summary = "更新商铺", description = "根据商铺 ID 更新商铺信息")
     public Result updateShop(@RequestBody Shop shop) {
-        log.info("更新商铺");
-        shop.setCity(normalizeCity(shop.getCity()));
-        shopService.updateById(shop);
+        long user = UserHolder.getUser().getId();
+        long id = shop.getId() == null ? 0 : shop.getId();
+        Profile original = merchant.profile(user, id);
+        // 兼容旧接口的局部更新，同时排除用户传入的统计字段。
+        if (shop.getName() == null) shop.setName(original.name());
+        if (shop.getCity() == null) shop.setCity(original.city());
+        if (shop.getImages() == null) shop.setImages(original.images());
+        if (shop.getArea() == null) shop.setArea(original.area());
+        if (shop.getAddress() == null) shop.setAddress(original.address());
+        if (shop.getTypeId() == null) shop.setTypeId(original.typeId());
+        if (shop.getX() == null) shop.setX(original.x());
+        if (shop.getY() == null) shop.setY(original.y());
+        if (shop.getAvgPrice() == null) shop.setAvgPrice(original.avgPrice());
+        if (shop.getOpenHours() == null) shop.setOpenHours(original.openHours());
+        merchant.edit(user, id, new Edit(original, profile(shop)));
         return Result.ok();
+    }
+
+    /**
+     * 仅提取允许商户填写的资料。
+     * @param shop 旧版商铺请求
+     * @return 待校验的资料
+     */
+    private Profile profile(Shop shop) {
+        return new Profile(shop.getName(), shop.getTypeId(), shop.getImages(), shop.getCity(), shop.getArea(),
+                shop.getAddress(), shop.getX(), shop.getY(), shop.getAvgPrice(), shop.getOpenHours());
     }
 
     /**

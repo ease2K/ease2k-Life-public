@@ -61,7 +61,7 @@ public class MerchantApplicationService {
     public record Form(String contact, String phone, String statement) {}
 
     /**
-     * 只有平台决定店长账号。
+     * 独立商家沿用本人账号，历史门店由平台指定店长。
      * @param decision APPROVE 或 REJECT
      * @param note 申请人可见的审核意见
      * @param username 通过时分配的账号
@@ -81,6 +81,8 @@ public class MerchantApplicationService {
                 || form.statement() == null || form.statement().isBlank() || form.statement().length() > 300) {
             throw new OnboardingException(INVALID);
         }
+        var owner = platform.owners(List.of(shop)).get(shop);
+        if (owner != null && user != -owner.account()) throw new OnboardingException(OWNER_ONLY);
         var target = shops.selectById(shop);
         if (target == null || target.getName() == null || target.getName().isBlank() || target.getName().length() > 128
                 || target.getAddress() == null || target.getAddress().isBlank() || target.getAddress().length() > 255) {
@@ -130,8 +132,19 @@ public class MerchantApplicationService {
         if (!List.of("ALL", "PENDING", "APPROVED", "REJECTED", "CLOSED").contains(state)) {
             throw new OnboardingException(QUERY);
         }
-        return list(SUMMARY + ",a.contact,a.phone,a.statement,a.reviewer_id AS reviewerId",
+        var result = list(SUMMARY + ",a.applicant_id AS applicantId,a.contact,a.phone,a.statement,a.reviewer_id AS reviewerId",
                 " WHERE (?='ALL' OR " + STATE + "=?)", page, state, state);
+        var identities = platform.owners(result.records().stream()
+                .map(row -> ((Number) row.get("shopId")).longValue()).toList());
+        for (var row : result.records()) {
+            long applicant = ((Number) row.remove("applicantId")).longValue();
+            var owner = identities.get(((Number) row.get("shopId")).longValue());
+            if (owner != null) {
+                row.put("merchantUsername", owner.username());
+                row.put("applicantIsMerchant", applicant == -owner.account());
+            }
+        }
+        return result;
     }
 
     /**
@@ -157,7 +170,7 @@ public class MerchantApplicationService {
      * 通过时复用开通事务，驳回时独立提交。审核意见与操作日志原子写入。
      * @param id 申请编号
      * @param input 平台审核内容
-     * @return 仅审批通过时返回初始密码
+     * @return 仅历史门店审批通过时返回初始密码
      * @throws OnboardingException 参数无效、申请过期或商铺资料变化
      * @throws com.ease2k.life.merchant.exception.PlatformShopException 账号冲突或开通失败
      */
@@ -165,7 +178,7 @@ public class MerchantApplicationService {
         boolean approve = "APPROVE".equals(input.decision());
         if ((!approve && !"REJECT".equals(input.decision())) || input.note() == null
                 || input.note().isBlank() || input.note().length() > 300) throw new OnboardingException(DECISION);
-        var rows = db.queryForList("SELECT a.shop_id,a.shop_name,a.address" + SOURCE
+        var rows = db.queryForList("SELECT a.shop_id,a.shop_name,a.address,a.applicant_id" + SOURCE
                 + " WHERE a.id=? AND a.state='PENDING' AND m.shop_id IS NULL", id);
         if (rows.isEmpty()) throw new OnboardingException(CHANGED);
         var row = rows.getFirst();
@@ -179,11 +192,17 @@ public class MerchantApplicationService {
             });
             return null;
         }
-        return platform.activate(shop, input.username(), current -> {
+        // 审批时重新读取归属，拒绝第三方以旧申请抢占已认证店铺。
+        var owner = platform.owners(List.of(shop)).get(shop);
+        if (owner != null && ((Number) row.get("applicant_id")).longValue() != -owner.account()) {
+            throw new OnboardingException(OWNER_ONLY);
+        }
+        Decision decision = owner == null ? input : new Decision(input.decision(), input.note(), owner.username());
+        return platform.activate(shop, decision.username(), current -> {
             if (!current.getName().equals(row.get("shop_name")) || !current.getAddress().equals(row.get("address"))) {
                 throw new OnboardingException(SNAPSHOT);
             }
-            finish(id, shop, input, true);
+            finish(id, shop, decision, true);
         });
     }
 

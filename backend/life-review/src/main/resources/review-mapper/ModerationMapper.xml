@@ -30,4 +30,20 @@
         </choose>
         LIMIT #{offset},11
     </select>
+    <!-- 展示提交时资料，审批后调整公开店铺不改写历史申请。 -->
+    <select id="shops" resultType="map">
+        SELECT s.id,s.name AS title,s.user_id AS authorId,m.username AS merchantUsername,m.phone AS merchantPhone,s.shop_id AS shopId,s.images,s.state+0 AS state,
+               DATE_FORMAT(s.created_at,'%Y-%m-%d %H:%i') AS createdAt,
+               CONCAT(COALESCE(t.name,'分类已删除'),' · ',s.city,' ',s.area,' ',s.address,
+                      IF(s.x=0 AND s.y=0,' · 未定位',CONCAT(' · 坐标 ',s.x,', ',s.y)),
+                      ' · 人均 ',COALESCE(s.avg_price,'未填'),
+                      ' · 营业时间 ',COALESCE(NULLIF(s.open_hours,''),'未填')) AS content
+        FROM tb_shop_submission s LEFT JOIN tb_merchant_account m ON m.id=s.merchant_id LEFT JOIN tb_shop_type t ON t.id=s.type_id
+        WHERE 1=1
+        <if test="state >= 0">AND s.state=#{state}</if>
+        <if test="keyword != ''">
+            AND (LOCATE(#{keyword},s.name)>0 OR LOCATE(#{keyword},s.address)>0 OR CAST(s.id AS CHAR)=#{keyword})
+        </if>
+        ORDER BY s.id DESC LIMIT #{offset},11
+    </select>
 </mapper>
