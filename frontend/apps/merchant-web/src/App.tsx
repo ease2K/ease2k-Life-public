@@ -1,12 +1,13 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import { History, ChevronDown, KeyRound, LogOut, X } from 'lucide-react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { History, ChevronDown, KeyRound, LogOut, Store, X } from 'lucide-react'
 import { api, expanded, errorMessage, readSession, saveSession } from './api'
-import type { EmployeeAccess, Session } from './api'
+import type { EmployeeAccess } from './api'
+import { expiredEvent, logoutMerchant, merchantKey, type StoreSession } from './pages/registration/merchantApi'
 import { ThemePicker, QuickNav, NavDrawer, ViewState } from '@life/admin-ui'
 import { orderStatus } from '@life/shared-types'
 import { changes } from './changes'
 import { Confirm, ErrorNotice, Modal, Status, useOperation, useResource } from './components/common/ui'
-import { Dispatch, RiderDesk } from './pages/dispatch/DispatchPage'
+import { Dispatch } from './pages/dispatch/DispatchPage'
 import Refunds from './pages/refund/RefundsPage'
 import Campaigns from './pages/marketing/CampaignsPage'
 import StoreSettings from './pages/merchant/StoreSettingsPage'
@@ -17,12 +18,9 @@ import { Catalog, ProductEditor } from './pages/catalog/CatalogPage'
 import { orderSource } from './pages/order/order-links'
 import OrderReviews from './pages/order/OrderReviewsPage'
 import { Orders } from './pages/order/OrdersPage'
-import PlatformPerformance from './pages/platform/PerformancePage'
 import VoucherOrders from './pages/VoucherOrders'
 import Reports from './pages/report/ReportsPage'
 import Audit from './pages/audit/AuditPage'
-import Applications from './pages/platform/ApplicationsPage'
-import PlatformShops from './pages/platform/PlatformShopsPage'
 import Notifications from './pages/notification/NotificationsPage'
 import { Brand } from './components/common/Brand'
 import { Login } from './pages/auth/LoginPage'
@@ -32,52 +30,98 @@ import {
   replaceRoute, subscribeLocation, type CurrentAccess,
 } from './router/navigation'
 
-// 平台工作区没有当前门店，不能发起门店请求。
-const skipStore = async () => undefined
+// 开店表单含离线区划，外卖后台无需加载。
+const MerchantPortal = lazy(() => import('./pages/registration/MerchantPortal'))
+
 const loadMerchant = (signal: AbortSignal) => api<{ name: string }>('/merchant/current', { signal })
 const loadStore = (signal: AbortSignal) => api<number>('/shop/status', { signal })
 
 export default function App() {
-  const [session, setSession] = useState(readSession)
+  const [token, setToken] = useState(() => sessionStorage.getItem(merchantKey))
+  const [session, setSession] = useState<StoreSession | null>(readSession)
   const [expired, setExpired] = useState(false)
   const location = useSyncExternalStore(subscribeLocation, locationPath)
   const [path, search] = location.split('?')
+  const center = path === '/register' || path === '/merchant'
+  const staff = path === '/login' || !!navItem(path)
+
+  function clearStore() {
+    saveSession(null)
+    setSession(null)
+  }
 
   useEffect(() => {
-    function expireSession() {
+    // 经营凭证过期时商家可从中心重试，商家身份失效时同步清理关联的经营凭证。
+    function expireStore() {
       setSession(null)
       setExpired(true)
+      replaceRoute(sessionStorage.getItem(merchantKey) ? '/merchant' : '/login')
     }
-    window.addEventListener('ease2k-session-expired', expireSession)
-    return () => window.removeEventListener('ease2k-session-expired', expireSession)
+    function expireMerchant() {
+      clearStore()
+      setToken(null)
+      setExpired(true)
+      replaceRoute('/merchant')
+    }
+    window.addEventListener('ease2k-session-expired', expireStore)
+    window.addEventListener(expiredEvent, expireMerchant)
+    return () => {
+      window.removeEventListener('ease2k-session-expired', expireStore)
+      window.removeEventListener(expiredEvent, expireMerchant)
+    }
   }, [])
 
   useEffect(() => {
-    if (!session && path !== '/login') {
-      replaceRoute(navItem(path) ? `/login?redirect=${encodeURIComponent(location)}` : '/login')
-    }
-  }, [session, location, path])
+    // 返回中心后丢弃旧经营令牌，下次进入时重新核对平台审批和岗位状态。
+    if (session?.linked && (center || !token)) clearStore()
+  }, [session, center, token])
 
-  function login(value: Session) {
+  function loginMerchant(value: string) {
+    clearStore()
+    sessionStorage.setItem(merchantKey, value)
+    setToken(value)
+    setExpired(false)
+    replaceRoute('/merchant')
+  }
+
+  function loginStore(value: StoreSession) {
     saveSession(value)
     setExpired(false)
     setSession(value)
+    if (value.linked) replaceRoute('/dashboard')
   }
 
   function logout() {
-    saveSession(null)
+    clearStore()
+    logoutMerchant()
+    setToken(null)
     setExpired(false)
-    setSession(null)
-    replaceRoute('/login')
+    replaceRoute(token || center || session?.linked ? '/merchant' : '/login')
   }
 
-  if (!session) return <Login onLogin={login} expired={expired} />
-  return <SignedIn key={session.token} session={session} path={path} search={search ?? ''} onLogout={logout} />
+  if (token && (center || !session?.linked)) {
+    return <Suspense fallback={<p className="service-note" role="status">正在打开商家中心…</p>}>
+      <MerchantPortal token={token} logout={logout} enter={loginStore} />
+    </Suspense>
+  }
+  // 同一标签页只能操作一个身份。旧店长、员工需先明确退出，避免新商家误入原门店。
+  if (session && !session.linked && center) return <main className="main-content">
+    <section className="panel not-found">
+      <p>当前已登录门店账号。请先退出，再使用商家账号。</p>
+      <button className="button primary" onClick={logout}>退出并切换账号</button>
+      <a href="#/login">返回门店</a>
+    </section>
+  </main>
+  if (!session || (session.linked && !token)) {
+    if (staff && !session?.linked) return <Login key="staff" onLogin={loginStore} expired={expired} />
+    return <Login key={path} register={path === '/register'} onMerchant={loginMerchant} expired={expired} />
+  }
+  return <SignedIn key={session.token} session={session} path={path} search={search} onLogout={logout} />
 }
 
 // 登录后读取最新权限，据此筛选导航并限制路由访问。
 function SignedIn({ session, path, search, onLogout }: {
-  session: Session; path: string; search: string; onLogout: () => void
+  session: StoreSession; path: string; search: string; onLogout: () => void
 }) {
   const [access, setAccess] = useState<CurrentAccess>()
   const [error, setError] = useState('')
@@ -92,12 +136,8 @@ function SignedIn({ session, path, search, onLogout }: {
       request = pending
       try {
         const current = await api<EmployeeAccess>('/employee/me', { signal: pending.signal })
-        // 骑手资格不授予订单管理权限。独立单店没有该接口时保留员工原有导航。
-        const rider = current.role === 'STAFF' && !current.mustChange &&
-          await api<{ profile?: unknown }>('/dispatch/mine?summary=true', { signal: pending.signal })
-            .then(data => !!data.profile).catch(() => false)
         if (!pending.signal.aborted) {
-          setAccess({ ...current, rider, permissions: expanded(current.permissions) })
+          setAccess({ ...current, permissions: expanded(current.permissions) })
           setError('')
         }
       } catch (error) {
@@ -125,7 +165,7 @@ function SignedIn({ session, path, search, onLogout }: {
   const entry = path === '/' || path === '/login'
 
   useEffect(() => {
-    if (!access || !entry) return
+    if (!access || access.role === 'PLATFORM' || !entry) return
     const redirect = new URLSearchParams(search).get('redirect')
     const item = redirect ? navItem(redirect.split('?')[0]) : undefined
     replaceRoute(item && redirect && hasPermission(access, item.permission) ? redirect : home)
@@ -136,6 +176,13 @@ function SignedIn({ session, path, search, onLogout }: {
       <ErrorNotice message={error} retry={() => { setError(''); setAttempt((value) => value + 1) }} />
       <button className="text-button" onClick={onLogout}>退出登录</button>
     </> : <p role="status">正在加载账号权限…</p>}
+  </main>
+  // 角色按服务端返回值核定，平台账号不会挂载门店工作区或触发门店接口。
+  if (access.role === 'PLATFORM' || (session.linked && access.mustChange)) return <main className="main-content">
+    <section className="panel not-found">
+      <p>{access.role === 'PLATFORM' ? '请在平台管理后台使用平台账号登录。' : '商家经营权限需要重新核验，请联系平台。'}</p>
+      <button className="button primary" onClick={onLogout}>退出登录</button>
+    </section>
   </main>
   // 首次登录只挂载改密表单，关闭弹窗即退出受限会话。
   if (access.mustChange) return <PasswordEditor requiredChange id={session.id} onClose={onLogout} onDone={onLogout} />
@@ -154,14 +201,13 @@ function OrderAlerts({ token }: { token: string }) {
 }
 
 function Admin({ session, access, home, path, search, onLogout }: {
-  session: Session; access: CurrentAccess; home: string; path: string; search: string; onLogout: () => void
+  session: StoreSession; access: CurrentAccess; home: string; path: string; search: string; onLogout: () => void
 }) {
   const [dialog, setDialog] = useState<'password' | 'store' | 'changes'>()
   const logout = useOperation()
-  const platform = access.role === 'PLATFORM'
-  const role = platform ? '平台管理员' : access.admin ? '店长' : '员工'
-  const shop = useResource<number | undefined>(platform ? skipStore : loadStore)
-  const merchant = useResource<{ name: string } | undefined>(platform ? skipStore : loadMerchant)
+  const role = session.linked ? '商家' : access.admin ? '店长' : '员工'
+  const shop = useResource<number | undefined>(loadStore)
+  const merchant = useResource<{ name: string } | undefined>(loadMerchant)
   const canEdit = hasPermission(access, 'CATALOG_EDIT')
   const canStock = hasPermission(access, 'STOCK_EDIT')
   const canManageOrders = hasPermission(access, 'ORDER_VIEW')
@@ -190,6 +236,8 @@ function Admin({ session, access, home, path, search, onLogout }: {
   })
 
   function signOut() {
+    // 独立商家的注销接口会同时吊销经营凭证，避免被员工注销请求阻塞。
+    if (session.linked) return onLogout()
     void logout.run(async () => {
       try {
         await api('/employee/logout', { method: 'POST' })
@@ -206,16 +254,11 @@ function Admin({ session, access, home, path, search, onLogout }: {
     switch (path) {
       case '/account': return <div className="panel not-found"><p>{canChangeShop && home === '/account'
         ? '可在页面顶部切换店铺营业状态。'
-        : home === '/account' ? '当前账号暂无业务权限，请联系管理员。' : '请从导航选择要使用的功能。'}</p></div>
-      case '/audit': return <Audit platform={platform} />
-      case '/performance': return <PlatformPerformance />
-      case '/applications': return <Applications />
-      case '/shops': return <PlatformShops />
+        : home === '/account' ? '当前账号暂无门店管理权限。配送任务请在骑手端处理。' : '请从导航选择要使用的功能。'}</p></div>
+      case '/audit': return <Audit platform={false} />
       case '/dashboard': return <Dashboard name={userName} canStock={canStock} canManageOrders={canManageOrders}
         canManageCatalog={hasPermission(access, 'CATALOG_VIEW')} canViewReports={hasPermission(access, 'REPORTS')} admin={access.admin} />
-      case '/appeals': return <Refunds platform />
       case '/dispatch': return <Dispatch />
-      case '/rider': return <RiderDesk />
       case '/refunds': return <Refunds platform={false} />
       case '/campaigns': return <Campaigns />
       case '/voucher-orders': return <VoucherOrders />
@@ -240,6 +283,7 @@ function Admin({ session, access, home, path, search, onLogout }: {
       <aside className="sidebar">
         <a href={`#${home}`}><Brand /></a>
         <nav id="admin-nav" aria-label="管理端导航">
+          {session.linked && <a href="#/merchant"><Store size={19} aria-hidden="true" />商家中心</a>}
           {visibleNav.map(({ label, items }) => (
             <div className="nav-group" key={label}>
               <p>{label}</p>
@@ -268,14 +312,16 @@ function Admin({ session, access, home, path, search, onLogout }: {
             </button>
             <ThemePicker />
             <details className="account">
-              <summary aria-label="员工账号菜单"><span className="account-name">{role} · {userName}</span><span className="avatar" aria-hidden="true">{userName?.charAt(0).toUpperCase() || '员'}</span><ChevronDown size={15} aria-hidden="true" /></summary>
+              <summary aria-label={session.linked ? '商家账号菜单' : '员工账号菜单'}><span className="account-name">{role} · {userName}</span><span className="avatar" aria-hidden="true">{userName?.charAt(0).toUpperCase() || '员'}</span><ChevronDown size={15} aria-hidden="true" /></summary>
               <div className="account-menu">
                 {/* 窄屏把低频日志移入账号菜单，保留营业状态和快捷导航。 */}
                 <button type="button" className="text-button account-changes" onClick={event => {
                   event.currentTarget.closest('details')!.open = false
                   setDialog('changes')
                 }}><History size={16} />更新日志</button>
-                <button type="button" className="text-button" onClick={(event) => { event.currentTarget.closest('details')!.open = false; setDialog('password') }}><KeyRound size={16} />修改密码</button>
+                {session.linked
+                  ? <button type="button" className="text-button" onClick={() => replaceRoute('/merchant')}><Store size={16} />商家中心</button>
+                  : <button type="button" className="text-button" onClick={(event) => { event.currentTarget.closest('details')!.open = false; setDialog('password') }}><KeyRound size={16} />修改密码</button>}
                 <button type="button" className="text-button" onClick={signOut} disabled={logout.busy}><LogOut size={16} />{logout.busy ? '正在退出…' : '退出登录'}</button>
               </div>
             </details>
@@ -300,7 +346,7 @@ function Admin({ session, access, home, path, search, onLogout }: {
           </div>
         </Modal>
       )}
-      {dialog === 'password' && <PasswordEditor id={session.id} onClose={() => setDialog(undefined)} onDone={signOut} />}
+      {!session.linked && dialog === 'password' && <PasswordEditor id={session.id} onClose={() => setDialog(undefined)} onDone={signOut} />}
       {dialog === 'store' && canChangeShop && <Confirm
         title={shop.data === 1 ? '设置打烊' : '开始营业'}
         detail={shop.data === 1 ? '确认将店铺切换为打烊状态？' : '确认开启营业开关？仅在配置的营业时段内接单。'}

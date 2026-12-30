@@ -2,6 +2,7 @@ package com.ease2k.life.server;
 
 import com.ease2k.life.merchant.MerchantLogin;
 
+import com.ease2k.life.takeout.dto.EmployeeDTO;
 import com.ease2k.life.takeout.dto.EmployeeLoginDTO;
 import com.ease2k.life.takeout.dto.PasswordEditDTO;
 import com.ease2k.life.takeout.entity.Employee;
@@ -81,6 +82,21 @@ public class AccountLogin {
             throw failure;
         } catch (Throwable failure) {
             throw new IllegalStateException(failure);
+        }
+    }
+
+    /**
+     * 新增或改名时保留统一商家内部岗位的命名空间，避免员工抢占其他店铺的标识。
+     * @param form 员工资料
+     * @throws MerchantAccountException 使用保留前缀
+     */
+    @Before("(execution(* com.ease2k.life.takeout.service.impl.EmployeeServiceImpl.save(..)) || "
+            + "execution(* com.ease2k.life.takeout.service.impl.EmployeeServiceImpl.update(..))) && args(form)")
+    public void checkEmployeeName(EmployeeDTO form) {
+        String username = form.getUsername();
+        if (username != null && java.text.Normalizer.normalize(username, java.text.Normalizer.Form.NFKC)
+                .strip().regionMatches(true, 0, "@life:", 0, 6)) {
+            throw new MerchantAccountException(MerchantAccountMessageConstant.RESERVED);
         }
     }
 

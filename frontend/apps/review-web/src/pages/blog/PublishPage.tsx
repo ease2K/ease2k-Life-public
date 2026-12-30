@@ -126,14 +126,13 @@ export function Publish() {
       });
     },
 
-    onSuccess: (id) => {
+    onSuccess: () => {
       if (account !== sessionStorage.getItem("token")) return;
       published.current = true;
       sessionStorage.removeItem(draftKey);
-      client.invalidateQueries({ queryKey: ["/blog/hot"] });
       client.invalidateQueries({ queryKey: ["/blog/of/me"] });
-      notify("笔记已发布");
-      go("/posts/" + id, { replace: true });
+      notify("笔记已提交，平台审核通过后公开");
+      go("/profile?tab=posts", { replace: true });
     },
   });
   function addPhotos(next: File[]) {
@@ -280,7 +279,7 @@ export function Publish() {
         )}
         {publish.isError && <p role="alert">{publish.error.message}</p>}
         <button className="primary" disabled={!shop || !files.length}>
-          {publish.isPending ? done < files.length ? `已上传 ${done} / ${files.length} 张…` : "正在发布…" : failed && files.includes(failed) ? "重试上传并发布" : "发布笔记"}
+          {publish.isPending ? done < files.length ? `已上传 ${done} / ${files.length} 张…` : "正在发布…" : failed && files.includes(failed) ? "重试上传并提交" : "提交审核"}
         </button>
       </fieldset>
     </form>

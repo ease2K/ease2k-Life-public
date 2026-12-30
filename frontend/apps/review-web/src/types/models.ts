@@ -18,6 +18,7 @@ export type Shop = {
   reason?: string;
 };
 export type Post = {
+  hidden?: number;
   id: number;
   shopId: number;
   userId: number;

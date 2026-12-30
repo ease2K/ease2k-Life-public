@@ -17,18 +17,23 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(transactionManager = "transactionManager", propagation = Propagation.MANDATORY)
 public class MerchantLogin {
     private final JdbcTemplate db;
+    private final MerchantOperations operations;
 
     /**
      * 按固定顺序锁定账号和安全记录，未知账号交回原登录逻辑处理。
      * @param username 登录名
      * @return 员工编号，账号不存在时为空
-     * @throws MerchantAccountException 账号暂时锁定
+     * @throws MerchantAccountException 账号暂时锁定或不允许使用密码登录
      */
     public Long lock(String username) {
-        var ids = db.queryForList("SELECT id FROM life_employee WHERE username=? FOR UPDATE",
-                Long.class, username);
+        // 按库中实际账号拒绝内部岗位，避免额外查询，也不接受客户端改变大小写或尾部空白。
+        var ids = db.queryForList("""
+                SELECT IF(username LIKE '@life:%' AND permission_mask=?,0,id)
+                FROM life_employee WHERE username=? FOR UPDATE
+                """, Long.class, operations.ownerMask(), username);
         if (ids.isEmpty()) return null;
         long id = Objects.requireNonNull(ids.getFirst());
+        if (id == 0) throw new MerchantAccountException(MerchantAccountMessageConstant.CHANGED);
         Boolean locked = db.queryForObject("SELECT COALESCE(locked_until>NOW(),0) FROM life_account_security "
                 + "WHERE employee_id=? FOR UPDATE", Boolean.class, id);
         if (Boolean.TRUE.equals(locked)) throw new MerchantAccountException(MerchantAccountMessageConstant.LOCKED);

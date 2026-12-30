@@ -31,7 +31,7 @@ Life merchants and shops are the business entities in ease2k-Life. Merchants cre
 
 Merchants manage Life shop profiles from the merchant area in the review website. They can apply for Takeout separately from a shop page. Platform approval creates the Takeout store-manager account. Carts, inventory, orders and operating metrics are isolated by merchant. The repository also includes local development tools, database setup materials, OpenAPI specifications, and container verification and deployment guides.
 
-Life profile management uses the signed-in Life account and is separate from Takeout staff access. The merchant console on 5175 manages operations for approved Takeout stores. The platform console on 5176 handles platform content and operational administration. Editing a Life shop profile does not enable Takeout. Browser sessions remain separate between the management consoles.
+Merchants register on 5175 and use the same account to run their store after Takeout approval. Platform staff handle shop applications, Takeout approvals, moderation and operations on 5176. Store riders sign in on 5177 with their employee accounts.
 
 ## Run locally
 
@@ -70,12 +70,13 @@ Initialization SQL is for new empty databases. Do not replay it against existing
 | Customer ordering H5 | [http://127.0.0.1:5174](http://127.0.0.1:5174) |
 | Merchant Console (5175) | [http://127.0.0.1:5175](http://127.0.0.1:5175) |
 | Platform Management Console (5176) | [http://127.0.0.1:5176](http://127.0.0.1:5176) |
+| Store Rider H5 (5177) | [http://127.0.0.1:5177](http://127.0.0.1:5177) |
 
-Use `127.0.0.1` consistently across local apps to avoid cross-app login issues from mixing it with `localhost`. Opening the ordering H5 from the review website carries the customer's session. Life users create and maintain shop profiles from the merchant area in their account, then apply for Takeout separately from the shop page. Store managers and staff use 5175 after platform approval. The [developer guide](GUIDE.md) covers the full flow, local account setup and database details.
+Use `127.0.0.1` consistently across local apps to avoid cross-app login issues from mixing it with `localhost`. Opening the ordering H5 from the review website carries the customer's session. Use [merchant registration](http://127.0.0.1:5175/#/register) to open a shop. Existing managers and staff use [staff sign-in](http://127.0.0.1:5175/#/login). The [developer guide](GUIDE.md) covers the full flow, local account setup and database details.
 
 ## Architecture
 
-[`LifeApplication`](backend/life-server/src/main/java/com/ease2k/life/server/LifeApplication.java) assembles Review, Takeout, User, Merchant and Marketing in one Spring Boot process. All four web apps call this application. Review reads takeout opening status through an in-process service call.
+[`LifeApplication`](backend/life-server/src/main/java/com/ease2k/life/server/LifeApplication.java) assembles Review, Takeout, User, Merchant and Marketing in one Spring Boot process. All five web apps call this application. Review reads takeout opening status through an in-process service call.
 
 Data access follows Mapper and service bindings rather than Maven module boundaries. Review mappers use the review database. Takeout mappers and the default `JdbcTemplate` use the takeout database. User, Merchant and Marketing contain cross-domain data access and may use both databases. Each database has its own local transaction manager, so cross-database operations do not have atomic commit guarantees. The business domains share Redis.
 
@@ -115,11 +116,11 @@ flowchart LR
     APP --> CACHE[(Shared Redis)]
 ```
 
-Backend code lives in `backend/`. The four web apps are in `frontend/apps/`, with shared packages in `frontend/packages/`. Database definitions and migrations are in `database/`, development and test scripts in `scripts/`, and deployment verification docs in `deploy/`. See the [data ownership notes](docs/architecture/data-ownership.md) for details.
+Backend code lives in `backend/`. The five web apps are in `frontend/apps/`, with shared packages in `frontend/packages/`. Database definitions and migrations are in `database/`, development and test scripts in `scripts/`, and deployment verification docs in `deploy/`. See the [data ownership notes](docs/architecture/data-ownership.md) for details.
 
 ## Development and tests
 
-From the repository root, `./start.command check` runs Maven verification, project script checks, frontend tests and builds all four web apps. It requires JDK, Maven, Node.js, npm and Python, but does not require application databases to be running.
+From the repository root, `./start.command check` runs Maven verification, project script checks, frontend tests and builds all five web apps. It requires JDK, Maven, Node.js, npm and Python, but does not require application databases to be running.
 
 [GitHub Actions](.github/workflows/ci.yml) also runs the build and integration checks.
 

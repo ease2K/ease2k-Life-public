@@ -231,3 +231,18 @@ button.life-theme:focus-visible { outline: 2px solid var(--life-primary); outlin
   [data-life-spotlight]:hover::before { opacity: 1; }
   a[data-life-spotlight]:focus-visible::before { opacity: 1; --life-spot: center; }
 }
+
+/* 单选下拉箭头跟随文字颜色并留出右侧间距，强制颜色模式保留原生控件。 */
+@media (forced-colors: none) {
+  :root select:not([multiple]):not([size]) {
+    appearance: none;
+    padding-right: 38px;
+    text-overflow: ellipsis;
+    background-image:
+      linear-gradient(45deg, transparent 39%, currentColor 41% 59%, transparent 61%),
+      linear-gradient(-45deg, transparent 39%, currentColor 41% 59%, transparent 61%);
+    background-size: 6px 6px;
+    background-position: right 19px center, right 14px center;
+    background-repeat: no-repeat;
+  }
+}

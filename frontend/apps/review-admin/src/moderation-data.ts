@@ -1,11 +1,21 @@
-export type Kind = 'blogs' | 'comments'
-export const labels = { blogs: ['展示中', '已隐藏'], comments: ['正常', '被举报', '已隐藏'] }
+export type Kind = 'blogs' | 'comments' | 'shops'
+export const labels = { shops: ['已通过', '', '待审核', '已驳回'], blogs: ['展示中', '已隐藏', '待审核', '已驳回'], comments: ['正常', '被举报', '已隐藏'] }
+
+// 独立注册的申请不关联顾客编号，联系电话仅在审核详情中展示。
+export function applicant(kind: Kind, row: { authorId?: number; merchantUsername?: string }) {
+  if (kind === 'shops' && row.merchantUsername) return '商家账号 ' + row.merchantUsername
+  if (row.authorId == null) return '账号信息缺失'
+  return (kind === 'shops' ? '顾客账号 #' : '作者 #') + row.authorId
+}
 
 // 评论的状态 1 仍需裁定，作者删除的状态 3 不允许恢复。
 export function actions(kind: Kind, state: number) {
+  // 新店申请仅待审时允许处理，已通过的店铺由目录管理。
+  if (kind === 'shops' && state !== 2) return []
   if (state === 0) return [{ hide: true, title: '隐藏' }]
   if (kind === 'comments' && state === 1) return [{ hide: false, title: '通过' }, { hide: true, title: '隐藏' }]
-  if (state === labels[kind].length - 1) return [{ hide: false, title: '恢复' }]
+  if (kind !== 'comments' && state === 2) return [{ hide: false, title: '通过' }, { hide: true, title: '驳回' }]
+  if (state === (kind === 'blogs' ? 1 : 2)) return [{ hide: false, title: '恢复' }]
   return []
 }
 

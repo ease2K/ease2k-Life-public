@@ -6,8 +6,9 @@ import com.ease2k.life.merchant.mapper.ShopTypeMapper;
 import com.ease2k.life.merchant.ReviewCatalogService.Profile;
 import com.ease2k.life.merchant.ReviewCatalogService.Edit;
 import com.ease2k.life.merchant.ReviewCatalogService.Category;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import com.ease2k.life.merchant.mapper.ShopSubmissionMapper;
+import com.ease2k.life.merchant.constant.PlatformShopMessageConstant;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,23 +20,11 @@ import static com.ease2k.life.merchant.constant.MerchantLifeShopMessageConstant.
  * Life 用户持有基础店铺资料，Takeout 服务开通由独立审核流程处理。
  */
 @Service
+@RequiredArgsConstructor
 public class MerchantLifeShopService {
-    private final NamedParameterJdbcTemplate review;
+    private final ShopSubmissionMapper submissions;
     private final ReviewCatalogService catalog;
     private final ShopTypeMapper types;
-
-    /**
-     * 绑定点评库写入和资料服务，避免 Life 归属写进 Takeout 数据库。
-     * @param review 点评库 JDBC 模板
-     * @param catalog 点评目录维护服务
-     * @param types 点评分类 Mapper
-     */
-    public MerchantLifeShopService(@Qualifier("reviewNamedParameterJdbcTemplate") NamedParameterJdbcTemplate review,
-                                   ReviewCatalogService catalog, ShopTypeMapper types) {
-        this.review = review;
-        this.catalog = catalog;
-        this.types = types;
-    }
 
     /**
      * 商户后台店铺列表，不混入 Takeout 开通状态。
@@ -43,21 +32,20 @@ public class MerchantLifeShopService {
      * @return 当前用户持有的 Life 店铺摘要
      */
     public List<OwnedShop> list(long user) {
-        return review.query("SELECT s.id,s.name,s.city,s.area,s.address FROM tb_shop_owner o "
-                        + "JOIN tb_shop s ON s.id=o.shop_id WHERE o.user_id=:user ORDER BY s.id DESC",
-                java.util.Map.of("user", user), (rs, row) -> new OwnedShop(rs.getLong("id"), rs.getString("name"),
-                        rs.getString("city"), rs.getString("area"), rs.getString("address")));
+        return submissions.mine(user);
     }
 
     /**
      * Life 店铺摘要供商家列表展示。
-     * @param id 店铺编号
+     * @param id 已通过时为店铺编号，否则为申请编号
      * @param name 店铺名称
      * @param city 城市
      * @param area 商圈
      * @param address 地址
+     * @param state 0 已通过，2 待审，3 驳回
+     * @param reason 驳回原因
      */
-    public record OwnedShop(long id, String name, String city, String area, String address) {}
+    public record OwnedShop(long id, String name, String city, String area, String address, int state, String reason) {}
 
     /**
      * 返回 Life 目录的可选分类。
@@ -85,22 +73,45 @@ public class MerchantLifeShopService {
     }
 
     /**
-     * 新建 Life 店铺及其经营者关系，并在点评库一个事务中提交。
-     * @param user 当前 Life 用户编号
-     * @param profile 店铺资料
-     * @return 新建店铺资料
+     * 提交资料只写入申请表，公开目录和附近索引保持不变。
+     * @param user 当前用户
+     * @param profile 待审资料
+     * @return 待审申请摘要
+     * @throws MerchantLifeShopException 资料无效或名称已占用
      */
     @Transactional("reviewTransactionManager")
     public OwnedShop create(long user, Profile profile) {
-        long id;
         try {
-            id = catalog.create(profile);
+            var shop = catalog.prepare(profile);
+            submissions.submit(user, shop);
+            return new OwnedShop(shop.getId(), shop.getName(), shop.getCity(), shop.getArea(), shop.getAddress(), 2, null);
         } catch (PlatformShopException failure) {
             throw new MerchantLifeShopException(failure.getMessage());
         }
-        review.update("INSERT INTO tb_shop_owner(shop_id,user_id) VALUES(:shop,:user)",
-                java.util.Map.of("shop", id, "user", user));
-        return list(user).stream().filter(row -> row.id() == id).findFirst().orElseThrow();
+    }
+
+    /**
+     * 持有申请行锁直至建店、归属和审核日志共同提交。
+     * @param id 申请编号
+     * @param reject 是否驳回
+     * @param reason 审核意见
+     * @throws PlatformShopException 申请已处理、名称冲突或资料失效
+     */
+    @Transactional("reviewTransactionManager")
+    public void decide(long id, boolean reject, String reason) {
+        Long user = submissions.lockApplicant(id);
+        if (user == null) throw new PlatformShopException(PlatformShopMessageConstant.STALE);
+        Profile profile = submissions.profile(id);
+        catalog.releaseName(profile.name());
+        Long shop = null;
+        if (!reject) {
+            shop = catalog.create(profile);
+            // 独立商家账号经申请编号取得归属，只有旧版顾客申请写入顾客关联表。
+            if (user > 0) submissions.bind(user, shop);
+        }
+        if (submissions.finish(id, reject ? 3 : 0, shop, reason) != 1) {
+            throw new PlatformShopException(PlatformShopMessageConstant.STALE);
+        }
     }
 
     /**
@@ -127,9 +138,7 @@ public class MerchantLifeShopService {
      * @throws MerchantLifeShopException 店铺不属于当前用户
      */
     private void requireOwner(long user, long shop) {
-        if (user <= 0 || shop <= 0 || !Boolean.TRUE.equals(review.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM tb_shop_owner WHERE user_id=:user AND shop_id=:shop)",
-                java.util.Map.of("user", user, "shop", shop), Boolean.class))) {
+        if (user <= 0 || shop <= 0 || !submissions.owns(user, shop)) {
             throw new MerchantLifeShopException(NOT_OWNED);
         }
     }

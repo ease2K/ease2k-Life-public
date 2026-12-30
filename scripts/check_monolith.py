@@ -143,13 +143,13 @@ def check_blog_likes(mysql_port, redis_port, redis, query):
         raise RuntimeError("旧点赞迁移破坏了计数、榜单顺序或预热任务")
 
     # 混合请求和计数回滚是点赞死锁修复的回归场景，不能只核对总数。
-    required = ("cachedBodyVisibility", "concurrentLikes", "concurrentToggles", "mixedLikeRequests",
+    required = ("rejectedSubmission", "cachedBodyVisibility", "concurrentLikes", "concurrentToggles", "mixedLikeRequests",
                 "failedAdjustmentRollsBackRemoval", "databaseFallback",
                 "followAndDeliver", "followWithoutUserLock", "followReplayPreservesRecord", "feedBatches",
                 "mixedFollowRequests", "scrollTies", "hotBlogTiesAcrossPages")
     check_review(mysql_port, redis_port, "BlogControllerTest,BlogIntegrationTest",
                  {"review.BlogControllerTest": (2, ()),
-                  "review.BlogIntegrationTest": (23, required)})
+                  "review.BlogIntegrationTest": (24, required)})
     # 停止本轮缓存后重跑降级场景，不能复用在线阶段的同名报告。
     shutdown(redis)
     check_review(mysql_port, redis_port, "BlogIntegrationTest#databaseFallback",
@@ -204,6 +204,9 @@ def main():
         # 先建外卖基础表，再安装依赖这些表的 Life 视图与触发器。
         for name, sql in [("review_sale_test", "database/review/ease2k_review.sql"),
                           ("review_sale_test", "database/review/shop-owners.sql"),
+                          ("review_sale_test", "database/review/shop-submissions.sql"),
+                          ("review_sale_test", "database/review/merchant-registration.sql"),
+                          ("review_sale_test", "database/review/shop-names.sql"),
                           ("review_sale_test", "database/review/shop-library.sql"),
                           ("review_sale_test", "database/review/content-moderation.sql"),
                           ("review_sale_test", "database/review/user-governance.sql"),
@@ -367,8 +370,8 @@ def main():
         if args.analytics_load:
             verify_report(report, previous, 1, ("analyticsPlans(SqlSessionFactory, SqlSessionFactory)",))
             return
-        verify_report(report, previous, 1 if args.load else 32, () if args.load else (
-            "voucherTrade(DataSource)", "analytics", "analyticsLease", "analyticsRecovery", "analyticsPlans(SqlSessionFactory, SqlSessionFactory)"))
+        verify_report(report, previous, 1 if args.load else 36, () if args.load else (
+            "independentMerchantRegistration", "shopNameReservation", "voucherTrade(DataSource)", "analytics", "analyticsLease", "analyticsRecovery", "analyticsPlans(SqlSessionFactory, SqlSessionFactory)"))
         if args.mq:
             check_reconciliation(isolated_sql)
 

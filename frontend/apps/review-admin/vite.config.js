@@ -11,7 +11,10 @@ const proxy = {
 const server = { host: '127.0.0.1', port: 5176, strictPort: true, proxy }
 // 将图形渲染层单独缓存，控制台业务代码更新时可复用。
 export default defineConfig({
-  plugins: [react()], server, preview: server,
+  // 相对资源路径兼容独立站点与管理站的 /platform/ 子目录。
+  base: "./", plugins: [react()], server, preview: server,
+  // 门店组件和平台壳共用一个 React 实例。
+  resolve: { dedupe: ['react', 'react-dom'] },
   build: { rolldownOptions: { output: { codeSplitting: { groups: [
     { name: 'renderer', test: /node_modules\/zrender\// },
   ] } } } },

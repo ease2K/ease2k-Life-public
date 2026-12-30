@@ -1,4 +1,4 @@
-"""本地统一入口。一个 Life 后端和四个独立前端。"""
+"""本地统一入口。一个 Life 后端和五个独立前端。"""
 import argparse
 import base64
 import hashlib
@@ -28,6 +28,8 @@ WEB = {
     "customer": (FRONTEND / "apps/takeout-app", 5174, "dev:h5"),
     "admin": (FRONTEND / "apps/merchant-web", 5175, "dev"),
     "review-admin": (FRONTEND / "apps/review-admin", 5176, "dev"),
+    # 骑手使用独立移动端，端口和商家经营页分开。
+    "rider": (FRONTEND / "apps/rider-app", 5177, "dev:h5"),
 }
 MODULES = {
     "takeout": TAKEOUT / "takeout-service/target/takeout-service-1.0-SNAPSHOT.jar",
@@ -212,6 +214,11 @@ def preflight(action="start"):
 
 # 只检查本地业务依赖的迁移，不在启动时改表或回填历史订单。
 REVIEW_COLUMNS = {
+    "shop-owners.sql": {"tb_shop_owner": "shop_id user_id created_at"},
+    "merchant-registration.sql": {"tb_merchant_account": "id username password_hash phone",
+                                  "tb_shop_submission": "merchant_id"},
+    "shop-names.sql": {"tb_shop_name": "name claims"},
+    "shop-submissions.sql": {"tb_shop_submission": "id user_id state shop_id reason created_at"},
     # 全部收藏也会关联分类归属表，旧库只有收藏和足迹表时无法加载列表。
     "shop-library.sql": {
         "tb_shop_favorite": "user_id shop_id recorded_at",
@@ -260,6 +267,8 @@ def check_review_schema(values):
         SELECT 'column', TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
         UNION
         SELECT 'index', TABLE_NAME, INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
+        UNION
+        SELECT 'trigger', EVENT_OBJECT_TABLE, TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()
     """
     try:
         result = sp.run([client, "--no-defaults", "--protocol=TCP", "-h127.0.0.1", "-P3306",
@@ -272,6 +281,11 @@ def check_review_schema(values):
         return
     present = set(result.stdout.splitlines())
     errors = []
+    # 名称表建好但触发器未全部安装时，平台改名可能绕开查重。
+    for action in ("insert", "update", "delete"):
+        trigger = "life_shop_name_" + action
+        if f"trigger\ttb_shop\t{trigger}" not in present:
+            errors.append(f"请核对触发器及查看权限 database/review/shop-names.sql — {trigger}")
     for kind, migrations in (("column", REVIEW_COLUMNS), ("index", REVIEW_INDEXES)):
         for script, tables in migrations.items():
             missing = []

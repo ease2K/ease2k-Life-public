@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { catalogRoot, cities, profileValue, regionPreview } from './src/catalog-data.ts'
-import { api, decisionRequest, listPath, readSession, reportsPath, reviewUsersPath, routes, serviceRequest, sessionKey } from './src/platform.ts'
+import { api as businessApi, setPlatformTransport } from '../merchant-web/src/api/request.ts'
+import { api, platformTransport, canApprove, decisionRequest, listPath, readSession, reportsPath, reviewUsersPath, routes, serviceRequest, sessionKey } from './src/platform.ts'
 
 test('未确认平台身份和必须改密时，禁止直接进入商铺和审核页面', () => {
   for (const role of [undefined, 'STAFF', 'OWNER']) assert.deepEqual(routes({ role }), [])
   assert.deepEqual(routes({ role: 'PLATFORM', mustChange: true }), ['password'])
-  assert.deepEqual(routes({ role: 'PLATFORM', mustChange: false }), ['overview', 'audience', 'merchants', 'trade', 'content', 'shops', 'categories', 'regions', 'blogs', 'comments', 'users', 'reports', 'vouchers', 'applications', 'password'])
+  assert.deepEqual(routes({ role: 'PLATFORM', mustChange: false }), ['overview', 'audience', 'merchants', 'trade', 'content', 'shops', 'submissions', 'categories', 'regions', 'blogs', 'comments', 'users', 'reports', 'vouchers', 'applications', 'appeals', 'performance', 'audit', 'password'])
 })
 
 test('商铺关键词不改变分页和服务筛选，待审队列单独查询', () => {
   const path = listPath('shops', 2, { keyword: ' 小店&街 ', city: ' ', service: 'NEW' })
   assert.equal(path, '/platform/shops?page=2&pageSize=10&keyword=%E5%B0%8F%E5%BA%97%26%E8%A1%97&service=NEW')
+  assert.equal(listPath('applications', 2, { state: 'ALL' }, 50), '/platform/applications?page=2&pageSize=50&state=ALL')
   assert.equal(listPath('applications', 1, { state: 'PENDING' }), '/platform/applications?page=1&pageSize=10&state=PENDING')
 })
 
@@ -108,4 +110,48 @@ test('商圈预览只统计目标城市同名商圈，新增目标从零起算',
   assert.equal(regionPreview(rows, source, false, '天津', ' '), undefined)
   assert.equal(regionPreview(rows, source, false, '天津市', ' 中心 ').total, 6)
   assert.equal(regionPreview(rows, source, false, '武汉', '新区').total, 4)
+})
+
+test('已绑定的商家沿用注册账号，顾客渠道申请只能驳回', () => {
+  const shop = { id: 17, service: 'NEW', merchantUsername: 'merchant17' }
+  const request = serviceRequest(shop, 'ignored')
+  assert.deepEqual(request, { path: '/platform/shops/17/takeout', method: 'POST', body: {} })
+  const applicant = { ...shop, applicantIsMerchant: true }
+  assert.equal(canApprove(applicant), true)
+  assert.deepEqual(decisionRequest(3, true, ' 已核实 ', 'ignored', applicant).body,
+    { decision: 'APPROVE', note: '已核实' })
+  for (const other of [shop, { ...shop, applicantIsMerchant: false }]) {
+    assert.equal(canApprove(other), false)
+    assert.throws(() => decisionRequest(3, true, '核实', 'ignored', other), /商家账号/)
+    assert.deepEqual(decisionRequest(3, false, '请重新申请', 'ignored', other).body,
+      { decision: 'REJECT', note: '请重新申请' })
+  }
+})
+
+test('经营、申诉、日志和店长操作共用平台会话，翻页参数和裁决请求保持原样', async t => {
+  const session = { id: 13, token: 'platform-only' }
+  globalThis.sessionStorage = { getItem: key => {
+    assert.equal(key, sessionKey)
+    return JSON.stringify(session)
+  } }
+  t.after(() => { delete globalThis.sessionStorage })
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (path, init) => {
+    assert.equal(init.headers.get('token'), session.token)
+    assert.equal(init.cache, 'no-store')
+    requests.push([path, init.method, init.body])
+    return Response.json({ code: 1, data: [] })
+  })
+  setPlatformTransport(platformTransport)
+  const body = { decision: 'REJECT', note: '已核实' }
+  await businessApi('/platform/shops/performance', { query: { days: 30 } })
+  await businessApi('/audit', { query: { actor: 'A&B', page: 1, pageSize: 20, action: '' } })
+  await businessApi('/platform/refunds/819/decision', { method: 'POST', body })
+  await businessApi('/platform/shops/31/owners/11/reset-password', { method: 'POST' })
+  assert.deepEqual(requests, [
+    ['/api/platform/shops/performance?days=30', 'GET', undefined],
+    ['/api/audit?actor=A%26B&page=1&pageSize=20', 'GET', undefined],
+    ['/api/platform/refunds/819/decision', 'POST', JSON.stringify(body)],
+    ['/api/platform/shops/31/owners/11/reset-password', 'POST', undefined],
+  ])
 })

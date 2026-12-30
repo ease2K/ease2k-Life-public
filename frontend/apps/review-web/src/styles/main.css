@@ -111,7 +111,8 @@ section + section {
 .link {
   font-weight: 500;
 }
-header {
+/* 仅站点导航吸顶，表单标题随正文滚动。 */
+.site-header {
   background: var(--life-surface);
   position: sticky;
   top: 0;
@@ -1352,4 +1353,19 @@ dialog.sign-calendar { max-height: 90dvh; overflow-y: auto; padding: clamp(14px,
 /* 让封面下的标题和商户信息也有少许高光留白。 */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .tile[data-life-spotlight]::before { inset: 0 -6px -6px; border-radius: var(--panel-radius); }
+}
+
+/* 单选框统一预留文字和箭头的间距，箭头跟随主题、悬停和禁用文字颜色。 */
+@media (forced-colors: none) {
+  :root select:not([multiple]):not([size]) {
+    appearance: none;
+    padding-right: 38px;
+    text-overflow: ellipsis;
+    background-image:
+      linear-gradient(45deg, transparent 39%, currentColor 41% 59%, transparent 61%),
+      linear-gradient(-45deg, transparent 39%, currentColor 41% 59%, transparent 61%);
+    background-size: 6px 6px;
+    background-position: right 19px center, right 14px center;
+    background-repeat: no-repeat;
+  }
 }

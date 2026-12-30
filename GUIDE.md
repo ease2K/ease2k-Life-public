@@ -4,7 +4,7 @@
 
 ## 工程与构建
 
-根目录使用 Maven 构建后端，单体入口为 `com.ease2k.life.server.LifeApplication`。在 `frontend` 目录运行 `npm ci` 后可以分别启动和构建四个应用。统一检查仍使用根目录的 `./start.command check`。
+根目录使用 Maven 构建后端，单体入口为 `com.ease2k.life.server.LifeApplication`。在 `frontend` 目录运行 `npm ci` 后可以分别启动和构建五个应用。统一检查仍使用根目录的 `./start.command check`。
 
 | 应用 | 开发命令 | 构建命令 |
 |---|---|---|
@@ -28,7 +28,7 @@ cp .env.example .env
 1. 准备 JDK 21、Maven 3.9、Node.js 22.12+、npm、Python 3.9+。脚本也能发现本机 Maven Wrapper 缓存中的 Maven 3.9。
 2. 启动本地 MySQL 3306、Redis 6379。使用独立的 ease2k_life_review、ease2k_life_takeout 和 Redis 9 号库。新环境先按下文初始化。不要对已有库重放初始化 SQL。先停止占用下表端口的原开发服务。
 3. 在本机 `.env` 填写 MYSQL_USER、MYSQL_PASSWORD 和 REDIS_PASSWORD。外卖默认复用数据库账号，可单独设置 EASE2K_DATASOURCE_USERNAME 和 EASE2K_DB_PASSWORD。邮箱验证码登录需要自己的邮件服务，填写 MAIL_HOST、MAIL_PORT、MAIL_USERNAME、MAIL_PASSWORD 和 MAIL_FROM。进程环境变量优先于 .env。
-4. 在 macOS 双击 **start.command**，或在根目录运行 `./start.command`。终端显示四个网页都已就绪后打开 [测试餐厅](http://127.0.0.1:5173/shops/25)。在该终端按 Ctrl+C 停止本次启动的服务。
+4. 在 macOS 双击 **start.command**，或在根目录运行 `./start.command`。终端显示五个网页都已就绪后打开 [测试餐厅](http://127.0.0.1:5173/shops/25)。在该终端按 Ctrl+C 停止本次启动的服务。
 
 | 应用 | 本地地址 | 源码 |
 | --- | --- | --- |
@@ -37,10 +37,11 @@ cp .env.example .env
 | 顾客点餐 H5 | http://127.0.0.1:5174 | frontend/apps/takeout-app |
 | 商家后台 | http://127.0.0.1:5175 | frontend/apps/merchant-web |
 | 平台管理后台 | http://127.0.0.1:5176 | frontend/apps/review-admin |
+| 门店骑手 H5 | http://127.0.0.1:5177 | frontend/apps/rider-app |
 | 点评兼容入口 | http://127.0.0.1:8081/shop/25/takeout/status | backend/life-review |
 | Life 主入口 | http://127.0.0.1:8080/user/shop/status | backend/life-server |
 
-启动时按 `frontend/package-lock.json` 一次安装四端依赖，打包并启动一个 life-server，等待外卖分类与点评分类两个接口均返回成功后启动网页。商家后台使用 5175，平台管理后台使用 5176。后端日志在 `.life/life.log`，启动失败时会关闭本轮创建的服务。脚本不操作原项目进程，不初始化数据库，不切换门店营业状态。Life 的业务库与缓存同原项目分开，操作订单仅影响 Life 副本。外卖签名密钥如未配置会首次生成并保存在 .life/，原外卖登录可能需要重新登录。请勿共享 .life/、.env 或本机启动配置。
+启动时按 `frontend/package-lock.json` 一次安装五端依赖，打包并启动一个 life-server，等待外卖分类与点评分类两个接口均返回成功后启动网页。商家后台使用 5175，平台管理后台使用 5176，骑手端使用 5177。后端日志在 `.life/life.log`，启动失败时会关闭本轮创建的服务。脚本不操作原项目进程，不初始化数据库，不切换门店营业状态。Life 的业务库与缓存同原项目分开，操作订单仅影响 Life 副本。外卖签名密钥如未配置会首次生成并保存在 .life/，原外卖登录可能需要重新登录。请勿共享 .life/、.env 或本机启动配置。
 
 ## 首次准备本地库
 
@@ -50,7 +51,9 @@ cp .env.example .env
 mysql -u root -p -e 'CREATE DATABASE ease2k_life_review CHARACTER SET utf8mb4; CREATE DATABASE ease2k_life_takeout CHARACTER SET utf8mb4'
 mysql -u root -p ease2k_life_review < database/review/ease2k_review.sql
 mysql -u root -p ease2k_life_review < database/review/shop-owners.sql
-mysql -u root -p ease2k_life_review < database/review/shop-owners.sql
+mysql -u root -p ease2k_life_review < database/review/shop-submissions.sql
+mysql -u root -p ease2k_life_review < database/review/merchant-registration.sql
+mysql -u root -p ease2k_life_review < database/review/shop-names.sql
 mysql -u root -p ease2k_life_review < database/review/shop-library.sql
 mysql -u root -p ease2k_life_review < database/review/content-moderation.sql
 mysql -u root -p ease2k_life_review < database/review/user-governance.sql
@@ -76,7 +79,7 @@ python3 scripts/init_platform.py
 
 下列说明对应上述步骤，已经导入的脚本请勿重复运行。模块目录的 README 介绍独立运行方式，联合运行以本文的库名和顺序为准。
 
-1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评依次导入 `database/review/ease2k_review.sql`、`database/review/shop-library.sql`、`database/review/content-moderation.sql`、`database/review/user-governance.sql`、`database/review/blog-likes.sql`、`database/review/voucher-trade.sql`、`database/review/analytics-indexes.sql`、`database/review/cache-invalidation.sql`、`database/review/blog-list-indexes.sql`，外卖按 `database/takeout/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
+1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评依次导入 `database/review/ease2k_review.sql`、`database/review/shop-owners.sql`、`database/review/shop-submissions.sql`、`database/review/merchant-registration.sql`、`database/review/shop-names.sql`、`database/review/shop-library.sql`、`database/review/content-moderation.sql`、`database/review/user-governance.sql`、`database/review/blog-likes.sql`、`database/review/voucher-trade.sql`、`database/review/analytics-indexes.sql`、`database/review/cache-invalidation.sql`、`database/review/blog-list-indexes.sql`，外卖按 `database/takeout/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
 2. 只在 Life 外卖副本执行一次 [merchants.sql](database/life/merchants.sql)，需要建视图、函数、存储过程和触发器权限。原业务记录归入 25 号店，库存初始不限量。DDL 会隐式提交，中途失败须从备份恢复新副本后重试。后续备份需包含存储例程、视图和触发器。
 3. 开发环境可在同一个 MySQL 会话中设定 `@shop2_hash` 为店长 BCrypt 哈希，再执行 [demo.sql](database/life/demo.sql) 初始化 2 号店。未设置哈希时账号禁用。营业状态在各自后台设置。已经初始化的本机无需重复执行。
 4. 首次安装或从 6.3 升级时，先备份 Life 外卖库，再仅执行一次 [account-security.sql](database/life/account-security.sql)。已完成多商户初始化的库无需重跑前面步骤。脚本为已有账号生成安全状态，新增触发器和审计表，不修改原密码。完成后重启 Life 后端，旧令牌需要重新登录。
@@ -93,7 +96,7 @@ python3 scripts/init_platform.py
 
 10. 从 P28 升级时先备份 Life 外卖库，暂停写入，在 `ease2k_life_takeout` 执行一次 [rider-dispatch.sql](database/life/rider-dispatch.sql)，确认三张表及触发器创建成功后启动新版。历史订单继续由商家自送，脚本不回填旧地址。
 
-11. 升级 Life 商户店铺管理时，先备份点评库并暂停写入，在 `ease2k_life_review` 执行一次 [shop-owners.sql](database/review/shop-owners.sql)。新表保存 Life 用户创建的店铺归属，已有店铺不会自动分配给用户。外卖申请表和平台 Takeout 审核流程不变。
+11. 升级 Life 商户店铺管理时，先备份点评库并暂停写入，在 `ease2k_life_review` 执行一次 [shop-owners.sql](database/review/shop-owners.sql)。已有归属表时跳过此步。升级新店审核再执行一次 [shop-submissions.sql](database/review/shop-submissions.sql)，保留原有店铺和归属。升级独立商家注册时，在暂停写入期间依次执行 [merchant-registration.sql](database/review/merchant-registration.sql) 和 [shop-names.sql](database/review/shop-names.sql)，核实名称占用总数等于正式店铺数加待审数，并核实三个 life_shop_name 触发器。不要重复执行已完成的迁移。没有归属记录的历史店铺不自动分配。外卖申请表和平台 Takeout 审核流程不变。
 
 ## 缓存与列表查询升级
 
@@ -120,7 +123,7 @@ python3 scripts/init_platform.py
 ## P29 骑手配送与智能派单
 
 - 店长在「骑手与派单」选择本店员工，设置一个六位配送区县编码（留空不限）及 1 至 10 单容量。推荐为专职骑手创建无其他业务权限的员工账号。保存后账号离线，有任务时不能下线、移除或改配置。
-- 骑手使用员工账号登录管理端，完成首次改密后进入「骑手工作台」上线。页面可见时每 10 秒刷新，接单后才展示收件人、电话和地址。按「接单 → 确认取餐 → 确认送达」操作，取餐和送达分别推进原订单至派送中和已完成。顾客刷新订单详情可见当前配送进度与已接单骑手姓名。
+- 骑手使用本店员工账号登录[骑手端](http://127.0.0.1:5177/)，完成首次改密后上线。仅支持本店自配送，不能跨店接单。页面可见时每 10 秒刷新，接单后才展示收件人、电话和地址。按「接单 → 确认取餐 → 确认送达」操作，取餐和送达分别推进原订单至派送中和已完成。顾客刷新订单详情可见当前配送进度与已接单骑手姓名。
 - 下单冻结区县，商家接单后进入待派。每 5 秒扫描最多 100 个到期任务。优先匹配同区骑手，其次是不限区县的骑手；同组优先负载率低、上次派单早、员工编号小的骑手。无编码只匹配不限区县者。派单即占用运力，接单等待上限 2 分钟。拒单或超时释放运力，自动重派跳过本单已拒单或超时的骑手，缺少候选时 30 秒后重试。
 - 店长在取餐前可手动指派或转派其他符合条件的在线骑手，沟通后也可重新指定曾拒单的骑手。已接单的骑手无法继续时，由店长转派或商家接管。订单管理中的「商家自送」会解除当前指派。商家取消、完成和原超时完成均同步释放运力。最近 30 条派单记录供店长核对。
 - `life_rider` 保存资格和负载，`life_delivery_task` 以订单为主键，`life_dispatch_log` 按订单和任务版本记录动作。派单依据门店、区县、运力和派单时间，未使用地图定位、路线规划或实时轨迹。
@@ -130,14 +133,14 @@ python3 scripts/init_platform.py
 在 Life 后端运行时，进入 `frontend` 运行 `npm run dev:review-admin`，访问[平台管理后台](http://127.0.0.1:5176/)。也可通过根目录联合启动。开发和本地预览将同源 `/api/` 转到 8080 的 `/admin/`。构建产物位于 `frontend/apps/review-admin/dist`，独立托管需配置相同的代理规则。
 
 - 使用已有平台账号。登录、刷新和重新聚焦时通过 `/employee/me` 核验角色。首次登录若要求改密，保存后重新登录。店长、员工仍使用 5175。
-- 商铺管理支持按名称、编号、地址、城市和服务状态筛选，开通、停用或恢复外卖。入驻审核默认只看待审核，审核意见对申请人可见。开通时核实经营权，初始密码仅展示一次。
-- 5176 与 5175 的浏览器会话独立。店长账号维护、经营报表和审计记录仍在原后台。
+- 商铺管理支持按名称、编号、地址、城市和服务状态筛选，开通、停用或恢复外卖。「新店审核」处理店铺资料，「外卖开通审核」核验经营权。审核意见对申请人可见。
+- 5176 与 5175 的浏览器会话独立。平台可在「商铺管理」维护店长账号，在「经营看板」对比门店业绩，进入「售后申诉」处理退款争议，在「操作日志」查询审计记录。
 
 ### P38 平台运营数据看板
 
 P38 功能可直接运行在 P37 结构上。P38.2 增加查询索引，已按上文初始化的新库无需重放。旧库先备份，在隔离副本检查同名或等价索引、磁盘余量和建索引耗时。低峰期分别在点评库执行一次 [点评索引](database/review/analytics-indexes.sql)，在 Life 外卖库执行一次 [入驻索引](database/life/analytics-indexes.sql)。DDL 隐式提交，可能等待元数据锁。中断后用 SHOW INDEX 核实进度，只执行缺失语句。回退时仅移除本次新增的索引。
 
-平台账号完成首次改密后登录 5176，默认进入运营概览。点指标可查看用户、商户、交易或内容分析。趋势 CSV 使用整数分，榜单导出当前页。入驻、举报、券补偿待办回到 5176，退款申诉使用 5175 独立登录。分站构建时设置 `VITE_MERCHANT_ORIGIN` 为商家后台源地址，未配置时仅显示申诉数量。
+平台账号完成首次改密后登录 5176，默认进入运营概览。点指标可查看用户、商户、交易或内容分析。趋势 CSV 使用整数分，榜单导出当前页。新店审核、外卖开通、举报、券补偿和退款申诉均在 5176 处理。
 
 - 按北京时间统计，两库会话时区和应用运行时区应一致。今日、昨日按小时展示，多日按自然日展示。自定义最多 90 天，含今天时环比截至上期相同时刻，零基数显示「—」。待办、商铺分布、账号状态和目录评分为当前快照。
 - 交易用户合并外卖完成订单和到店券支付的已绑定账号，未绑定外卖顾客单列。内容活跃按笔记或评论作者去重，不能按日相加。点赞、关注只计仍保留的明细，取消后会改变历史结果。入驻通过量按申请审核日统计，不含直接开通。通过率分母为通过及驳回总数。
@@ -190,11 +193,11 @@ P38 功能可直接运行在 P37 结构上。P38.2 增加查询索引，已按�
 
 ### 笔记与评论审核
 
-从 P33 升级时先备份点评库，在隔离副本验证 [content-moderation.sql](database/review/content-moderation.sql)。已有库只需在点评库执行该脚本一次，勿重放基础建库脚本。新增笔记默认展示，审核记录与内容变更在同一点评事务内提交。
+从 P33 升级时先备份点评库，在隔离副本验证 [content-moderation.sql](database/review/content-moderation.sql)。已有库只需在点评库执行该脚本一次，勿重放基础建库脚本。用户新提交的笔记默认为待审核，通过后才公开并推送。已有笔记保留原状态。审核记录与内容变更在同一点评事务内提交。
 
 平台账号登录 5176，进入「笔记审核」或「评论审核」，可按编号、标题、正文和状态筛选。打开内容后选择审核决定并填写原因。笔记图片需主动点击加载，开发时站内图片来自 5173，分站部署时可用 `VITE_REVIEW_ORIGIN` 指定点评站点源。隐藏笔记会同时屏蔽其评论入口，恢复时保留原评论状态。隐藏一级评论会连同回复一起从可见计数中移除。作者已删除的评论不提供恢复操作。
 
-平台接口前缀为 `/admin/platform/moderation/{kind}`，其中 `blogs` 为笔记，`comments` 为评论。列表 GET 支持 `state`、`keyword`、`page`，每页 10 条。状态 -1 为全部，0 为正常，笔记 1 为隐藏，评论 1 为被举报、2 为隐藏。PUT `/{id}` 提交 `blogId`、原状态 `state`、目标 `hide` 和 1 至 300 字的 `reason`。GET `/{id}/history` 返回最近 50 条审核记录。审核人从平台会话取得。
+平台接口前缀为 `/admin/platform/moderation/{kind}`，其中 `blogs` 为笔记，`comments` 为评论，`shops` 为新店申请。列表 GET 支持 `state`、`keyword`、`page`，每页 10 条。状态 -1 为全部，0 为正常，笔记 1 为隐藏，评论 1 为被举报、2 为隐藏。笔记和新店申请 2 为待审核、3 为驳回。PUT `/{id}` 提交 `blogId`（新店申请省略）、原状态 `state`、目标 `hide` 和 1 至 300 字的 `reason`。GET `/{id}/history` 返回最近 50 条审核记录。审核人从平台会话取得。待审核时 `hide=false` 表示通过，`hide=true` 表示驳回。
 
 ### P37 到店券交易
 
@@ -241,28 +244,33 @@ P38 功能可直接运行在 P37 结构上。P38.2 增加查询索引，已按�
 
 ## 商家后台
 
-[life-merchant](backend/life-merchant/) 将 Life 店铺归属和 Takeout 服务拆开。Life 用户从个人中心“商户”页创建并维护自己的 Life 店铺，点评库记录用户与店铺的归属。商户可从店铺详情页另行申请 Takeout，平台仍按现有流程审核，通过后创建店长账号。商家后台（5175）负责已开通门店的外卖菜单、订单、员工和配送。店铺资料维护不会改变外卖申请或服务状态。新库初始化需导入 `database/review/shop-owners.sql`，已有点评库备份后执行一次该迁移。运行 `python3 scripts/check_monolith.py` 可验证真实双库下的门店隔离和事务。
+在顾客端选择「商家入驻」或从商家后台注册，进入[商家注册](http://127.0.0.1:5175/#/register)。独立商家账号不绑定顾客或员工身份。先设置账号、密码和联系手机，再填写店铺资料。离开后从[商家登录](http://127.0.0.1:5175/#/merchant)继续申请。手机号仅作联系资料。自定义部署可在构建 review-web 时用 `VITE_MERCHANT_ORIGIN` 指定商家站点源地址。
+
+- 一个独立商家账号对应一家店铺。店名全平台唯一，忽略大小写和首尾空白。待审时保留名称，驳回后释放。平台与商家改名遵守同一规则，历史同名记录保留。
+- 必填店铺名称、经营分类、省市区县和详细地址。照片、人均消费、营业时间与定位可选。未定位店铺不参与附近排序。平台在「新店审核」核验资料，商家可登录查看进度、修改驳回申请并重提。通过后可维护公开资料。
+- 商家按需申请外卖。平台审核通过后，在商家中心点击「进入外卖经营」即可管理本店，无需另领密码。退出商家账号会使该账号签发的经营会话失效。申请人编号在外卖申请表中以负数表示独立商家，正数表示原顾客身份。
+- 旧顾客账号保留已关联店铺的维护权。原有店铺不会自动转移给同名商家。新旧入口的待审编号与正式店铺编号分开，只有审核通过的店铺可以编辑。运行 `python3 scripts/check_monolith.py` 可验证双库下的注册、审核、并发重名与门店隔离。
 
 Life 登录态接口 `GET /merchant/shops` 列出当前用户持有的店铺，`GET /merchant/shops/categories` 提供可选分类，`POST /merchant/shops` 创建 Life 店铺。`GET /merchant/shops/{id}` 与 `PUT /merchant/shops/{id}` 只允许持有者读取或修改资料，更新时提交 `original` 和 `value` 快照。资料字段不包含 Takeout 服务状态。
 
-[平台管理员、店长和员工共用 5175 登录页](http://127.0.0.1:5175/)。登录后根据服务端返回的角色显示菜单，权限按每次请求重新核验，平台账号不能切换为商户身份。
+[平台管理员](http://127.0.0.1:5176/)、[历史店长与员工](http://127.0.0.1:5175/#/login)和[本店骑手](http://127.0.0.1:5177/)分别使用对应入口。服务端逐次核验角色和门店权限。
 
 | 角色 | 范围 | 默认首页 |
 | --- | --- | --- |
-| PLATFORM 平台管理员 | 跨店查询点评商铺、审核入驻申请、对比门店业绩、开通、停用及恢复外卖 | 商铺管理 |
+| PLATFORM 平台管理员 | 跨店查询点评商铺、审核入驻申请、对比门店业绩、开通、停用及恢复外卖 | 运营概览 |
 | OWNER 店长 | 本店经营和员工管理 | 工作台 |
 | STAFF 员工 | 本店授予的业务权限 | 第一个获授权的页面 |
 
 - 已完成多商户初始化的本机只需首次执行 `python3 scripts/init_platform.py`，需要 mysql 和 htpasswd。账号与随机初始密码写入仅本人可读的 `.life/platform-admin.txt`，首次登录按提示修改密码。已有平台账号不会被覆盖。原 admin 仍是 25 号店店长，不持有平台权限。
-- **申请入驻** · 登录点评，在未开通外卖的商铺详情页展开「我是商家，申请开通外卖」，填写联系人、手机号和经营关系说明。在「我的 → 商家入驻申请」查看进度。每人每店最多一笔待审申请，驳回后可重新提交并保留历史记录。
-- **审核入驻** · 平台在「入驻审核」按状态筛选，核对商铺、联系人和经营关系。通过独立渠道核实经营权和账号接收人后，再填写店长账号及审核意见。驳回时须提供原因。意见对申请人可见，请勿填写密码。店名或地址已变化时，驳回并通知重新提交。
-- **交付账号** · 审批通过后，平台将一次性初始密码安全交付经核实的店长，店长首次登录需改密。遗失时从「商铺管理 → 店长账号」重置。申请人仅能查到自己的审核意见和获批账号。同店其他待审申请显示已关闭，原有直接开通入口继续可用，停用店只能恢复原服务。
-- 点评接口 `POST /merchant-applications/{shop}` 接收 contact、phone、statement，`GET /merchant-applications` 仅查本人，支持 shop 筛选。平台接口 `GET /admin/platform/applications` 默认 PENDING，可选 APPROVED、REJECTED、CLOSED、ALL。两端列表支持 page、pageSize，默认 1、10，最多 50 条。`POST /admin/platform/applications/{id}/decision` 接收 decision（APPROVE 或 REJECT）、note，通过时需 username。
-- 在「商铺管理」按名称、编号、地址、城市及服务状态筛选点评商铺。首次开通时填写全局唯一的店长账号，开通与创建账号在同一个外卖事务中完成。只在成功弹窗中显示一次初始密码。新店菜单为空、默认打烊，店长配置好菜单后自行营业。
+- **开店** · 商家提交资料后，平台先在「新店审核」确认店铺。通过后商家可维护资料，也可单独申请外卖。
+- **外卖开通** · 平台在「外卖开通审核」核对门店、联系人和经营关系，确认后批准或填写驳回原因。已关联独立商家账号的门店直接沿用该账号。审核意见对申请人可见，请勿填写密码。
+- **历史门店** · 已有店长仍用原账号登录。未关联独立商家的旧店首次开通时，由平台填写全局唯一的店长账号，将成功弹窗中仅显示一次的初始密码安全交付给店长。首次登录需改密。
+- 点评接口 `POST /merchant-applications/{shop}` 接收 contact、phone、statement，`GET /merchant-applications` 仅查本人，支持 shop 筛选。平台接口 `GET /admin/platform/applications` 默认 PENDING，可选 APPROVED、REJECTED、CLOSED、ALL。两端列表支持 page、pageSize，默认 1、10，最多 50 条。`POST /admin/platform/applications/{id}/decision` 接收 decision（APPROVE 或 REJECT）、note，仅开通未关联独立商家的历史店铺时需 username。
+- 「商铺管理」也支持直接开通外卖。新店菜单为空、默认打烊，店长配置好菜单后自行营业。
 - 「停用服务」隐藏点评点餐入口并暂停该店的管理、点餐和查单。未完成订单会阻止停用。下单持有商户共享锁，停用持有排他锁，避免关停期间漏掉刚提交的订单。「恢复服务」保留原账号、菜单、库存和历史订单，并沿用原营业开关。日常打烊请使用店长后台的营业开关，打烊期间仍可查单。
-- 平台在「商铺管理 → 店长账号」查看、禁用、启用或重置指定店长。服务暂停时仍可管理店长。禁用店长只暂停该账号，店内员工仍可工作，顾客仍可下单。需要暂停全店时使用「停用服务」。
+- 平台在「商铺管理 → 店长账号」查看、禁用或启用店长。仅历史店长账号可在此重置密码。服务暂停时仍可管理店长。禁用店长只暂停该账号，店内员工仍可工作，顾客仍可下单。需要暂停全店时使用「停用服务」。
 - 店长在「员工管理」按姓名或账号搜索，查看角色与授权数量，在「更多」中分配权限、启停或重置本店员工密码。新员工默认无业务权限，全部勾选也不能管理员工。授权变更在下一次请求或订单推送时生效。
-- 账号首次使用 6.4、新建或重置后，必须先设置不同的新密码再重新登录。改密前仅可查看本人权限、改密和退出，不能接收订单通知。重置密码不会自动启用账号，新密码仅在成功弹窗中显示一次。
+- 使用初始密码的员工、历史店长和平台管理员首次登录或重置后，必须先设置不同的新密码再重新登录。改密前仅可查看本人权限、核验骑手资格、改密和退出，不能接收订单通知。重置密码不会自动启用账号，新密码仅在成功弹窗中显示一次。
 - 同一账号 15 分钟内累计输错 5 次会锁定 15 分钟。成功登录或重置密码清除计数，记录最近一次成功登录时间与连接 IP。经本机开发代理访问时 IP 可能显示回环地址。
 - 平台可强制店长下线，店长可强制本店员工下线。强制下线、禁用和改密都更新会话版本，原令牌无法继续访问接口或接收订单通知。重新启用不会恢复旧令牌。可见页面每 30 秒检查权限，切回标签页时也会刷新。
 - 授权仍存于 `life_employee.permission_mask`。旧订单、菜单整组权限继续有效，旧掩码 31 不会成为店长，店长 95、平台管理员 32 保持不变。平台账号复用员工认证，25 号店仅作为数据库外键归属。
@@ -321,7 +329,7 @@ Life 登录态接口 `GET /merchant/shops` 列出当前用户持有的店铺，`
 
 ## H5 构建
 
-手动构建时在 Life 根目录运行 `npm --prefix frontend ci`，再运行 `npm --prefix frontend test` 和 `npm --prefix frontend run build`。单端构建可分别使用 `build:review`、`build:review-admin`、`build:customer`、`build:admin`。锁文件采用嵌套安装，保留四端独立的 React 和 Vite 版本。
+手动构建时在 Life 根目录运行 `npm --prefix frontend ci`，再运行 `npm --prefix frontend test` 和 `npm --prefix frontend run build`。单端构建可分别使用 `build:review`、`build:review-admin`、`build:customer`、`build:admin`、`build:rider`。容器管理站根目录为商家端，平台和骑手分别位于 `/platform/` 和 `/rider/`。锁文件采用嵌套安装，保留五端独立的 React 和 Vite 版本。
 
 点餐端由 React DOM 渲染，在仓库根目录运行 `npm --prefix frontend run dev:takeout` 启动 Vite（127.0.0.1:5174）。运行 `npm --prefix frontend run build:customer` 检查类型并构建到 `frontend/apps/takeout-app/dist/build/h5/`。生产环境保留 `/h5/` 和原有哈希路由，`/user/` 请求仍走同源代理。
 
@@ -433,7 +441,7 @@ Life 登录态接口 `GET /merchant/shops` 列出当前用户持有的店铺，`
 - `python3 scripts/check_monolith.py --mq` 额外启动一次性 RabbitMQ 和 Kafka，验证跨店通知隔离、失败队列、延迟补投、配送补偿、历史与统计重放。需本机 Docker 已启动并已有 `rabbitmq:4.2.4-management`、`apache/kafka:4.1.1` 镜像。仅绑定随机回环端口，不拉取镜像、不复用业务队列。
 - `./start.command doctor` 检查命令、端口及配置是否存在，不登录数据库。
 - `python3 -m unittest discover -s scripts -v` 单独验证启动逻辑，无需数据库。
-- `./start.command check` 执行 Maven verify、运行依赖比对、启动器测试、外卖更新日志检查，以及四个前端构建。依赖外部服务的集成测试需要另行准备隔离的 MySQL 和 Redis。
+- `./start.command check` 执行 Maven verify、运行依赖比对、启动器测试、外卖更新日志检查，以及五个前端构建。依赖外部服务的集成测试需要另行准备隔离的 MySQL 和 Redis。
 
 #### P38.4 跨实例缓存对照
 
@@ -450,7 +458,7 @@ Life 登录态接口 `GET /merchant/shops` 列出当前用户持有的店铺，`
 
 #### P38.4 关注动态容量
 
-发布时使用 MySQL 流式结果和每批最多 256 位粉丝的 Redis 流水线，所有批次使用相同时间分数。默认 `review.feed.max-entries=0`，不裁剪历史。设置正数后，每次投递按收件人保留最新 N 条，未收到新笔记的旧键不变。相同分数按 Redis 字典序保留靠后的成员。裁剪会缩短可翻页历史，恢复配置不会补回已淘汰的 ID。投递与数据库事务没有共同提交点，部分投递失败时可能留下无效 ID，读取仍校验关注关系和内容可见性。
+笔记首次审核通过时使用 MySQL 流式结果和每批最多 256 位粉丝的 Redis 流水线，所有批次使用相同时间分数。默认 `review.feed.max-entries=0`，不裁剪历史。设置正数后，每次投递按收件人保留最新 N 条，未收到新笔记的旧键不变。相同分数按 Redis 字典序保留靠后的成员。裁剪会缩短可翻页历史，恢复配置不会补回已淘汰的 ID。投递与数据库事务没有共同提交点，部分投递失败时可能留下无效 ID，读取仍校验关注关系和内容可见性。
 
 `python3 -B scripts/check_monolith.py --blog-likes` 在隔离库校验 4097 位模拟粉丝的每个分数、同分跨页和容量边界。测试专用上限 32，首个收件箱预填 32 条，另验证尾批仅一人的投递。基线 21ecaf3 一次排队 4097 条写命令，优化版分 17 批，开启裁剪时每批最多 512 条命令，默认最多 256 条。基线单次发布 131.47 毫秒，开启裁剪后单次 237.25 毫秒。后者包含额外的排名裁剪操作，目标是限制在途命令和收件箱大小，未证明发布速度提升。
 

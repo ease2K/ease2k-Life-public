@@ -1,6 +1,8 @@
+import { MerchantRegistration } from "../../components/merchant/MerchantRegistration";
 import { ProfileEditor } from "./ProfileEditor";
 import { SignCalendar } from "./SignCalendar";
 import { MyOrders } from "./VoucherOrders";
+import { MerchantShopList } from "../../components/merchant/MerchantShopList";
 import { MyApplications } from "../../components/merchant/Onboarding";
 import { ShopLibrary } from "../../components/shop/ShopLibrary";
 import { DeliveryCoupons } from "../../components/shop/DeliveryCoupons";
@@ -227,17 +229,13 @@ export function Profile({ settings = false }: { settings?: boolean }) {
       {active === "library" && <ShopLibrary />}
       {active === "merchant" && (
         <>
-          {/* 说明换行后，管理入口仍独占一行并保留间距。 */}
           <section className="flex flex-col items-start gap-3">
-            <h2>Life 店铺管理</h2>
-            <p className="muted">
-              维护你的 Life 店铺资料。Takeout
-              外卖是可选服务，可为店铺单独申请并等待平台审核。
-            </p>
-            <Link className="button primary" to="/merchant/shops">
-              管理 Life 店铺
-            </Link>
+            <h2>开店与经营</h2>
+            <p className="muted">在商家中心注册或登录，查看开店进度、维护店铺和申请外卖服务。</p>
+            <MerchantRegistration />
           </section>
+          {/* 仅有历史记录的顾客显示旧店管理和外卖申请。 */}
+          <MerchantShopList />
           <MyApplications />
         </>
       )}

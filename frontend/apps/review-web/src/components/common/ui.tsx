@@ -354,7 +354,14 @@ export function Posts({
 }) {
   return (
     <div className="posts">
-      {items.map((p) => (
+      {/* 未公开的笔记没有公开详情或点赞入口。 */}
+      {items.map((p) => mine && p.hidden ? (
+        <article key={p.id}>
+          <div className="postImg"><Photo src={photos(p.images)[0]} alt={p.title} /></div>
+          <h3 className="line-clamp-2">{p.title}</h3>
+          <span className="muted">{p.hidden === 2 ? "待审核" : "已驳回"}</span>
+        </article>
+      ) : (
         <article key={p.id}>
           <Link className="tile" {...spotlight} to={"/posts/" + p.id}>
             <div className="postImg">

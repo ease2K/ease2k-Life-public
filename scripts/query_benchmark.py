@@ -15,7 +15,7 @@ def benchmark(query, migration):
         INSERT INTO tb_blog(id,user_id,shop_id,title,images,content,liked,hidden)
             SELECT n+10000,n%3000+1,1,'test','test',REPEAT('a',512),n%997,n%43=0 FROM sample_ids;
         INSERT INTO tb_shop(id,name,type_id,images,city,address,x,y,sold,comments,score)
-            SELECT n+10000,'test',1,'img',IF(n%2,'武汉','天津'),'x',0,0,0,0,0 FROM sample_ids;
+            SELECT n+10000,CONCAT('test',n),1,'img',IF(n%2,'武汉','天津'),'x',0,0,0,0,0 FROM sample_ids;
         INSERT INTO p3_test.cache_invalidation(id,cache_name,cache_key)
             SELECT n,'dish',n FROM sample_ids WHERE n<=10000;
         ANALYZE TABLE tb_blog,tb_shop,p3_test.cache_invalidation;

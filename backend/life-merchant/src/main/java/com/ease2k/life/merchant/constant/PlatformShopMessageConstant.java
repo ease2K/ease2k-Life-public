@@ -8,6 +8,7 @@ public interface PlatformShopMessageConstant {
     String IMAGE = "商铺图片须为站内路径或 HTTPS 地址，多张用英文逗号分隔";
     String STALE = "资料或影响范围已变化，请刷新后重新确认";
     String TYPE = "请核对分类名称和排序值";
+    String DUPLICATE_NAME = "该店铺名称已使用或正在审核，请更换名称";
     String DUPLICATE_TYPE = "该分类名称已存在";
     String USED = "该分类仍有关联商铺，请先调整商铺分类";
     String REGION = "请核对原范围和目标城市、商圈";

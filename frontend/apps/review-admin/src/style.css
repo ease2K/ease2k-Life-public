@@ -191,3 +191,41 @@ dialog code { font-size: 16px; user-select: all }
   .shell > aside { gap: 4px; padding-inline: 6px; }
   aside .account button { gap: 4px; padding-inline: 5px; }
 }
+
+/* 复用外卖业务视图时，控件、排行与弹窗沿用平台端的色板和留白。 */
+.platform-business .muted { color: var(--muted) }
+.platform-business :is(.section-heading, .dialog-heading, .toolbar, .pagination, .form-actions, .revenue-share) {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+}
+.platform-business :is(.section-heading, .dialog-heading) { justify-content: space-between; margin-bottom: 16px }
+.platform-business .section-heading h3 { margin: 0; font-size: 16px }
+.platform-business .toolbar { align-items: end; margin-bottom: 16px }
+.platform-business .field { display: grid; gap: 6px; min-width: 0 }
+.platform-business .filters .field { flex: 1 1 142px }
+.platform-business .filters .field label { flex: none }
+.platform-business .form { display: grid; gap: 16px }
+.platform-business .icon-button { padding: 8px }
+.platform-business :is(.pagination, .form-actions) { justify-content: flex-end; margin-top: 12px }
+.platform-business .pagination select { width: auto }
+.platform-business :is(th:first-child, td:nth-child(2)) { width: auto }
+.platform-business td:last-child button { margin-left: 0 }
+.platform-business .owner-account { margin-top: 16px; border-block-start: 1px solid var(--line); padding-top: 14px }
+.platform-business .owner-account .inline-actions { margin: 8px 0 0 -10px }
+.platform-business .reports { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px }
+.platform-business .counts {
+  margin: 16px 0; padding: 18px; border-block: 1px solid var(--line); list-style: none;
+  display: grid; grid-template-columns: 1.4fr repeat(4, 1fr); gap: 16px; color: var(--muted);
+}
+.platform-business .counts strong { display: block; color: var(--life-ink); overflow-wrap: anywhere; font-size: 22px }
+.platform-business .counts li:first-child strong { color: var(--blue) }
+.platform-business .sales-ranking { list-style: none; padding: 0; margin-block: 20px }
+.platform-business .sales-ranking li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; margin-block: 12px; overflow-wrap: anywhere;
+}
+.platform-business .sales-ranking li > div { grid-column: 1 / -1; grid-row: 2; background: var(--life-canvas); height: 6px; border-radius: 4px }
+.platform-business .sales-ranking i { display: block; height: 100%; background: var(--life-fill); border-radius: inherit }
+.platform-business meter { width: 80px }
+@media (max-width: 1080px) {
+  .platform-business .counts { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .platform-business .counts li:first-child { grid-column: 1 / -1 }
+}

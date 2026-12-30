@@ -61,16 +61,17 @@ public class PlatformShopController {
     public record Registration(String username) {}
 
     /**
-     * 开通并创建首个店长账号。
+     * 为认证商家启用经营权限，历史店铺创建首个店长账号。
      * @param id 点评商铺编号
      * @param registration 店长资料
-     * @return 禁止缓存的初始密码
+     * @return 仅历史店铺返回禁止缓存的初始密码
      */
     @PostMapping("/{id}/takeout")
     public ResponseEntity<Result<EmployeeCreatedVO>> activate(@PathVariable long id,
                                                               @RequestBody Registration registration) {
+        String password = shops.activate(id, registration.username());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(Result.success(new EmployeeCreatedVO(shops.activate(id, registration.username()))));
+                .body(Result.success(password == null ? null : new EmployeeCreatedVO(password)));
     }
 
     /**

@@ -38,7 +38,7 @@ public class PlatformApplicationController {
     }
 
     /**
-     * 成功创建店长后仅在本次响应中返回初始密码。
+     * 认证店铺沿用商家账号，仅历史店铺在本次响应中返回初始密码。
      * @param id 申请编号
      * @param input 审核结果、意见与店长账号
      * @return 审核结果

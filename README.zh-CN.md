@@ -31,7 +31,7 @@ ease2k-Life 以 Life 商户和店铺为经营主体，商户可在 Life 中创�
 
 平台按商户隔离购物袋、库存、订单和经营数据。Life 店铺资料与 Takeout 开通状态相互独立。商户从店铺详情页提交外卖申请，平台审核通过后创建店长账号。项目还包含本地启动脚本、数据库初始化材料、OpenAPI 文件、容器验收与部署说明。
 
-Life 商户从个人中心的“商户”页管理自己创建的 Life 店铺资料。商家后台（5175）负责已开通 Takeout 服务的经营管理，平台管理后台（5176）负责平台内容治理和运营工作。维护 Life 店铺资料不会自动开通外卖服务。
+商家在 5175 注册开店，外卖审核通过后用同一账号进入本店经营。平台在 5176 统一处理新店、外卖、内容和运营管理。门店骑手在 5177 使用本店员工账号配送。
 
 ## 本地启动
 
@@ -70,12 +70,13 @@ cp .env.example .env
 | 顾客点餐 H5 | [http://127.0.0.1:5174](http://127.0.0.1:5174) |
 | 商家后台（5175） | [http://127.0.0.1:5175](http://127.0.0.1:5175) |
 | 平台管理后台（5176） | [http://127.0.0.1:5176](http://127.0.0.1:5176) |
+| 门店骑手端（5177） | [http://127.0.0.1:5177](http://127.0.0.1:5177) |
 
-建议使用 `127.0.0.1` 访问所有本地应用，避免和 `localhost` 混用影响跨端登录。顾客从点评网站进入点餐 H5 时会携带登录状态。Life 用户可从个人中心创建和维护店铺，再从店铺详情页单独申请 Takeout。审核通过后，店长和员工使用 5175 管理外卖经营。体验流程、测试账号准备和数据库说明见[开发指南](GUIDE.md)。
+建议使用 `127.0.0.1` 访问所有本地应用，避免和 `localhost` 混用影响跨端登录。顾客从点评网站进入点餐 H5 时会携带登录状态。选择「商家入驻」进入[商家注册](http://127.0.0.1:5175/#/register)。历史店长和员工从[原店长与员工登录](http://127.0.0.1:5175/#/login)进入。体验流程、测试账号准备和数据库说明见[开发指南](GUIDE.md)。
 
 ## 架构
 
-后端由 [LifeApplication](backend/life-server/src/main/java/com/ease2k/life/server/LifeApplication.java) 在同一个 Spring Boot 进程中装配点评、外卖、用户、商家和营销模块。四个网页都调用该应用。点评模块读取外卖营业状态时在进程内调用外卖服务。
+后端由 [LifeApplication](backend/life-server/src/main/java/com/ease2k/life/server/LifeApplication.java) 在同一个 Spring Boot 进程中装配点评、外卖、用户、商家和营销模块。五个网页都调用该应用。点评模块读取外卖营业状态时在进程内调用外卖服务。
 
 数据访问按 Mapper 和服务绑定到数据源，不能简单按 Maven 模块划分。点评 Mapper 使用点评库；外卖 Mapper 与默认 `JdbcTemplate` 使用外卖库。用户、商家和营销模块包含跨域的数据访问，可能同时读取或写入两套业务库。各库使用自己的本地事务管理器，跨库操作不具备原子提交保证。两个业务域共享 Redis。
 
@@ -115,11 +116,11 @@ flowchart LR
     APP --> CACHE[(共享 Redis)]
 ```
 
-主要源码位于 `backend/`，四个独立前端位于 `frontend/apps/`，共享前端包位于 `frontend/packages/`。数据库定义及演进脚本在 `database/`，启动与检查工具在 `scripts/`，部署验收文档在 `deploy/`。更细的数据归属见[架构说明](docs/architecture/data-ownership.md)。
+主要源码位于 `backend/`，五个独立前端位于 `frontend/apps/`，共享前端包位于 `frontend/packages/`。数据库定义及演进脚本在 `database/`，启动与检查工具在 `scripts/`，部署验收文档在 `deploy/`。更细的数据归属见[架构说明](docs/architecture/data-ownership.md)。
 
 ## 开发与测试
 
-在仓库根目录执行 `./start.command check`，运行后端 Maven 验证、项目脚本检查、前端测试和四个网页构建。该命令会使用 JDK、Maven、Node.js、npm 与 Python，但不需要启动业务数据库。
+在仓库根目录执行 `./start.command check`，运行后端 Maven 验证、项目脚本检查、前端测试和五个网页构建。该命令会使用 JDK、Maven、Node.js、npm 与 Python，但不需要启动业务数据库。
 
 [GitHub Actions](.github/workflows/ci.yml) 也会执行构建和集成测试。
 

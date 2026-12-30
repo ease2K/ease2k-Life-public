@@ -1,0 +1,27 @@
+/* 复用点评表单的栅格和缩略图，颜色、控件与登录页使用同一套主题。 */
+.merchant-portal {
+  --line: var(--border);
+  --grey: var(--muted);
+  --blue: var(--primary);
+  --soft: var(--surface);
+  width: min(100% - 32px, 760px);
+  margin: 0 auto 56px;
+  overflow-wrap: anywhere;
+}
+.merchant-portal > header, .merchant-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.merchant-portal > header { justify-content: space-between; padding: 16px 0; }
+.merchant-detail { display: grid; justify-items: start; gap: 16px; padding: clamp(16px, 4vw, 32px); margin-top: 16px; }
+.merchant-detail > *, .merchant-portal label { min-width: 0; }
+.merchant-detail details { width: 100%; }
+.merchant-detail summary { color: var(--primary-hover); }
+.merchant-detail form { margin-top: 18px; }
+.merchant-detail form button { justify-self: start; }
+.merchant-portal .shop-form input:not([type=hidden], [type=file]) { display: block; width: 100%; margin-top: 8px; min-height: 50px; font-size: 16px; }
+.merchant-portal .col-span-full { grid-column: 1/-1; }
+.merchant-portal .shop-location .link { border: none; color: var(--primary-hover); background: transparent; }
+.merchant-portal .shop-thumb button { border: none; display: grid; }

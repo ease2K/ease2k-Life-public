@@ -83,7 +83,14 @@ async function request(path: string, { method = 'GET', query, body, signal }: Re
   return response
 }
 
+// 独立构建的平台端在挂载前注入请求函数，复用页面时不读取门店会话。
+let platformRequest: typeof api | undefined
+export function setPlatformTransport(transport: typeof api) {
+  platformRequest = transport
+}
+
 export async function api<T = void>(path: string, options?: RequestOptions): Promise<T> {
+  if (platformRequest) return platformRequest<T>(path, options)
   const response = await request(path, options)
   const result = await response.json().catch(() => null)
   if (!response.ok || result?.code !== 1) {

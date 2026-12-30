@@ -1135,7 +1135,7 @@ class LifeIntegrationTest {
         // 临时库补足不同商铺，检查第 101 家挤出旧记录且不动收藏。
         var db = new JdbcTemplate(source);
         for (int id = 1001; id <= 1100; id++) {
-            db.update("INSERT INTO tb_shop(id,name,type_id,images,address,x,y,sold,comments,score) VALUES(?, '测试',1,'','',0,0,0,0,40)", id);
+            db.update("INSERT INTO tb_shop(id,name,type_id,images,address,x,y,sold,comments,score) VALUES(?, ?,1,'','',0,0,0,0,40)", id, "足迹测试" + id);
             mvc.perform(post(history + "/" + id).header("authorization", a)).andExpect(jsonPath("$.success").value(true));
         }
         mvc.perform(get(history + "?current=10").header("authorization", a))
@@ -1446,12 +1446,22 @@ class LifeIntegrationTest {
             MerchantScope.within(25, () -> takeout.update("INSERT INTO employee(username,name,password) VALUES(?,?,'')", name, name));
             long id = takeout.queryForObject("SELECT id FROM life_employee WHERE username=?", Long.class, name);
             String token = employee(name);
+            // 骑手资格由当前店长分配，只能查询本人，客户端传入的编号无效。
+            String access = "/admin/employee/rider-access";
+            mvc.perform(get(access).header("token", token)).andExpect(jsonPath("$.data").value(false));
             String config = api + "/riders/" + id;
             String body = "{\"district\":\"" + (ids.isEmpty() ? "" : "420111") + "\",\"capacity\":1}";
             mvc.perform(put(config).header("token", other).contentType("application/json").content(body))
                     .andExpect(jsonPath("$.code").value(0));
             mvc.perform(put(config).header("token", owner).contentType("application/json").content(body))
                     .andExpect(jsonPath("$.code").value(1));
+            // 模拟已分配资格但尚未完成首次改密，只能核验本人身份。
+            takeout.update("UPDATE life_account_security SET must_change=1 WHERE employee_id=?", id);
+            mvc.perform(get(access).header("token", token)).andExpect(jsonPath("$.data").value(true));
+            mvc.perform(get(desk).header("token", token)).andExpect(status().isForbidden());
+            takeout.update("UPDATE life_account_security SET must_change=0 WHERE employee_id=?", id);
+            mvc.perform(get(access).param("employee", Long.toString(id)).header("token", other))
+                    .andExpect(jsonPath("$.data").value(false));
             mvc.perform(put(desk + "?online=true").header("token", token)).andExpect(jsonPath("$.code").value(1));
             mvc.perform(get(api).header("token", token)).andExpect(status().isForbidden());
             ids.add(id);
@@ -1606,6 +1616,9 @@ class LifeIntegrationTest {
                     .andExpect(jsonPath("$.code").value(0));
             mvc.perform(put(path).header("token", platform).contentType(json).content(edit.replace(":110,", ":181,")))
                     .andExpect(jsonPath("$.code").value(0));
+            // 平台也不能把一家店改成另一家店的名称，失败后原快照仍可正常保存。
+            mvc.perform(put(path).header("token", platform).contentType(json).content(edit.replace("新店", "　同名商圈店 ")))
+                    .andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.msg").value("该店铺名称已使用或正在审核，请更换名称"));
             mvc.perform(put(path).header("token", platform).contentType(json).content(edit)).andExpect(jsonPath("$.code").value(1));
             mvc.perform(put(path).header("token", platform).contentType(json).content(edit)).andExpect(jsonPath("$.code").value(0));
             mvc.perform(get("/shop/" + id)).andExpect(jsonPath("$.data.name").value("新店"))
@@ -2188,7 +2201,90 @@ class LifeIntegrationTest {
     }
 
     /**
-     * Life 用户创建并维护自己的点评店铺，确认另一用户不能读取，且未自动创建 Takeout 门店。
+     * 新旧入口并发提交跨城市的同名申请，只有一方能占用名称；驳回后旧申请仍保留。
+     * @throws Exception 请求、并发等待或响应解析失败
+     */
+    @Test
+    void shopNameReservation() throws Exception {
+        String token = login("shop-name@example.com");
+        String profile = """
+                {"name":"Name 同名店","typeId":1,"city":"武汉","area":"洪山区","address":"测试街 1 号"}
+                """;
+        // 基础目录已在迁移中预占，不能通过大小写或首尾空白绕过。
+        mvc.perform(post("/merchant/shops").header("authorization", token).contentType("application/json")
+                        .content(profile.replace("Name 同名店", "\u00a0　江城声场 ktv ")))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.errorMsg").value("该店铺名称已使用或正在审核，请更换名称"));
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var start = new java.util.concurrent.CyclicBarrier(2);
+            var tasks = List.of("/shop", "/merchant/shops").stream().map(path -> pool.submit(() -> {
+                String body = path.equals("/shop") ? profile : profile.replace("Name 同名店", "　NAME 同名店 ")
+                        .replace("武汉", "天津");
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                var result = mvc.perform(post(path).header("authorization", token)
+                        .contentType("application/json").content(body)).andExpect(status().isOk()).andReturn();
+                return new JsonMapper().readTree(result.getResponse().getContentAsByteArray()).get("success").asBoolean();
+            })).toList();
+            assertThat(List.of(tasks.get(0).get(), tasks.get(1).get())).containsExactlyInAnyOrder(true, false);
+        }
+        var params = java.util.Map.of("name", "Name 同名店");
+        long id = review.queryForObject("SELECT id FROM tb_shop_submission WHERE name=:name AND state=2", params, Long.class);
+        mvc.perform(put("/admin/platform/moderation/shops/" + id).header("token", employee("life_platform"))
+                .contentType("application/json").content("""
+                        {"state":2,"hide":true,"reason":"资料不全"}
+                        """)).andExpect(jsonPath("$.code").value(1));
+        assertThat(review.queryForList("SELECT claims FROM tb_shop_name WHERE name=:name", params, Long.class)).isEmpty();
+        assertThat(review.queryForObject("SELECT state FROM tb_shop_submission WHERE id=:id",
+                java.util.Map.of("id", id), Integer.class)).isEqualTo(3);
+        review.update("DELETE FROM review_moderation_log WHERE kind='shops' AND target_id=:id", java.util.Map.of("id", id));
+        review.update("DELETE FROM tb_shop_submission WHERE id=:id", java.util.Map.of("id", id));
+    }
+
+    /**
+     * 仅填写必填资料，验证无图无定位也可审核，附近查询不会把未定位店铺当成真实坐标。
+     * @param geo 附近商铺查询服务
+     * @throws Exception 请求或解析失败
+     */
+    @Test
+    void minimalShop(@Autowired com.ease2k.life.merchant.service.ShopGeoService geo) throws Exception {
+        String token = login("minimal-shop@example.com");
+        String body = """
+                {"name":"无图店铺","typeId":1,"city":"武汉市","area":"洪山区","address":"珞喻路 1 号"}
+                """;
+        // 缺少一半坐标、非法图片或空地址仍应被拒绝。
+        for (String invalid : List.of(body.replace("{", "{\"x\":114,"),
+                body.replace("{", "{\"images\":\"http://invalid.test/a.jpg\","),
+                body.replace("珞喻路 1 号", " "))) {
+            mvc.perform(post("/merchant/shops").header("authorization", token).contentType("application/json")
+                    .content(invalid)).andExpect(jsonPath("$.success").value(false));
+        }
+        var result = mvc.perform(post("/merchant/shops").header("authorization", token)
+                .contentType("application/json").content(body)).andExpect(jsonPath("$.success").value(true)).andReturn();
+        long application = new JsonMapper().readTree(result.getResponse().getContentAsByteArray()).get("data").get("id").asLong();
+        mvc.perform(put("/admin/platform/moderation/shops/" + application).header("token", employee("life_platform"))
+                .contentType("application/json").content("""
+                        {"state":2,"hide":false,"reason":"核对地址通过"}
+                        """)).andExpect(jsonPath("$.code").value(1));
+        var params = java.util.Map.of("id", application);
+        long id = review.queryForObject("SELECT shop_id FROM tb_shop_submission WHERE id=:id", params, Long.class);
+        try {
+            Shop shop = shops.selectById(id);
+            assertThat(shop.getImages()).isEmpty();
+            assertThat(shop.getCity()).isEqualTo("武汉");
+            assertThat(geo.nearby(0, null, 1, 0d, 0d, 500)).extracting(Shop::getId).doesNotContain(id);
+            assertThat(shops.nearby(0, null, 0d, 0d, 500, 0, 5)).extracting(Shop::getId).doesNotContain(id);
+        } finally {
+            review.update("DELETE FROM review_moderation_log WHERE kind='shops' AND target_id=:id", params);
+            review.update("DELETE FROM tb_shop_submission WHERE id=:id", params);
+            review.update("DELETE FROM tb_shop_owner WHERE shop_id=:id", java.util.Map.of("id", id));
+            shopService.removeById(id);
+        }
+    }
+
+    /**
+     * 验证申请隔离、审核幂等、归属及独立的 Takeout 状态。
+     * @param merchantCatalog 外卖侧读取的门店资料
+     * @throws Exception 请求或响应解析失败
      */
     @Test
     void lifeMerchantOwnsShopBeforeTakeoutApplication(@Autowired com.ease2k.life.merchant.MerchantCatalogService merchantCatalog) throws Exception {
@@ -2203,8 +2299,35 @@ class LifeIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.name").value("Life 商户自建测试店"))
                 .andReturn();
-        long id = new JsonMapper().readTree(created.getResponse().getContentAsByteArray())
+        long application = new JsonMapper().readTree(created.getResponse().getContentAsByteArray())
                 .get("data").get("id").asLong();
+        mvc.perform(get("/merchant/shops").header("authorization", token))
+                .andExpect(jsonPath("$.data[0].state").value(2));
+        mvc.perform(get("/merchant/shops").header("authorization", login("life-outsider@example.com")))
+                .andExpect(jsonPath("$.data").isEmpty());
+        mvc.perform(get("/shop/of/name").param("name", "Life 商户自建测试店"))
+                .andExpect(jsonPath("$.data").isEmpty());
+        String platform = employee("life_platform");
+        String queue = "/admin/platform/moderation/shops";
+        mvc.perform(get(queue).param("state", "2").param("keyword", "自建测试").header("token", platform))
+                .andExpect(jsonPath("$.data.items[0].id").value(application));
+        String approval = """
+                {"state":2,"hide":false,"reason":"资料通过"}
+                """;
+        for (int code : List.of(1, 0)) {
+            mvc.perform(put(queue + "/" + application).header("token", platform)
+                    .contentType("application/json").content(approval)).andExpect(jsonPath("$.code").value(code));
+        }
+        var owned = mvc.perform(get("/merchant/shops").header("authorization", token))
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].state").value(0)).andReturn();
+        long id = new JsonMapper().readTree(owned.getResponse().getContentAsByteArray()).get("data").get(0).get("id").asLong();
+        mvc.perform(get("/shop/" + id)).andExpect(jsonPath("$.data.name").value("Life 商户自建测试店"));
+        // 申请转为公开店铺后仍占用原名，下方改名成功后旧入口才能再次使用它。
+        mvc.perform(post("/merchant/shops").header("authorization", token).contentType("application/json")
+                        .content(profile.replace("Life 商户自建测试店", " life 商户自建测试店 ")))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.errorMsg").value("该店铺名称已使用或正在审核，请更换名称"));
         assertThat(takeout.queryForList("SELECT shop_id FROM life_merchant WHERE shop_id=?", Long.class, id)).isEmpty();
         mvc.perform(get("/merchant/shops").header("authorization", token))
                 .andExpect(jsonPath("$.data[0].id").value(id));
@@ -2231,8 +2354,179 @@ class LifeIntegrationTest {
         } finally {
             takeout.update("DELETE FROM life_merchant WHERE shop_id=?", id);
         }
+        // 旧接口也必须进入队列，不能覆盖他人的公开店铺。
+        String outsider = login("life-outsider@example.com");
+        mvc.perform(put("/shop").header("authorization", outsider).contentType("application/json")
+                .content("{\"id\":" + id + ",\"name\":\"越权变更\"}")).andExpect(jsonPath("$.success").value(false));
+        var legacy = mvc.perform(post("/shop").header("authorization", outsider).contentType("application/json")
+                .content(profile)).andExpect(jsonPath("$.success").value(true)).andReturn();
+        long rejected = new JsonMapper().readTree(legacy.getResponse().getContentAsByteArray()).get("data").asLong();
+        mvc.perform(put(queue + "/" + rejected).header("token", platform).contentType("application/json")
+                .content(approval.replace("false", "true").replace("资料通过", "重复店铺")))
+                .andExpect(jsonPath("$.code").value(1));
+        mvc.perform(get("/merchant/shops").header("authorization", outsider))
+                .andExpect(jsonPath("$.data[0].state").value(3)).andExpect(jsonPath("$.data[0].reason").value("重复店铺"));
+        review.update("DELETE FROM review_moderation_log WHERE kind='shops' AND target_id IN (:ids)",
+                java.util.Map.of("ids", List.of(application, rejected)));
+        review.update("DELETE FROM tb_shop_submission WHERE id IN (:ids)", java.util.Map.of("ids", List.of(application, rejected)));
         // 清理自建目录，避免影响同库中其他门店查询断言。
         review.update("DELETE FROM tb_shop_owner WHERE shop_id=:shop", java.util.Map.of("shop", id));
         shopService.removeById(id);
+    }
+
+    /**
+     * 独立账号可恢复申请，顾客令牌无权代办；驳回重提通过后才可编辑和申请外卖。
+     * @throws Exception 请求或响应解析失败
+     */
+    @Test
+    void independentMerchantRegistration() throws Exception {
+        String base = "/merchant-api/";
+        String header = "X-Merchant-Token";
+        String json = "application/json";
+        String account = """
+                {"username":"lifeTrial","password":"Trial!Pass2026","phone":"13800000000"}
+                """;
+        String profile = """
+                {"name":"注册试用店","typeId":1,"city":"武汉","area":"洪山区","address":"测试路 2 号"}
+                """;
+        var mapper = new JsonMapper();
+        mvc.perform(get(base + "me").header("authorization", login("independent@example.com")))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(base + "register").contentType(json).content(account.replace("Trial!Pass2026","short")))
+                .andExpect(jsonPath("$.success").value(false));
+        var registered = mvc.perform(post(base + "register").contentType(json).content(account))
+                .andExpect(jsonPath("$.success").value(true)).andReturn();
+        String token = mapper.readTree(registered.getResponse().getContentAsByteArray()).get("data").asString();
+        mvc.perform(post(base + "register").contentType(json).content(account.replace("lifeTrial","LIFETRIAL")))
+                .andExpect(jsonPath("$.success").value(false));
+        mvc.perform(get(base + "me").header(header, token)).andExpect(jsonPath("$.data.state").value(-1))
+                .andExpect(jsonPath("$.data.password").doesNotExist());
+        mvc.perform(get(base + "categories").header(header, token)).andExpect(jsonPath("$.data[0].name").exists());
+        mvc.perform(post(base + "submit").header(header, token).contentType(json).content(profile))
+                .andExpect(jsonPath("$.success").value(true));
+        mvc.perform(post(base + "submit").header(header, token).contentType(json).content(profile.replace("试用","重复")))
+                .andExpect(jsonPath("$.success").value(false));
+        mvc.perform(get(base + "takeout").header(header, token)).andExpect(jsonPath("$.success").value(false));
+        mvc.perform(post(base + "logout").header(header, token)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get(base + "me").header(header, token)).andExpect(status().isUnauthorized());
+        mvc.perform(post(base + "login").contentType(json).content(account.replace("Pass","Wrong")))
+                .andExpect(jsonPath("$.success").value(false));
+        var loginResult = mvc.perform(post(base + "login").contentType(json).content(account))
+                .andExpect(jsonPath("$.success").value(true)).andReturn();
+        token = mapper.readTree(loginResult.getResponse().getContentAsByteArray()).get("data").asString();
+        String platform = employee("life_platform");
+        String queue = "/admin/platform/moderation/shops";
+        for (boolean reject : List.of(true, false)) {
+            mvc.perform(get(base + "me").header(header, token)).andExpect(jsonPath("$.data.state").value(2));
+            var pending = mvc.perform(get(queue).header("token", platform).param("state", "2").param("keyword", "注册试用店"))
+                    .andExpect(jsonPath("$.data.items[0].merchantUsername").value("lifeTrial")).andReturn();
+            long id = mapper.readTree(pending.getResponse().getContentAsByteArray()).get("data").get("items").get(0).get("id").asLong();
+            mvc.perform(put(queue + "/" + id).header("token", platform).contentType(json).content("""
+                    {"state":2,"hide":%s,"reason":"已核验"}
+                    """.formatted(reject))).andExpect(jsonPath("$.code").value(1));
+            if (reject) {
+                mvc.perform(get(base + "me").header(header, token)).andExpect(jsonPath("$.data.state").value(3))
+                        .andExpect(jsonPath("$.data.reason").value("已核验"));
+                mvc.perform(post(base + "submit").header(header, token).contentType(json).content(profile))
+                        .andExpect(jsonPath("$.success").value(true));
+            }
+        }
+        var approved = mvc.perform(get(base + "me").header(header, token))
+                .andExpect(jsonPath("$.data.state").value(0)).andReturn();
+        var data = mapper.readTree(approved.getResponse().getContentAsByteArray()).get("data");
+        String original = data.get("profile").toString();
+        String edit = "{\"original\":" + original + ",\"value\":" + original.replace("试用","更新") + "}";
+        mvc.perform(put(base + "profile").header(header, token).contentType(json).content(edit))
+                .andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get(base + "me").header(header, token)).andExpect(jsonPath("$.data.profile.name").value("注册更新店"));
+        mvc.perform(get(base + "takeout").header(header, token)).andExpect(jsonPath("$.data.registered").value(false));
+        mvc.perform(post(base + "takeout").header(header, token).contentType(json).content("""
+                {"contact":"测试","phone":"13800000000","statement":"经营人"}
+                """)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get(base + "takeout").header(header, token)).andExpect(jsonPath("$.data.records[0].state").value("PENDING"));
+        // 仅本店认证商家可申请，审批后不返回第二套密码。
+        long shopId = data.get("shopId").asLong();
+        mvc.perform(post(base + "enter").header(header, token)).andExpect(jsonPath("$.success").value(false));
+        mvc.perform(post("/merchant-applications/" + shopId).header("authorization", login("independent@example.com"))
+                .contentType(json).content("""
+                {"contact":"测试","phone":"13800000000","statement":"经营人"}
+                """)).andExpect(jsonPath("$.success").value(false));
+        String applications = "/admin/platform/applications";
+        String shopsApi = "/admin/platform/shops";
+        mvc.perform(get(shopsApi).param("keyword", "注册更新店").header("token", platform))
+                .andExpect(jsonPath("$.data.records[0].merchantUsername").value("lifeTrial"));
+        var pending = mvc.perform(get(applications).header("token", platform))
+                .andExpect(jsonPath("$.data.records[0].merchantUsername").value("lifeTrial"))
+                .andExpect(jsonPath("$.data.records[0].applicantIsMerchant").value(true)).andReturn();
+        long application = mapper.readTree(pending.getResponse().getContentAsByteArray()).get("data")
+                .get("records").get(0).get("id").asLong();
+        mvc.perform(post(applications + "/" + application + "/decision").header("token", platform)
+                .contentType(json).content("""
+                {"decision":"APPROVE","note":"核实通过"}
+                """)).andExpect(jsonPath("$.code").value(1)).andExpect(jsonPath("$.data.initialPassword").doesNotExist());
+        mvc.perform(get(base + "takeout").header(header, token)).andExpect(jsonPath("$.data.linked").value(true));
+        var access = mvc.perform(post(base + "enter").header(header, token))
+                .andExpect(jsonPath("$.data.userName").value("lifeTrial")).andReturn();
+        var session = mapper.readTree(access.getResponse().getContentAsByteArray()).get("data");
+        String business = session.get("token").asString();
+        long employeeId = session.get("id").asLong();
+        // 新库允许空值，仍须兼容旧员工表的非空字段，且不能复制商家的手机号。
+        assertThat(takeout.queryForObject("""
+                SELECT COUNT(*) FROM life_employee WHERE id=? AND phone='00000000000'
+                    AND sex='0' AND id_number='000000000000000000'
+                """, Integer.class, employeeId)).isEqualTo(1);
+        // 即便有人知道内部岗位名，也不允许经旧密码入口登录。
+        String principal = takeout.queryForObject("SELECT username FROM life_employee WHERE id=?", String.class, employeeId);
+        mvc.perform(post("/admin/employee/login").contentType(json)
+                .content(mapper.writeValueAsString(java.util.Map.of("username", principal, "password", "Trial!Pass2026"))))
+                .andExpect(jsonPath("$.code").value(0));
+        // 普通员工不得抢占其他独立商家将来的岗位名。
+        mvc.perform(post("/admin/employee").header("token", business).contentType(json)
+                .content("{\"username\":\"@LIFE:999999\",\"name\":\"测试员工\"}"))
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.msg").value("该账号前缀由商家中心保留，请更换员工账号"));
+        String owners = shopsApi + "/" + shopId + "/owners";
+        mvc.perform(get(owners).header("token", platform)).andExpect(jsonPath("$.data[0].linked").value(true))
+                .andExpect(jsonPath("$.data[0].username").value("lifeTrial"));
+        mvc.perform(post(owners + "/" + employeeId + "/reset-password").header("token", platform))
+                .andExpect(jsonPath("$.code").value(0));
+        mvc.perform(get("/admin/employee/me").header("token", business))
+                .andExpect(jsonPath("$.data.role").value("OWNER")).andExpect(jsonPath("$.data.mustChange").value(false));
+        mvc.perform(get("/admin/merchant/current").header("token", business).param("shopId", "25"))
+                .andExpect(jsonPath("$.data.id").value(shopId));
+        mvc.perform(get(shopsApi).header("token", business)).andExpect(status().isForbidden());
+        // 店长停用期间不能换票，重新启用不会恢复旧令牌。
+        for (boolean enabled : List.of(false, true)) {
+            mvc.perform(put(owners + "/" + employeeId + "/status").header("token", platform)
+                    .contentType(json).content("{\"enabled\":" + enabled + "}")).andExpect(jsonPath("$.code").value(1));
+            mvc.perform(get("/admin/employee/me").header("token", business)).andExpect(status().isUnauthorized());
+            if (!enabled) mvc.perform(post(base + "enter").header(header, token)).andExpect(jsonPath("$.success").value(false));
+        }
+        var again = mvc.perform(post(base + "enter").header(header, token)).andExpect(jsonPath("$.success").value(true)).andReturn();
+        String active = mapper.readTree(again.getResponse().getContentAsByteArray()).get("data").get("token").asString();
+        mvc.perform(post(base + "logout").header(header, token)).andExpect(jsonPath("$.success").value(true));
+        mvc.perform(get("/admin/employee/me").header("token", active)).andExpect(status().isUnauthorized());
+        // 只清理本用例创建的记录，避免影响审核日志和目录总量断言。
+        takeout.update("DELETE FROM life_employee WHERE merchant_id=?", shopId);
+        takeout.update("DELETE FROM life_merchant WHERE shop_id=?", shopId);
+        // 模拟平台直接开通，认证店铺也不需要管理员填另一个用户名。
+        mvc.perform(post(shopsApi + "/" + shopId + "/takeout").header("token", platform).contentType(json).content("{}"))
+                .andExpect(jsonPath("$.code").value(1)).andExpect(jsonPath("$.data.initialPassword").doesNotExist());
+        mvc.perform(get(owners).header("token", platform)).andExpect(jsonPath("$.data[0].linked").value(true));
+        takeout.update("DELETE FROM life_employee WHERE merchant_id=?", shopId);
+        takeout.update("DELETE FROM life_merchant WHERE shop_id=?", shopId);
+        takeout.update("DELETE FROM life_audit WHERE merchant_id=?", shopId);
+        takeout.update("DELETE FROM life_merchant_application WHERE shop_id=?", shopId);
+        var params = java.util.Map.of("username", "lifeTrial");
+        var ids = review.queryForList("""
+                SELECT s.id FROM tb_shop_submission s JOIN tb_merchant_account a ON a.id=s.merchant_id
+                WHERE a.username=:username
+                """, params, Long.class);
+        assertThat(ids).hasSize(2);
+        var submissions = java.util.Map.of("ids", ids);
+        review.update("DELETE FROM review_moderation_log WHERE kind='shops' AND target_id IN (:ids)", submissions);
+        review.update("DELETE FROM tb_shop_submission WHERE id IN (:ids)", submissions);
+        review.update("DELETE FROM tb_shop WHERE id=:id", java.util.Map.of("id", shopId));
+        review.update("DELETE FROM tb_merchant_account WHERE username=:username", params);
     }
 }

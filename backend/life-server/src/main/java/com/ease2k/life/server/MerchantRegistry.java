@@ -141,7 +141,9 @@ public class MerchantRegistry implements WebMvcConfigurer, HandlerInterceptor, M
             Employee employee = (Employee) request.getAttribute(JwtTokenAdminInterceptor.EMPLOYEE_ACCESS_ATTRIBUTE);
             // 具体控制器和方法只在装配层识别，角色规则由商户中心判断。
             boolean employeeApi = type == EmployeeController.class;
-            boolean self = employeeApi && List.of("currentAccess", "editPassword", "logout")
+            // 首次改密前仅开放本人资格查询，不放行工作台或任务明细。
+            boolean self = type == com.ease2k.life.server.controller.admin.RiderAccessController.class
+                    || employeeApi && List.of("currentAccess", "editPassword", "logout")
                     .contains(method.getMethod().getName());
             var target = type == PlatformShopController.class || type == PlatformRefundController.class
                     || type == PlatformApplicationController.class || type == ReviewCatalogController.class

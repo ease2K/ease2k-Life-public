@@ -23,6 +23,12 @@ public interface BlogService extends IService<Blog> {
     Long publish(Blog input);
 
     /**
+     * 首次通过审核时投递给当前粉丝，恢复已隐藏内容时不重复推送。
+     * @param id 已通过的笔记编号
+     */
+    void distribute(long id);
+
+    /**
      * 查询单篇笔记
      * @param id 笔记 ID
      * @return 笔记内容

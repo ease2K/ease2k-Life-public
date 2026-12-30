@@ -26,7 +26,8 @@ public class MvcConfig implements WebMvcConfigurer {
         registry.addInterceptor(new RefreshTokenInterceptor(sessions)).order(0);
         // 商铺写入使用 /shop，只有带具体路径的商铺查询允许匿名访问。
         registry.addInterceptor(new LoginInterceptor())
-                .excludePathPatterns("/uv", "/uv/shop/{id}", "/user/code", "/user/login", "/user/password", "/user/info/{id}",
+                // 独立商家入口由单体的商家会话拦截器校验，不接受点评令牌。
+                .excludePathPatterns("/merchant-api/**", "/uv", "/uv/shop/{id}", "/user/code", "/user/login", "/user/password", "/user/info/{id}",
                         "/shop/{id}", "/shop/{id}/order-reviews", "/shop/{id}/takeout/status", "/shop/of/type", "/shop/of/name", "/shop-type/list",
                         // 只放行检索、推荐和城市只读入口，个性化信号仍从恢复后的会话取得。
                         "/shop/of/cities", "/shop/of/search", "/shop/of/recommendations",

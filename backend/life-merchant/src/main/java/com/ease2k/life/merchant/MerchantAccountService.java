@@ -18,6 +18,7 @@ public class MerchantAccountService {
     private static final String STAFF = "(permission_mask & 96)=0 AND LOWER(username)<>'admin'";
     private final JdbcTemplate db;
     private final MerchantOperations operations;
+    private final PlatformShopService platform;
 
     /**
      * 角色位来自外卖权限定义，旧版内置店长仍可管理。
@@ -36,9 +37,10 @@ public class MerchantAccountService {
      * @param lastLogin 最近登录时间
      * @param lastIp 最近登录来源
      * @param mustChange 是否等待首次改密
+     * @param linked 是否使用统一商家账号
      */
     public record Owner(long id, String username, boolean enabled, java.time.LocalDateTime lastLogin,
-                        String lastIp, boolean mustChange) {}
+                        String lastIp, boolean mustChange, boolean linked) {}
 
     /**
      * 按商铺查询店长，停用服务期间仍可维护账号。
@@ -46,10 +48,14 @@ public class MerchantAccountService {
      * @return 店长账号列表
      */
     public List<Owner> owners(long shop) {
+        var identity = platform.owners(List.of(shop)).get(shop);
         return db.query("SELECT id,username,status,last_login,last_ip,must_change FROM life_employee "
                 + "JOIN life_account_security ON employee_id=id WHERE merchant_id=? AND " + owner() + " ORDER BY id",
-                (rs, index) -> new Owner(rs.getLong(1), rs.getString(2), rs.getBoolean(3),
-                        rs.getObject(4, java.time.LocalDateTime.class), rs.getString(5), rs.getBoolean(6)), shop);
+                (rs, index) -> {
+                    boolean linked = identity != null && identity.principal().equals(rs.getString(2));
+                    return new Owner(rs.getLong(1), linked ? identity.username() : rs.getString(2), rs.getBoolean(3),
+                            rs.getObject(4, java.time.LocalDateTime.class), rs.getString(5), rs.getBoolean(6), linked);
+                }, shop);
     }
 
     /**
@@ -74,7 +80,8 @@ public class MerchantAccountService {
      * @return 一次展示的新密码
      */
     public String resetOwner(long shop, long id) {
-        return reset(shop, id, owner());
+        // 内部岗位不允许通过平台重置产生第二套可登录的密码。
+        return reset(shop, id, owner() + " AND username NOT LIKE '@life:%'");
     }
 
     /**
