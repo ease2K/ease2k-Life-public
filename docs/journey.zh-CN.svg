@@ -13,7 +13,7 @@
 <rect x="28" y="355" width="38" height="28" rx="7" fill="#10254b" stroke="none" stroke-width="1.6"/>
 <text x="47" y="375" font-size="16" font-weight="650" text-anchor="middle" fill="white">03</text>
 <text x="78" y="377" font-size="21" font-weight="750" text-anchor="start" fill="#10254b">本店配送</text>
-<text x="1012" y="377" font-size="17" font-weight="600" text-anchor="end" fill="#38506b">示例 · 自动派单</text>
+<text x="1012" y="377" font-size="17" font-weight="600" text-anchor="end" fill="#38506b">自动派单与重试</text>
 <rect x="28" y="70" width="216" height="92" rx="12" fill="#fff" stroke="#c7d5e6" stroke-width="1.6"/>
 <rect x="86" y="80" width="100" height="29" rx="14" fill="#e4eeff" stroke="none" stroke-width="1.6"/>
 <text x="136" y="101" font-size="16" font-weight="750" text-anchor="middle" fill="#155bc4">商家</text>
