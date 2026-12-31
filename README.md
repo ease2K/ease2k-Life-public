@@ -68,7 +68,7 @@ Once the apps are ready, open the [sample shop](http://127.0.0.1:5173/shops/25).
 
 ## Project structure
 
-[LifeApplication](backend/life-server/src/main/java/com/ease2k/life/server/LifeApplication.java) assembles the backend modules in one Spring Boot process. It serves the main API on port `8080` and keeps port `8081` for compatibility with the review API.
+[LifeApplication](backend/life-server/src/main/java/com/ease2k/life/server/LifeApplication.java) runs a single Spring Boot process on port `8080`. The local launcher enables a second, loopback-only connector on `8081` for Review. This connector is disabled by default. In containers, Nginx forwards backend requests to `server:8080`.
 
 ![Five web apps share one backend, two MySQL databases, Redis and optional messaging](docs/architecture.svg)
 
@@ -76,6 +76,8 @@ Once the apps are ready, open the [sample shop](http://127.0.0.1:5173/shops/25).
 <summary>Request routing</summary>
 
 The diagram shows representative API routes after the local Vite proxies rewrite requests. The merchant console uses a merchant account for onboarding and a store session for order management. The backend checks platform, store and rider permissions separately.
+
+In development, the merchant, platform and rider apps rewrite `/api/` to `/admin/`. The merchant app also proxies `/imgs/` to the review site on port `5173`.
 
 ```mermaid
 flowchart LR
@@ -90,6 +92,8 @@ flowchart LR
         RA["8081 · /shop, /blog"]
         TA["8080 · /user"]
         MA["8080 · /merchant-api"]
+        WS["8080 · /ws/ · WebSocket"]
+        Notify["New orders and reminders"]
         SA["8080 · /admin"]
         PA["8080 · /admin/platform"]
         DA["8080 · /admin/dispatch"]
@@ -104,14 +108,15 @@ flowchart LR
     T --> TA --> Cart
     M --> MA --> Join
     M --> SA --> Store
+    M <--> WS --- Notify
     P --> PA --> Audit
     D --> DA --> Task
     classDef client fill:#e0f2fe,stroke:#0284c7,color:#0f172a,font-size:16px,font-weight:600
     classDef route fill:#f1f5f9,stroke:#64748b,color:#020617,font-size:16px,font-weight:600
     classDef feature fill:#dcfce7,stroke:#16a34a,color:#052e16,font-size:16px,font-weight:600
     class R,T,M,P,D client
-    class RA,TA,MA,SA,PA,DA route
-    class Catalog,Cart,Join,Store,Audit,Task feature
+    class RA,TA,MA,SA,PA,DA,WS route
+    class Catalog,Cart,Join,Store,Audit,Task,Notify feature
     linkStyle default stroke-width:2px
 ```
 
@@ -120,38 +125,42 @@ flowchart LR
 <details>
 <summary>Modules, data and order events</summary>
 
-`life-server` assembles the business modules, and `life-common` provides shared types and components. The diagram groups modules by data access. For example, merchant accounts and public listings live in the Review database, while delivery applications, staff permissions and orders live in Takeout.
+`life-server` handles dispatch, refunds and platform analytics alongside module wiring. Its own mappers include `CommunityAnalyticsMapper` for Review and `DispatchMapper` for Takeout. The user, merchant and marketing modules use `JdbcTemplate` for Takeout and `reviewSessions` for their Review mappers.
 
 ```mermaid
 flowchart TB
-    Review["life-review<br/>Listings and posts"]
-    Shared["life-user · life-merchant<br/>life-marketing<br/>Identity, merchants and offers"]
-    Takeout["life-takeout<br/>Orders and stock"]
-    Review --> RM["reviewSessions<br/>reviewTransactionManager"]
-    Shared --> RM
-    Review --> Cache[("Shared Redis<br/>Sessions and cache")]
-    Shared --> Cache
-    Takeout --> Cache
-    Shared --> TM["takeoutSessions<br/>JdbcTemplate<br/>transactionManager"]
-    Takeout --> TM
-    RM --> RDB[("Review MySQL<br/>Accounts and shops<br/>Posts and vouchers")]
-    TM --> TDB[("Takeout MySQL<br/>Stores and staff<br/>Orders and deliveries")]
-    TDB -.-> Outbox["message_outbox<br/>Dispatch and retries"]
-    Outbox -.-> Rabbit["RabbitMQ<br/>Notifications and payment timeouts"]
-    Outbox -.-> Kafka["Kafka<br/>Order history and store metrics"]
+    Review["life-review"]
+    Shared["life-user · life-merchant<br/>life-marketing"]
+    Server["life-server<br/>Analytics and dispatch"]
+    Takeout["life-takeout"]
+    Review & Shared & Server --> RM["reviewSessions"]
+    Shared --> JDBC["JdbcTemplate"]
+    Server --> JDBC
+    Server & Takeout --> TM["takeoutSessions"]
+    RM --> RT["dataSource<br/>reviewTransactionManager"]
+    JDBC & TM --> TT["takeoutDataSource<br/>transactionManager"]
+    RT --> RDB[("MySQL · Review<br/>blog_like_outbox")]
+    TT --> TDB[("MySQL · Takeout<br/>message_outbox")]
+    RDB -.-> Likes["BlogLikeRanking<br/>Rebuild like rankings"]
+    Likes -..-> Cache[("Shared Redis<br/>Rankings, sessions, cache, GEO<br/>Locks, Streams and Pub/Sub")]
+    TDB -.-> Outbox["OutboxDispatcher<br/>Poll and retry"]
+    Outbox -.-> Rabbit["RabbitMQ<br/>Order notifications"]
+    Outbox -.-> Kafka["Kafka<br/>History and metrics"]
+    Review & Takeout --> Cache
     classDef persistence fill:#f1f5f9,stroke:#64748b,color:#020617,font-size:16px,font-weight:600
-    class RM,TM persistence
+    class RM,TM,JDBC,RT,TT persistence
     classDef module fill:#e0f2fe,stroke:#0284c7,color:#0f172a,font-size:16px,font-weight:600
     classDef database fill:#dcfce7,stroke:#16a34a,color:#052e16,font-size:16px,font-weight:600
     classDef messaging fill:#fef3c7,stroke:#d97706,color:#451a03,font-size:16px,font-weight:600
-    class Review,Shared,Takeout module
+    class Review,Shared,Server,Takeout module
     class RDB,TDB,Cache database
-    class Outbox,Rabbit,Kafka messaging
+    class Likes,Outbox,Rabbit,Kafka messaging
     linkStyle default stroke-width:2px
 ```
 
-- **Transaction boundaries** are configured in [PersistenceConfig](backend/life-server/src/main/java/com/ease2k/life/server/PersistenceConfig.java). Each MySQL data source commits its own local transactions. Writes across the two databases do not commit atomically.
-- **Dashed arrows show optional asynchronous delivery.** Local development uses in-process order notifications by default. With messaging enabled, the order transaction writes outbox records to Takeout. [OutboxDispatcher](backend/life-takeout/takeout-service/src/main/java/com/ease2k/life/takeout/messaging/OutboxDispatcher.java) then publishes them to the enabled channels. RabbitMQ and Kafka can be [configured independently](GUIDE.md#多商户订单消息与补偿).
+- **Transaction boundaries.** [PersistenceConfig](backend/life-server/src/main/java/com/ease2k/life/server/PersistenceConfig.java) binds each session factory to its data source and configures the Takeout transaction manager. [MybatisConfig](backend/life-review/src/main/java/com/ease2k/life/review/config/MybatisConfig.java) configures the Review transaction manager. Each data source appears alongside the transaction manager that uses it. The two databases commit independently, so cross-database writes are not atomic.
+- **Dashed arrows show asynchronous work.** Review uses `blog_like_outbox` to rebuild like rankings in Redis independently of the Takeout messaging settings. Local development uses in-process order notifications by default. With messaging enabled, the order transaction writes outbox records to Takeout. [OutboxDispatcher](backend/life-takeout/takeout-service/src/main/java/com/ease2k/life/takeout/messaging/OutboxDispatcher.java) then publishes them to the enabled channels. RabbitMQ and Kafka can be [configured independently](GUIDE.md#多商户订单消息与补偿).
+- **Shared Redis.** The diagram shows a subset of Redis connections. `life-user` manages sessions, `life-merchant` maintains shop geo indexes, and `life-marketing` uses Redis Streams for voucher flash sales. `life-server` caches platform analytics and relays order notifications via Pub/Sub in cluster mode. Redis also provides distributed locks. Menu lookups check the in-process Caffeine cache before Redis.
 
 </details>
 
@@ -159,7 +168,7 @@ flowchart TB
 
 | Directory | Responsibilities |
 | --- | --- |
-| [backend/life-server](backend/life-server/) | Application entry point, module wiring, data sources and integration tests |
+| [backend/life-server](backend/life-server/) | Module wiring, data sources, dispatch, refunds, analytics and integration tests |
 | [life-review](backend/life-review/) · [life-takeout](backend/life-takeout/) | Shop listings and community content, menus and order fulfillment |
 | [life-user](backend/life-user/) · [life-merchant](backend/life-merchant/) · [life-marketing](backend/life-marketing/) | User identity, merchant and shop relationships, vouchers and campaigns |
 | [life-common](backend/life-common/) | Shared backend types and utilities |

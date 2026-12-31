@@ -68,7 +68,7 @@ cd ease2k-Life-public
 
 ## 工程结构
 
-[LifeApplication](backend/life-server/src/main/java/com/ease2k/life/server/LifeApplication.java) 在一个 Spring Boot 进程内装配各业务模块。`8080` 是主入口，`8081` 保留点评兼容入口。两个端口由同一个进程提供。
+[LifeApplication](backend/life-server/src/main/java/com/ease2k/life/server/LifeApplication.java) 在单个 Spring Boot 进程中提供服务，主端口为 `8080`。本地联合启动脚本为点评端额外开启仅监听回环地址的 `8081` 兼容端口，默认配置下该端口关闭。容器中的 Nginx 将后端请求转给 `server:8080`。
 
 ![五端共用 Life 后端，连接点评库、外卖库、Redis 和可选消息通道](docs/architecture.zh-CN.svg)
 
@@ -76,6 +76,8 @@ cd ease2k-Life-public
 <summary>请求从哪里进入</summary>
 
 下图以本地开发环境为例，展示各端经过 Vite 代理后的代表性接口。商家后台用商家账号办理入驻，进入外卖经营后使用门店会话。平台、门店和骑手的操作由后端分别校验权限。
+
+本地开发时，商家、平台和骑手端都把 `/api/` 改写为 `/admin/`。商家端还将 `/imgs/` 转发到 `5173` 的点评站点。
 
 ```mermaid
 flowchart LR
@@ -90,6 +92,8 @@ flowchart LR
         RA["8081 · /shop, /blog"]
         TA["8080 · /user"]
         MA["8080 · /merchant-api"]
+        WS["8080 · /ws/ · WebSocket"]
+        Notify["新订单与催单通知"]
         SA["8080 · /admin"]
         PA["8080 · /admin/platform"]
         DA["8080 · /admin/dispatch"]
@@ -104,14 +108,15 @@ flowchart LR
     T --> TA --> Cart
     M --> MA --> Join
     M --> SA --> Store
+    M <--> WS --- Notify
     P --> PA --> Audit
     D --> DA --> Task
     classDef client fill:#e0f2fe,stroke:#0284c7,color:#0f172a,font-size:16px,font-weight:600
     classDef route fill:#f1f5f9,stroke:#64748b,color:#020617,font-size:16px,font-weight:600
     classDef feature fill:#dcfce7,stroke:#16a34a,color:#052e16,font-size:16px,font-weight:600
     class R,T,M,P,D client
-    class RA,TA,MA,SA,PA,DA route
-    class Catalog,Cart,Join,Store,Audit,Task feature
+    class RA,TA,MA,SA,PA,DA,WS route
+    class Catalog,Cart,Join,Store,Audit,Task,Notify feature
     linkStyle default stroke-width:2px
 ```
 
@@ -120,38 +125,42 @@ flowchart LR
 <details>
 <summary>模块、数据与订单事件</summary>
 
-`life-server` 负责装配业务模块，`life-common` 提供共享类型和组件。下图按数据访问路径分组。以商家入驻为例，商家账号和公开店铺保存在点评库，外卖申请、员工权限和订单保存在外卖库。
+`life-server` 除了装配模块，还负责派单、退款和平台分析。它自己的 `CommunityAnalyticsMapper` 访问点评库，`DispatchMapper` 访问外卖库。用户、商家和营销模块通过 `JdbcTemplate` 访问外卖库，点评侧 Mapper 则绑定到 `reviewSessions`。
 
 ```mermaid
 flowchart TB
-    Review["life-review<br/>店铺与内容"]
-    Shared["life-user · life-merchant<br/>life-marketing<br/>身份、商家与营销"]
-    Takeout["life-takeout<br/>订单与库存"]
-    Review --> RM["reviewSessions<br/>reviewTransactionManager"]
-    Shared --> RM
-    Review --> Cache[("共享 Redis<br/>会话与缓存")]
-    Shared --> Cache
-    Takeout --> Cache
-    Shared --> TM["takeoutSessions<br/>JdbcTemplate<br/>transactionManager"]
-    Takeout --> TM
-    RM --> RDB[("点评库 · MySQL<br/>商家账号与店铺<br/>笔记与到店券")]
-    TM --> TDB[("外卖库 · MySQL<br/>门店与员工<br/>订单与配送任务")]
-    TDB -.-> Outbox["message_outbox<br/>后台投递与重试"]
-    Outbox -.-> Rabbit["RabbitMQ<br/>订单通知与支付超时检查"]
-    Outbox -.-> Kafka["Kafka<br/>状态历史与门店统计"]
+    Review["life-review"]
+    Shared["life-user · life-merchant<br/>life-marketing"]
+    Server["life-server<br/>分析与派单"]
+    Takeout["life-takeout"]
+    Review & Shared & Server --> RM["reviewSessions"]
+    Shared --> JDBC["JdbcTemplate"]
+    Server --> JDBC
+    Server & Takeout --> TM["takeoutSessions"]
+    RM --> RT["dataSource<br/>reviewTransactionManager"]
+    JDBC & TM --> TT["takeoutDataSource<br/>transactionManager"]
+    RT --> RDB[("MySQL · 点评库<br/>blog_like_outbox")]
+    TT --> TDB[("MySQL · 外卖库<br/>message_outbox")]
+    RDB -.-> Likes["BlogLikeRanking<br/>重建点赞榜"]
+    Likes -..-> Cache[("共享 Redis<br/>点赞榜、会话、缓存与 GEO<br/>锁、Stream 与 Pub/Sub")]
+    TDB -.-> Outbox["OutboxDispatcher<br/>轮询与重试"]
+    Outbox -.-> Rabbit["RabbitMQ<br/>订单通知"]
+    Outbox -.-> Kafka["Kafka<br/>历史与统计"]
+    Review & Takeout --> Cache
     classDef persistence fill:#f1f5f9,stroke:#64748b,color:#020617,font-size:16px,font-weight:600
-    class RM,TM persistence
+    class RM,TM,JDBC,RT,TT persistence
     classDef module fill:#e0f2fe,stroke:#0284c7,color:#0f172a,font-size:16px,font-weight:600
     classDef database fill:#dcfce7,stroke:#16a34a,color:#052e16,font-size:16px,font-weight:600
     classDef messaging fill:#fef3c7,stroke:#d97706,color:#451a03,font-size:16px,font-weight:600
-    class Review,Shared,Takeout module
+    class Review,Shared,Server,Takeout module
     class RDB,TDB,Cache database
-    class Outbox,Rabbit,Kafka messaging
+    class Likes,Outbox,Rabbit,Kafka messaging
     linkStyle default stroke-width:2px
 ```
 
-- **事务边界**由 [PersistenceConfig](backend/life-server/src/main/java/com/ease2k/life/server/PersistenceConfig.java) 配置。两个 MySQL 数据源各自提交本地事务，跨库写入没有统一的原子提交保证。
-- **虚线表示可选的异步投递。** 本地默认用进程内事件发送订单通知。启用消息通道后，订单事务将待投递记录写入外卖库，[OutboxDispatcher](backend/life-takeout/takeout-service/src/main/java/com/ease2k/life/takeout/messaging/OutboxDispatcher.java) 再向已启用的通道投递。RabbitMQ 和 Kafka 可以[独立配置](GUIDE.md#多商户订单消息与补偿)。
+- **事务边界。** [PersistenceConfig](backend/life-server/src/main/java/com/ease2k/life/server/PersistenceConfig.java) 将两套会话工厂分别绑定到点评库和外卖库，并配置外卖事务管理器。[MybatisConfig](backend/life-review/src/main/java/com/ease2k/life/review/config/MybatisConfig.java) 配置点评事务管理器。图中每个数据源与使用它的事务管理器列在同一框内。两个库独立提交，跨库写入不保证原子性。
+- **虚线表示异步处理。** 点评库的 `blog_like_outbox` 驱动 Redis 点赞榜重建，不依赖外卖消息开关。本地默认用进程内事件发送订单通知。启用消息通道后，订单事务将待投递记录写入外卖库，[OutboxDispatcher](backend/life-takeout/takeout-service/src/main/java/com/ease2k/life/takeout/messaging/OutboxDispatcher.java) 再向已启用的通道投递。RabbitMQ 和 Kafka 可以[独立配置](GUIDE.md#多商户订单消息与补偿)。
+- **共享 Redis。** 图中仅画出部分 Redis 连接。`life-user` 管理会话，`life-merchant` 维护店铺 GEO 索引，`life-marketing` 使用 Redis Stream 处理到店券秒杀。`life-server` 缓存平台分析结果，并在集群模式下通过 Pub/Sub 转发订单通知。Redis 还提供分布式锁。外卖菜单先查进程内的 Caffeine，再查 Redis。
 
 </details>
 
@@ -159,7 +168,7 @@ flowchart TB
 
 | 目录 | 职责 |
 | --- | --- |
-| [backend/life-server](backend/life-server/) | 应用启动、模块装配、数据源配置与跨模块集成测试 |
+| [backend/life-server](backend/life-server/) | 应用装配、双库配置、派单、退款、平台分析与集成测试 |
 | [life-review](backend/life-review/) · [life-takeout](backend/life-takeout/) | 店铺目录与社区内容、外卖菜单与订单履约 |
 | [life-user](backend/life-user/) · [life-merchant](backend/life-merchant/) · [life-marketing](backend/life-marketing/) | 用户身份、商家与门店关系、优惠券与营销活动 |
 | [life-common](backend/life-common/) | 后端共享类型和通用组件 |
