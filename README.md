@@ -139,10 +139,12 @@ flowchart TB
     Server & Takeout --> TM["takeoutSessions"]
     RM --> RT["dataSource<br/>reviewTransactionManager"]
     JDBC & TM --> TT["takeoutDataSource<br/>transactionManager"]
-    RT --> RDB[("MySQL · Review<br/>blog_like_outbox")]
+    RT --> RDB[("MySQL · Review<br/>blog_like_outbox<br/>blog_feed_outbox")]
     TT --> TDB[("MySQL · Takeout<br/>message_outbox")]
     RDB -.-> Likes["BlogLikeRanking<br/>Rebuild like rankings"]
     Likes -..-> Cache[("Shared Redis<br/>Rankings, sessions, cache, GEO<br/>Locks, Streams and Pub/Sub")]
+    RDB -.-> Feed["BlogFeedDispatcher<br/>Deliver follower feeds"]
+    Feed -..-> Cache
     TDB -.-> Outbox["OutboxDispatcher<br/>Poll and retry"]
     Outbox -.-> Rabbit["RabbitMQ<br/>Order notifications"]
     Outbox -.-> Kafka["Kafka<br/>History and metrics"]
@@ -154,12 +156,12 @@ flowchart TB
     classDef messaging fill:#fef3c7,stroke:#d97706,color:#451a03,font-size:16px,font-weight:600
     class Review,Shared,Server,Takeout module
     class RDB,TDB,Cache database
-    class Likes,Outbox,Rabbit,Kafka messaging
+    class Likes,Feed,Outbox,Rabbit,Kafka messaging
     linkStyle default stroke-width:2px
 ```
 
 - **Transaction boundaries.** [PersistenceConfig](backend/life-server/src/main/java/com/ease2k/life/server/PersistenceConfig.java) binds each session factory to its data source and configures the Takeout transaction manager. [MybatisConfig](backend/life-review/src/main/java/com/ease2k/life/review/config/MybatisConfig.java) configures the Review transaction manager. Each data source appears alongside the transaction manager that uses it. The two databases commit independently, so cross-database writes are not atomic.
-- **Dashed arrows show asynchronous work.** Review uses `blog_like_outbox` to rebuild like rankings in Redis independently of the Takeout messaging settings. Local development uses in-process order notifications by default. With messaging enabled, the order transaction writes outbox records to Takeout. [OutboxDispatcher](backend/life-takeout/takeout-service/src/main/java/com/ease2k/life/takeout/messaging/OutboxDispatcher.java) then publishes them to the enabled channels. RabbitMQ and Kafka can be [configured independently](GUIDE.md#多商户订单消息与补偿).
+- **Dashed arrows show asynchronous work.** Review uses `blog_like_outbox` to rebuild like rankings and `blog_feed_outbox` to deliver posts to users who followed the author at approval time. Both run independently of the Takeout messaging settings. Local development uses in-process order notifications by default. With messaging enabled, the order transaction writes outbox records to Takeout. [OutboxDispatcher](backend/life-takeout/takeout-service/src/main/java/com/ease2k/life/takeout/messaging/OutboxDispatcher.java) then publishes them to the enabled channels. RabbitMQ and Kafka can be [configured independently](GUIDE.md#多商户订单消息与补偿).
 - **Shared Redis.** The diagram shows a subset of Redis connections. `life-user` manages sessions, `life-merchant` maintains shop geo indexes, and `life-marketing` uses Redis Streams for voucher flash sales. `life-server` caches platform analytics and relays order notifications via Pub/Sub in cluster mode. Redis also provides distributed locks. Menu lookups check the in-process Caffeine cache before Redis.
 
 </details>

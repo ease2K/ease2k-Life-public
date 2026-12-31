@@ -41,7 +41,11 @@
 
 在首页或商户列表选择「附近商家」并授权定位，可按 1、3、5、10 km 筛选。浏览器仅在内存中保留坐标。武汉有 12 家示例商铺和 1 家外卖测试餐厅，天津有 12 家示例商铺，地址、坐标、价格、评分和图片仅供演示。可用 `GET /shop/of/type?typeId=0&city=武汉&x=114.292510&y=30.582340&radius=5000&current=1` 验证，返回的 `distance` 为直线距离（米）。商铺和定位坐标需使用同一坐标系。
 
-使用支持 GEOSEARCH 的 Redis。首次附近查询按每批 500 条导入坐标，完整构建后切换版本。版本有效期 12 小时，商铺服务新增、更新或按 ID 删除后同步索引。直接导入 SQL 后，可在启动后端时传入 `--review.geo.rebuild=true` 立即重建。Redis 不可用时由 MySQL 按球面距离查询。
+使用支持 GEOSEARCH 的 Redis。首次附近查询按每批 500 条导入坐标，完整构建后切换版本。版本有效期 12 小时。直接导入 SQL 后，可在启动后端时传入 `--review.geo.rebuild=true` 立即重建。
+
+商铺新增、更新或删除时，在同一事务内将位置变更写入 `review_cache_invalidation`。其中 `shop:geo:pending` 由商铺服务专用，`token_key` 保存商铺编号、原分类和原城市。后台每 5 秒尝试重放，每批最多 256 条。附近查询会额外执行一次 `LIMIT 1` 探测已提交任务，有待办时主动尝试同步。写锁忙、仍有积压或 Redis 不可用时，由 MySQL 按球面距离分页。
+
+每个版本另存各索引的预期成员数。查询会核对成员数和本页商铺坐标，异常时撤销当前版本并回源，下一次查询重建。升级时应同时更新各实例，避免旧版通用失效任务误消费地理任务。
 
 ## 网站与商铺 UV
 
@@ -88,7 +92,7 @@ mvn -f ../../pom.xml -pl backend/life-review -am -Dsurefire.failIfNoSpecifiedTes
 
 以下命令均在 `backend/life-review/` 执行。当前目录存放 Spring Boot 后端和 API 契约，`../../database/review/` 存放 SQL，`../../frontend/apps/review-web/` 存放 React 前端及其设计规范。使用 JDK 21 和 Maven 3.9。IDEA 打开 Life 根目录的 `../../pom.xml` 以加载 life-common、life-user、life-merchant 和 life-marketing，将项目 SDK 和 Maven 运行 JDK 都设为 21。
 
-1. 准备 MySQL 空库 `ease2k_review`，使用 utf8mb4 字符集。确认目标库为空后再导入 `../../database/review/ease2k_review.sql`，脚本会删除并重建同名表。再执行 `../../database/review/shop-library.sql` 创建收藏和浏览历史表。随后按顺序执行 `../../database/review/content-moderation.sql` 和 `../../database/review/user-governance.sql`。最后依次执行 `../../database/review/blog-likes.sql` 和 `../../database/review/voucher-trade.sql`。已有 P34 库先在隔离副本执行用户治理迁移，再执行点赞迁移。
+1. 准备 MySQL 空库 `ease2k_review`，使用 utf8mb4 字符集。确认目标库为空后再导入 `../../database/review/ease2k_review.sql`，脚本会删除并重建同名表。再执行 `../../database/review/shop-library.sql` 创建收藏和浏览历史表。随后按顺序执行 `../../database/review/content-moderation.sql` 和 `../../database/review/user-governance.sql`。最后依次执行 `../../database/review/blog-likes.sql`、`../../database/review/blog-feed.sql` 和 `../../database/review/voucher-trade.sql`。已有 P34 库先在隔离副本执行用户治理迁移，再执行点赞迁移。
 2. 在终端或 IDEA 运行配置中设置 `MYSQL_USER`（默认 root）、`MYSQL_PASSWORD`、`REDIS_PASSWORD` 和上述 `EMAIL_HMAC_SECRET`。MySQL 默认连接 127.0.0.1 的 3306 端口，Redis 默认连接 127.0.0.1 的 6379 端口。
 3. 在 `backend/life-review/` 执行 `mvn -f ../../pom.xml -pl backend/life-review -am package` 并在当前目录运行 `java -jar target/life-review-1.0-SNAPSHOT.jar`（保留默认图片目录），或启动 `com.ease2k.life.review.Ease2kReviewApplication`，后端监听 8081。
 4. 使用 Node.js 22.12+ 和 npm 安装 [React 前端](../../frontend/apps/review-web/) 依赖。
@@ -149,9 +153,15 @@ Vite 开发和预览默认读取同一图片目录。自定义上传目录时，
 
 用 `SHOW INDEX FROM tb_follow` 确认 `uk_user_follow` 为按 `user_id, follow_user_id` 排列的唯一索引，`idx_follow_user` 为反向索引。缺少唯一约束时重复关注会插入多行。回退应用版本时保留两个索引。
 
+## 关注动态投递
+
+升级前在点评库执行 [blog-feed.sql](../../database/review/blog-feed.sql)。首次审核通过时，MySQL 在审核事务内把当时的粉丝编号和排序时间写入 `blog_feed_outbox`。审核回滚、驳回和恢复隐藏内容均不产生新任务。不会按现有粉丝补发历史笔记。
+
+后台默认每轮结束后等待 1 秒，每轮最多处理 20 批，每批最多 256 个收件人。Redis 流水线成功后删除本批任务，失败后等待 1 到 60 秒再尝试。重启或多实例重复投递沿用相同的笔记编号和分数。审核成功后动态可能稍晚出现，读取时仍会核对公开状态和当前关注关系。已确认的任务不再保留，清空 Redis 后不能据此重建历史收件箱。
+
 ## 当前业务边界
 
-笔记发布成功后直接进入详情。游客可通过 `GET /blog/{id}` 查看图文和作者，通过 `GET /blog/likes/{id}` 查看最早仍保留点赞的五位用户。作者页仍按热门笔记筛选。
+笔记提交后进入待审状态，首次审核通过后公开。游客可通过 `GET /blog/{id}` 查看图文和作者，通过 `GET /blog/likes/{id}` 查看最早仍保留点赞的五位用户。作者页仍按热门笔记筛选。
 
 升级时停旧版写入，备份并恢复到隔离副本，执行 `database/review/blog-likes.sql`。如有旧点赞集合，从仓库根目录用 Python 3.10+ 执行 `python3 scripts/export_blog_likes.py --port "$REDIS_PORT" --db "$REDIS_DB" > likes.sql`，指向本机旧 Redis 副本。只在导出成功后将文件导入同一快照的点评库副本，核对各笔记明细数与源 ZCARD 相等且不超过历史总数。若不符，先停止切换并核查快照。文件含用户关系，按备份保护。仅有总数的部分保留原值，无法恢复身份。新版开始写入后不得重放旧快照。
 

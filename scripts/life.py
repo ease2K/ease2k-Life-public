@@ -1,6 +1,7 @@
 """本地统一入口。一个 Life 后端和五个独立前端。"""
 import argparse
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -147,36 +148,60 @@ def check_backends():
     print("后端依赖检查通过，Spring Boot", versions["spring-boot"][0])
 
 
+def install_frontend():
+    # 工作区只安装一次。任一应用依赖或共享包链接缺失时重新安装。
+    inputs = [FRONTEND / ".npmrc", FRONTEND / "package-lock.json", FRONTEND / "package.json"]
+    for group in ("apps", "packages"):
+        inputs.extend(sorted((FRONTEND / group).glob("*/package.json")))
+    lock = hashlib.sha256(b"\0".join(path.read_bytes() for path in inputs)).hexdigest()
+    stamp = STATE / "frontend.lock"
+    binaries = [folder / "node_modules/.bin/tsc" for folder, _, _ in WEB.values()]
+    links = [FRONTEND / "node_modules/@life" / pkg.name for pkg in (FRONTEND / "packages").iterdir()
+             if pkg.is_dir()]
+    if not all(path.exists() for path in binaries + links) or not stamp.exists() or stamp.read_text() != lock:
+        run(FRONTEND, "npm", "ci", "--no-audit", "--no-fund")
+        stamp.write_text(lock)
+
+
+def check_frontends():
+    # 共享单测先跑，五个独立前端再并行构建，缩短多核机器上的检查时间。
+    run(FRONTEND, "npm", "test")
+
+    def build_app(item):
+        folder, _, task = item
+        if task == "dev:h5":
+            run(folder, "npm", "run", "type-check")
+            run(folder, "npm", "run", "build:h5")
+        else:
+            run(folder, "npm", "run", "build")
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for future in [pool.submit(build_app, item) for item in WEB.values()]:
+            future.result()
+
+
 def build(check=False, action="start"):
     # 分开启动时只准备本侧依赖，前端不触发 Maven，后端不改 node_modules。
     if action != "backend":
-        # 工作区只安装一次。任一应用依赖或共享包链接缺失时重新安装。
-        inputs = [FRONTEND / ".npmrc", FRONTEND / "package-lock.json", FRONTEND / "package.json"]
-        for group in ("apps", "packages"):
-            inputs.extend(sorted((FRONTEND / group).glob("*/package.json")))
-        lock = hashlib.sha256(b"\0".join(path.read_bytes() for path in inputs)).hexdigest()
-        stamp = STATE / "frontend.lock"
-        binaries = [folder / "node_modules/.bin/tsc" for folder, _, _ in WEB.values()]
-        links = [FRONTEND / "node_modules/@life" / pkg.name for pkg in (FRONTEND / "packages").iterdir()
-                 if pkg.is_dir()]
-        if not all(path.exists() for path in binaries + links) or not stamp.exists() or stamp.read_text() != lock:
-            run(FRONTEND, "npm", "ci", "--no-audit", "--no-fund")
-            stamp.write_text(lock)
+        install_frontend()
     if action == "frontend":
         return
-    # 开发启动只打包，完整检查同时执行 Maven 常规测试。
-    run(ROOT, maven(), "-q", *(["verify"] if check else ["-DskipTests", "package"]))
-    check_backends()
+    if check and action == "check-frontend":
+        check_frontends()
+    elif check:
+        # 完整检查并行执行后端 Maven 常规测试与五端前端检查，互不共享写入目录。
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            frontend_task = pool.submit(check_frontends)
+            run(ROOT, maven(), "-q", "verify")
+            check_backends()
+            frontend_task.result()
+    else:
+        # 开发启动只打包，不跑单测。
+        run(ROOT, maven(), "-q", "-DskipTests", "package")
+        check_backends()
     if check:
         run(ROOT, sys.executable, "-m", "unittest", "discover", "-s", "scripts")
         run(TAKEOUT, sys.executable, "scripts/generate_changelog.py", "--check")
-        run(FRONTEND, "npm", "test")
-        for folder, _, task in WEB.values():
-            if task == "dev:h5":
-                run(folder, "npm", "run", "type-check")
-                run(folder, "npm", "run", "build:h5")
-            else:
-                run(folder, "npm", "run", "build")
 
 
 def listening(port):
@@ -236,12 +261,14 @@ REVIEW_COLUMNS = {
         "tb_voucher_order_outbox": ("id order_id event_type event_key payload status retry_count "
                                     "next_retry_time last_error create_time update_time"),
     },
+    "blog-feed.sql": {"blog_feed_outbox": "blog_id fan_id score retry_count next_retry_time"},
     "blog-likes.sql": {
         "tb_blog_like": "id blog_id user_id create_time",
         "blog_like_outbox": "blog_id version pending retry_count next_retry_time",
     },
 }
 REVIEW_INDEXES = {
+    "blog-feed.sql": {"blog_feed_outbox": "idx_feed_poll"},
     "blog-list-indexes.sql": {"tb_blog": "idx_blog_hot idx_blog_user"},
     "follow-indexes.sql": {"tb_follow": "uk_user_follow idx_follow_user"},
     "voucher-order-migration.sql": {"tb_voucher_order": "uk_user_voucher idx_user_order"},
@@ -411,12 +438,13 @@ def interrupt(*_):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", nargs="?", default="start", choices=["start", "backend", "frontend", "doctor", "check"])
+    parser.add_argument("action", nargs="?", default="start",
+                        choices=["start", "backend", "frontend", "doctor", "check", "check-frontend"])
     args = parser.parse_args()
     os.umask(0o077)
     STATE.mkdir(exist_ok=True)
-    if args.action == "check":
-        build(check=True)
+    if args.action in ("check", "check-frontend"):
+        build(check=True, action=args.action)
         return
     preflight(args.action)
     # 独立运行网页无需数据库和登录密钥。

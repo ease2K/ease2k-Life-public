@@ -1,7 +1,6 @@
 package com.ease2k.life.review.service.impl;
 
 import cn.hutool.cache.impl.LRUCache;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.ease2k.life.review.dto.ScrollResult;
 import com.ease2k.life.user.dto.UserDTO;
@@ -9,22 +8,22 @@ import com.ease2k.life.review.entity.Blog;
 import com.ease2k.life.review.exception.BlogException;
 import com.ease2k.life.review.mapper.BlogMapper;
 import com.ease2k.life.review.mapper.BlogLikeMapper;
-import com.ease2k.life.review.mapper.FollowMapper;
+import com.ease2k.life.review.mapper.BlogFeedOutboxMapper;
 import com.ease2k.life.merchant.service.ShopService;
 import com.ease2k.life.user.service.UserDirectory;
 import com.ease2k.life.review.service.BlogService;
 import com.ease2k.life.review.utils.SystemConstants;
 import com.ease2k.life.user.utils.UserHolder;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -53,11 +52,7 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
 
     private final BlogLikeMapper likes;
     private final BlogLikeRanking ranking;
-    private final FollowMapper follows;
-    // 控制每次流水线的命令和回复数量。容量默认关闭，保留原有历史消息。
-    private static final int FEED_BATCH = 256;
-    @org.springframework.beans.factory.annotation.Value("${review.feed.max-entries:0}")
-    private int feedLimit;
+    private final BlogFeedOutboxMapper feedOutbox;
     private final ShopService shops;
     private final UserDirectory users;
     private final StringRedisTemplate redis;
@@ -92,43 +87,14 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
     }
 
     /**
-     * 首次通过审核时投递给当前粉丝，恢复已隐藏内容时不重复推送。
+     * 首次通过审核时记录当前粉丝的投递任务，恢复已隐藏内容时不重复推送。
      * @param id 已通过的笔记编号
      */
     @Override
+    @Transactional(transactionManager = "reviewTransactionManager", propagation = Propagation.MANDATORY)
     public void distribute(long id) {
-        // 与审核共用事务，投递失败时回滚审核，收件箱读取时仍须检查公开状态。
-        Blog blog = baseMapper.selectById(id);
-        long timestamp = System.currentTimeMillis();
-        byte[] member = blog.getId().toString().getBytes(StandardCharsets.UTF_8);
-        List<Long> batch = new ArrayList<>(FEED_BATCH);
-        follows.fans(blog.getUserId(), row -> {
-            batch.add(row.getResultObject());
-            if (batch.size() == FEED_BATCH) {
-                deliver(batch, timestamp, member);
-                batch.clear();
-            }
-        });
-        if (!batch.isEmpty()) deliver(batch, timestamp, member);
-    }
-
-    /**
-     * 同一笔记所有批次共用分数。启用容量限制时按排名从最旧端淘汰，同分沿用 Redis 字典序。
-     * @param fans 当前批次粉丝
-     * @param timestamp 发布时间毫秒
-     * @param member 笔记编号
-     */
-    private void deliver(List<Long> fans, long timestamp, byte[] member) {
-        redis.executePipelined((RedisCallback<Object>) connection -> {
-            for (Long fan : fans) {
-                byte[] key = (FEED_KEY + fan).getBytes(StandardCharsets.UTF_8);
-                connection.zSetCommands().zAdd(key, timestamp, member);
-                if (feedLimit > 0) {
-                    connection.zSetCommands().zRemRange(key, 0, -1L - feedLimit);
-                }
-            }
-            return null;
-        });
+        // 任务与审核共用事务，回滚时既不残留任务，也不会裁剪 Redis 中的历史动态。
+        feedOutbox.enqueue(id, System.currentTimeMillis());
     }
 
     /**

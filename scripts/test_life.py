@@ -95,6 +95,10 @@ class LauncherTest(unittest.TestCase):
         self.assertIn("database/review/shop-library.sql", str(error.exception))
         for table in missing_tables:
             self.assertIn(table, str(error.exception))
+        # 缺少关注动态任务表时，应在启动前给出独立迁移脚本。
+        run.return_value.stdout = "\n".join(row for row in rows if "blog_feed_outbox" not in row)
+        with self.assertRaisesRegex(ValueError, "blog-feed.sql"):
+            life.check_review_schema(values)
         # 旧库可能同时缺少关注去重和统计索引，分别指明对应迁移。
         rows.remove("index\ttb_follow\tuk_user_follow")
         rows.remove("index\ttb_blog_like\tidx_like_created")
@@ -119,7 +123,7 @@ class LauncherTest(unittest.TestCase):
 
     def test_schema_only_on_backend_start(self):
         # 前端和离线检查不依赖业务数据库，后端启动时在构建前拦截缺失迁移。
-        for action in ("frontend", "check", "backend", "start"):
+        for action in ("frontend", "check", "check-frontend", "backend", "start"):
             with self.subTest(action=action), patch.object(life.sys, "argv", ["life.py", action]), patch.multiple(
                     life, STATE=MagicMock(), config=MagicMock(), preflight=MagicMock(), local_keys=MagicMock(),
                     build=MagicMock(), start=MagicMock(), check_review_schema=MagicMock()), patch.object(
@@ -133,6 +137,8 @@ class LauncherTest(unittest.TestCase):
                 else:
                     life.main()
                     life.check_review_schema.assert_not_called()
+                    if action == "check-frontend":
+                        life.build.assert_called_once_with(check=True, action="check-frontend")
 
     @patch.object(life.time, "sleep")
     @patch.object(life, "ready", return_value=True)
