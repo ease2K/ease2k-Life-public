@@ -3,6 +3,7 @@ package com.ease2k.life.review;
 import com.ease2k.life.merchant.entity.Shop;
 import com.ease2k.life.merchant.mapper.ShopMapper;
 import com.ease2k.life.review.interceptor.RefreshTokenInterceptor;
+import com.ease2k.life.review.mapper.CacheInvalidationMapper;
 import com.ease2k.life.user.service.PlatformSessionService;
 import com.ease2k.life.user.mapper.UserMapper;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -45,13 +46,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.username=root", "spring.datasource.password=",
         "spring.data.redis.host=127.0.0.1", "spring.data.redis.port=${cache.test.port}", "spring.data.redis.password=",
         "review.seckill.consumer=false", "review.email-hmac-secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-        "logging.level.com.ease2k.life.review=INFO"
+        // 手动触发第二个实例的重试，避免定时任务抢先消费故障样本。
+        "review.geo.initial-ms=600000", "logging.level.com.ease2k.life.review=INFO"
 })
 class ShopGeoIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ShopGeoService geo;
     @Autowired ShopService shops;
     @Autowired ShopMapper mapper;
+    @Autowired RedissonClient locks;
+    @Autowired CacheInvalidationMapper invalidations;
     @Autowired TransactionTemplate tx;
     @Autowired StringRedisTemplate redis;
 
@@ -172,5 +176,93 @@ class ShopGeoIntegrationTest {
             shops.removeById(shop.getId());
         }
         assertThat(geo.nearby(0, null, 1, 118.78, 32.04, 100)).isEmpty();
+    }
+
+    /**
+     * 模拟索引整体丢失、少一个合法成员和旧版无清单，故障首请求即回源，下一次重建。
+     */
+    @Test
+    void missingIndexRecovery() {
+        String active = SHOP_GEO_KEY + "active";
+        geo.rebuild();
+        for (int loss = 0; loss < 3; loss++) {
+            String version = redis.opsForValue().get(active);
+            String index = SHOP_GEO_KEY + version + ":武汉:0";
+            if (loss == 0) redis.delete(index);
+            if (loss == 1) redis.opsForGeo().remove(index, "1");
+            if (loss == 2) redis.delete(SHOP_GEO_KEY + version);
+            assertThat(geo.nearby(0, "武汉", 1, 114.292510, 30.582340, 10))
+                    .extracting(Shop::getId).containsExactly(1L);
+            assertThat(redis.hasKey(active)).isFalse();
+            assertThat(geo.nearby(0, "武汉", 1, 114.292510, 30.582340, 10))
+                    .extracting(Shop::getId).containsExactly(1L);
+            assertThat(redis.opsForValue().get(active)).isNotNull().isNotEqualTo(version);
+        }
+        // 未建立过的城市索引允许返回空，不应该反复废弃正常版本。
+        String healthy = redis.opsForValue().get(active);
+        assertThat(geo.nearby(0, "无商铺城市", 1, 114.292510, 30.582340, 10)).isEmpty();
+        assertThat(redis.opsForValue().get(active)).isEqualTo(healthy);
+    }
+
+    /**
+     * 保持成员总数和城市分类不变，篡改一条 GEO 坐标后不能返回半径外的店。
+     */
+    @Test
+    void staleCoordinates() {
+        geo.rebuild();
+        String active = SHOP_GEO_KEY + "active";
+        String version = redis.opsForValue().get(active);
+        redis.opsForGeo().add(SHOP_GEO_KEY + version + ":武汉:0", new Point(114.31, 30.52), "1");
+        assertThat(geo.nearby(0, "武汉", 1, 114.31, 30.52, 100))
+                .extracting(Shop::getId).doesNotContain(1L);
+        assertThat(redis.hasKey(active)).isFalse();
+        assertThat(geo.nearby(0, "武汉", 1, 114.292510, 30.582340, 10))
+                .extracting(Shop::getId).containsExactly(1L);
+    }
+
+    /**
+     * 同城迁移提交后模拟同步断连，另一个服务对象通过共享数据库和 Redis 接手重放。
+     */
+    @Test
+    void replayOnAnotherInstance() {
+        geo.rebuild();
+        Shop shop = new Shop().setName("迁移测试").setArea("测试").setAddress("测试").setImages("/test")
+                .setSold(0).setComments(0).setScore(0).setCity("武汉").setTypeId(1L).setX(114.31).setY(30.52);
+        shops.save(shop);
+        try {
+            assertThat(geo.nearby(1, "武汉", 1, 114.31, 30.52, 100)).extracting(Shop::getId).contains(shop.getId());
+            String version = redis.opsForValue().get(SHOP_GEO_KEY + "active");
+            tx.executeWithoutResult(status -> {
+                shops.updateById(new Shop().setId(shop.getId()).setX(114.32));
+                status.setRollbackOnly();
+            });
+            assertThat(mapper.pendingGeo()).isEmpty();
+            shops.updateById(new Shop().setId(shop.getId()).setX(114.33));
+            var unavailable = mock(StringRedisTemplate.class);
+            when(unavailable.opsForValue()).thenThrow(new RedisConnectionFailureException("模拟提交后断连"));
+            var broken = new ShopGeoServiceImpl(mapper, unavailable, locks);
+            assertThat(broken.nearby(1, "武汉", 1, 114.33, 30.52, 100)).extracting(Shop::getId).contains(shop.getId());
+            assertThat(mapper.pendingGeo()).hasSize(1);
+            assertThat(invalidations.pending()).extracting(CacheInvalidationMapper.Task::cacheKey)
+                    .doesNotContain(SHOP_GEO_KEY + "pending");
+            // 另一节点持有写锁时，读请求直接回源，不能误确认尚未完成的同步。
+            var busyLocks = mock(RedissonClient.class);
+            var writer = mock(org.redisson.api.RLock.class);
+            when(busyLocks.getLock(SHOP_GEO_KEY + "writer")).thenReturn(writer);
+            when(writer.tryLock()).thenReturn(false);
+            var reader = new ShopGeoServiceImpl(mapper, redis, busyLocks);
+            assertThat(reader.nearby(1, "武汉", 1, 114.33, 30.52, 100)).extracting(Shop::getId).contains(shop.getId());
+            verify(writer).tryLock();
+            assertThat(mapper.pendingGeo()).hasSize(1);
+            var other = new ShopGeoServiceImpl(mapper, redis, locks);
+            other.retryChanges();
+            assertThat(mapper.pendingGeo()).isEmpty();
+            assertThat(other.nearby(1, "武汉", 1, 114.33, 30.52, 100)).extracting(Shop::getId).contains(shop.getId());
+            assertThat(other.nearby(1, "武汉", 1, 114.31, 30.52, 100)).extracting(Shop::getId).doesNotContain(shop.getId());
+            assertThat(redis.opsForValue().get(SHOP_GEO_KEY + "active")).isEqualTo(version);
+        } finally {
+            shops.removeById(shop.getId());
+            geo.nearby(1, "武汉", 1, 114.33, 30.52, 100);
+        }
     }
 }

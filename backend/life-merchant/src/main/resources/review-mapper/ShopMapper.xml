@@ -12,6 +12,11 @@
         ORDER BY id LIMIT #{offset}, #{size}
     </select>
 
+    <delete id="acknowledgeGeo">
+        DELETE FROM review_cache_invalidation WHERE cache_key='shop:geo:pending' AND id IN
+        <foreach collection="list" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+
     <!-- Redis 不可用时按球面距离（米）筛选，限制反三角函数输入避免浮点误差越界。 -->
     <select id="nearby" resultType="com.ease2k.life.merchant.entity.Shop">
         SELECT s.*, 12745595.121712 * ASIN(SQRT(LEAST(1,

@@ -26,10 +26,10 @@ public interface CacheInvalidationMapper {
     void enqueue(String key, String token);
 
     /**
-     * 限制每轮补偿的工作量。
+     * 地理任务由商铺服务重放，不能把原位置当作 Redis 键删除。
      * @return 最早待确认的任务
      */
-    @Select("SELECT id,cache_key AS cacheKey,token_key AS tokenKey FROM review_cache_invalidation ORDER BY id LIMIT 256")
+    @Select("SELECT id,cache_key AS cacheKey,token_key AS tokenKey FROM review_cache_invalidation WHERE cache_key != 'shop:geo:pending' ORDER BY id LIMIT 256")
     List<Task> pending();
 
     /**

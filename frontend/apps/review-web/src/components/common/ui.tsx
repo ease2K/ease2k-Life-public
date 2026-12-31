@@ -4,19 +4,14 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, ImageOff, Star, Heart, UserRound } from "lucide-react";
 import { motion } from "motion/react";
 import NumberFlow from "@number-flow/react";
+import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
+import { blogAction, changeFollow, changeLike } from "../../api/blogActions";
 import {
-  useMutation,
-  useQuery,
-  type InfiniteData,
-} from "@tanstack/react-query";
-import {
-  client,
   useSession,
   notify,
   photos,
   request,
   type Post,
-  type FeedPage,
   type PublicUser,
   type Shop,
   useTypes,
@@ -233,15 +228,12 @@ export function FollowButton({ id }: { id: number }) {
       ),
     enabled: signed && !!me.data && me.data.id !== id,
   });
+  // 同一作者在路由切换后仍共用提交状态，目标编号随点击传入。
+  const mutationKey = ["/follow", id];
+  const busy = useIsMutating({ mutationKey }) > 0;
   const action = useMutation({
-    mutationFn: (target: boolean) =>
-      request<boolean>("/follow/" + id + "/" + target, undefined, "PUT"),
-    onSuccess: (following, target) => {
-      client.setQueryData(key, following);
-      client.invalidateQueries({ queryKey: ["/follow/common"] });
-      client.invalidateQueries({ queryKey: ["/blog/of/follow"] });
-      notify(target ? "已关注，新笔记将出现在关注动态中" : "已取消关注");
-    },
+    mutationKey,
+    mutationFn: changeFollow,
     onError: (error) => notify(error.message),
   });
   if (!signed)
@@ -264,9 +256,9 @@ export function FollowButton({ id }: { id: number }) {
   return (
     <button
       className={(status.data ? "pill" : "primary") + " shrink-0"}
-      disabled={action.isPending}
+      disabled={busy}
       aria-pressed={status.data}
-      onClick={() => action.mutate(!status.data)}
+      onClick={() => action.mutate(blogAction(id, !status.data))}
     >
       {status.data ? "取消关注" : "关注"}
     </button>
@@ -277,45 +269,12 @@ export function Like({ post }: { post: Post }) {
   // 显式提交目标状态，重试时不会意外反向切换。
   const signed = useSession((s) => s.signed);
   const go = useNavigate();
+  const mutationKey = ["/blog/like", post.id];
+  const busy = useIsMutating({ mutationKey }) > 0;
   const action = useMutation({
-    mutationFn: () =>
-      request<Pick<Post, "isLike" | "liked">>(
-        "/blog/like/" + post.id,
-        { liked: !post.isLike },
-        "PUT",
-      ),
-    onSuccess: (state) => {
-      client.setQueryData<Post>(
-        ["/blog", post.id],
-        (old) => old && { ...old, ...state },
-      );
-      client.invalidateQueries({ queryKey: ["/blog/likes", post.id] });
-      client.setQueryData<InfiniteData<FeedPage>>(
-        ["/blog/of/follow"],
-        (old) =>
-          old && {
-            ...old,
-            pages: old.pages.map((page) => ({
-              ...page,
-              list: page.list.map((item) =>
-                item.id === post.id ? { ...item, ...state } : item,
-              ),
-            })),
-          },
-      );
-      for (const key of ["/blog/hot", "/blog/of/me"])
-        client.setQueriesData<InfiniteData<Post[]>>(
-          { queryKey: [key] },
-          (old) =>
-            old && {
-              ...old,
-              pages: old.pages.map((page) =>
-                page.map((p) => (p.id === post.id ? { ...p, ...state } : p)),
-              ),
-            },
-        );
-    },
-    onError: (e) => notify(e.message),
+    mutationKey,
+    mutationFn: changeLike,
+    onError: (error) => notify(error.message),
   });
   return (
     <motion.button
@@ -323,9 +282,11 @@ export function Like({ post }: { post: Post }) {
       whileTap={{ scale: 0.88 }}
       aria-label={post.isLike ? "取消点赞" : "点赞"}
       aria-pressed={post.isLike}
-      disabled={action.isPending}
+      disabled={busy}
       onClick={() =>
-        signed ? action.mutate() : go("/login", { state: { back: true } })
+        signed
+          ? action.mutate(blogAction(post.id, !post.isLike))
+          : go("/login", { state: { back: true } })
       }
     >
       <Heart size={17} fill={post.isLike ? "currentColor" : "none"} />

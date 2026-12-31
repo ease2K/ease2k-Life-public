@@ -11,4 +11,5 @@ public final class FollowMessageConstant {
 
     public static final String SELF = "不能关注自己";
     public static final String MISSING = "用户不存在";
+    public static final String BUSY = "关注操作繁忙，请稍后重试";
 }

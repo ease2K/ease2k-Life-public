@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.life.review.mapper.BlogFeedOutboxMapper">
+    <!-- 利用作者到粉丝的反向索引，在数据库内完成快照，不跨连接流式回写。 -->
+    <insert id="enqueue">
+        INSERT INTO blog_feed_outbox (blog_id, fan_id, score, next_retry_time)
+        SELECT b.id, f.user_id, #{score}, UTC_TIMESTAMP(6)
+        FROM tb_blog b JOIN tb_follow f ON f.follow_user_id = b.user_id
+        WHERE b.id = #{blogId} AND b.hidden = 0
+    </insert>
+
+    <delete id="complete">
+        DELETE FROM blog_feed_outbox WHERE (blog_id, fan_id) IN
+        <foreach collection="batch" item="task" open="(" separator="," close=")">
+            (#{task.blogId}, #{task.fanId})
+        </foreach>
+    </delete>
+
+    <!-- 同一轮的多个失败回执只累计一次，按 1、2、4 秒递增，最多等待 60 秒。 -->
+    <update id="retry">
+        UPDATE blog_feed_outbox
+        SET next_retry_time = TIMESTAMPADD(SECOND, LEAST(60, 1 &lt;&lt; LEAST(retry_count, 6)), UTC_TIMESTAMP(6)),
+            retry_count = retry_count + 1
+        WHERE (blog_id, fan_id, retry_count) IN
+        <foreach collection="batch" item="task" open="(" separator="," close=")">
+            (#{task.blogId}, #{task.fanId}, #{task.retryCount})
+        </foreach>
+    </update>
+</mapper>

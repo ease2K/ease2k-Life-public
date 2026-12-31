@@ -1,6 +1,8 @@
 """仅为单体集成测试创建临时 MySQL 和 Redis，不读取本地业务库配置。"""
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack
+import os
 from pathlib import Path
 import socket
 import subprocess
@@ -10,6 +12,14 @@ import time
 from xml.etree import ElementTree
 
 from life import ROOT, environment, maven
+
+BATCH_FLAGS = {
+    "default": [],
+    "seckill": ["--seckill"],
+    "voucher-trade": ["--voucher-trade"],
+    "blog-likes": ["--blog-likes"],
+    "shop-search": ["--shop-search"],
+}
 
 
 def port():
@@ -26,6 +36,23 @@ def shutdown(process):
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+
+
+def start_redis(folder, stack):
+    """每轮使用独立空目录和动态端口，退出时只停止本轮进程。"""
+    redis_port = port()
+    log = Path(folder) / "redis.log"
+    redis = subprocess.Popen(["redis-server", "--bind", "127.0.0.1", "--port", str(redis_port),
+                              "--save", "", "--appendonly", "no", "--dir", folder, "--logfile", str(log)])
+    stack.callback(shutdown, redis)
+    deadline = time.monotonic() + 10
+    while not log.exists() or "Ready to accept connections" not in log.read_text():
+        if redis.poll() is not None or time.monotonic() >= deadline:
+            raise RuntimeError("临时 Redis 未能启动")
+        time.sleep(0.1)
+    if redis.poll() is not None:
+        raise RuntimeError("临时 Redis 已退出")
+    return redis_port, redis
 
 
 def check_reconciliation(query):
@@ -105,29 +132,45 @@ def verify_report(report, previous, minimum, required=()):
     print(f"{report.name} 本轮通过 {count} 项", flush=True)
 
 
-def check_review(mysql_port, redis_port, selection, expected):
+def maven_test_command(module, extra_args, *, compiled=False, report_suffix=None):
+    """构造测试命令；已预先安装本地模块时跳过上游重编译并用后缀隔离 Surefire 报告。"""
+    if compiled:
+        # dependency:properties 用于解析 pom.xml 中的 Mockito javaagent 路径，只读无写盘竞争。
+        cmd = [maven(), "-B", "-ntp", "-pl", module, "dependency:properties", "surefire:test"]
+        if report_suffix:
+            cmd.append(f"-Dsurefire.reportNameSuffix={report_suffix}")
+        return cmd + list(extra_args)
+    return [maven(), "-B", "-ntp", "-pl", module, "-am", "test", *extra_args]
+
+
+def report_file(module, class_name, report_suffix=None):
+    suffix = f"-{report_suffix}" if report_suffix else ""
+    return ROOT / module / f"target/surefire-reports/TEST-com.ease2k.life.{class_name}{suffix}.xml"
+
+
+def check_review(mysql_port, redis_port, selection, expected, *, compiled=False, report_suffix=None):
     """向点评模块传入临时端口，分别核对每个测试类，避免只运行了其中一部分。"""
-    reports = ROOT / "backend/life-review/target/surefire-reports"
-    files = {reports / f"TEST-com.ease2k.life.{name}.xml": spec for name, spec in expected.items()}
+    files = {report_file("backend/life-review", name, report_suffix): spec for name, spec in expected.items()}
     previous = {file: file.stat().st_mtime_ns if file.exists() else None for file in files}
-    subprocess.run([maven(), "-B", "-ntp", "-pl", "backend/life-review", "-am", "test",
-                    f"-Dtest={selection}", "-Dsurefire.failIfNoSpecifiedTests=false",
-                    f"-Dsale.test.port={mysql_port}", f"-Dcache.test.port={redis_port}"],
+    extra = [f"-Dtest={selection}", "-Dsurefire.failIfNoSpecifiedTests=false",
+             f"-Dsale.test.port={mysql_port}", f"-Dcache.test.port={redis_port}"]
+    subprocess.run(maven_test_command("backend/life-review", extra, compiled=compiled, report_suffix=report_suffix),
                    cwd=ROOT, env=environment(), check=True)
     for file, (minimum, required) in files.items():
         verify_report(file, previous[file], minimum, required)
 
 
-def check_seckill(mysql_port, redis_port):
+def check_seckill(mysql_port, redis_port, *, compiled=False, report_suffix=None):
     # 逐项核对关键场景，新增测试不能掩盖原有并发、重放或补偿用例缺失。
     required = {"newOrderWakesBlockedConsumer", "concurrent", "boundaries", "replay",
                 "replayAfterLastSale", "duplicateInsertRollsBack", "compensation", "regularPurchase",
                 "contentionLeavesOrderPending", "recovery", "endpoints"}
     check_review(mysql_port, redis_port, "SeckillIntegrationTest",
-                 {"marketing.service.impl.SeckillIntegrationTest": (len(required), required)})
+                 {"marketing.service.impl.SeckillIntegrationTest": (len(required), required)},
+                 compiled=compiled, report_suffix=report_suffix)
 
 
-def check_blog_likes(mysql_port, redis_port, redis, query):
+def check_blog_likes(mysql_port, redis_port, redis, query, *, compiled=False, report_suffix=None):
     """只使用本轮临时实例，验证旧榜导入、正常读写及缓存离线降级。"""
     query({}, "UPDATE tb_blog SET liked=99 WHERE id=23", True)
     subprocess.run(["redis-cli", "-e", "-p", str(redis_port), "ZADD", "blog:liked:23",
@@ -146,14 +189,61 @@ def check_blog_likes(mysql_port, redis_port, redis, query):
     required = ("rejectedSubmission", "cachedBodyVisibility", "concurrentLikes", "concurrentToggles", "mixedLikeRequests",
                 "failedAdjustmentRollsBackRemoval", "databaseFallback",
                 "followAndDeliver", "followWithoutUserLock", "followReplayPreservesRecord", "feedBatches",
-                "mixedFollowRequests", "scrollTies", "hotBlogTiesAcrossPages")
+                "rollbackKeepsInbox", "replayKeepsFeedOrder", "feedOutboxRecovery",
+                "mixedFollowRequests", "followLockUntilCompletion", "scrollTies", "hotBlogTiesAcrossPages")
     check_review(mysql_port, redis_port, "BlogControllerTest,BlogIntegrationTest",
                  {"review.BlogControllerTest": (2, ()),
-                  "review.BlogIntegrationTest": (24, required)})
-    # 停止本轮缓存后重跑降级场景，不能复用在线阶段的同名报告。
+                  "review.BlogIntegrationTest": (28, required)},
+                 compiled=compiled, report_suffix=f"{report_suffix}-main" if report_suffix else None)
+    # 关闭真实 Redis，确保重启前的审核事务仍提交并留下可恢复的粉丝快照。
     shutdown(redis)
-    check_review(mysql_port, redis_port, "BlogIntegrationTest#databaseFallback",
-                 {"review.BlogIntegrationTest": (1, ("databaseFallback",))})
+    query({}, "INSERT INTO tb_follow(user_id,follow_user_id) VALUES(987660,1)", True)
+    fallback = {"review.BlogIntegrationTest": (1, ("databaseFallback",))}
+    check_review(mysql_port, redis_port, "BlogIntegrationTest#databaseFallback", fallback,
+                 compiled=compiled, report_suffix=f"{report_suffix}-fallback" if report_suffix else None)
+    row = query({}, "SELECT f.blog_id,f.score,f.retry_count,b.hidden FROM blog_feed_outbox f "
+                    "JOIN tb_blog b ON b.id=f.blog_id WHERE f.fan_id=987660", True).split()
+    if len(row) != 4 or row[2:] != ["1", "0"]:
+        raise RuntimeError("Redis 停机后审核未提交或缺少唯一的待重试动态")
+    # 修改关注关系后换用全新 Redis 和 JVM，必须仍能投递原任务并保留审核时间。
+    query({}, "DELETE FROM tb_follow WHERE user_id=987660 AND follow_user_id=1", True)
+    with tempfile.TemporaryDirectory() as folder, ExitStack() as stack:
+        recovered_port, _ = start_redis(folder, stack)
+        check_review(mysql_port, recovered_port, "BlogFeedSchedulingTest",
+                     {"review.BlogFeedSchedulingTest": (1, ("scheduledDelivery",))},
+                     compiled=compiled, report_suffix=f"{report_suffix}-recovery" if report_suffix else None)
+        score = subprocess.check_output(["redis-cli", "-e", "-p", str(recovered_port), "ZSCORE",
+                                         "feed:987660", row[0]], text=True).strip()
+        if score != row[1] or query({}, "SELECT COUNT(*) FROM blog_feed_outbox WHERE fan_id=987660", True) != "0":
+            raise RuntimeError("重启后未能按审核快照恢复动态并确认任务")
+        print("Redis 停机、应用重启与关注动态补投验证通过")
+
+
+def run_batch(suites, *, compiled=False, workers=2):
+    """并行执行多组独立临时实例测试，每组各自隔离目录、端口和 Surefire 报告。"""
+    if not compiled:
+        raise ValueError("--batch 需要配合 --compiled，避免并发 Maven 编译互相覆盖 target 目录")
+    script = str(Path(__file__).resolve())
+
+    def execute(name):
+        started = time.monotonic()
+        cmd = [sys.executable, script, "--compiled", *BATCH_FLAGS[name]]
+        result = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        return name, result.returncode, time.monotonic() - started, result.stdout
+
+    failures = []
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        futures = [pool.submit(execute, name) for name in suites]
+        for future in as_completed(futures):
+            name, code, elapsed, output = future.result()
+            status = "通过" if code == 0 else f"失败 (exit {code})"
+            print(f"\n=== check_monolith [{name}] {status} ({elapsed:.1f}s) ===", flush=True)
+            if output:
+                print(output.rstrip(), flush=True)
+            if code != 0:
+                failures.append(name)
+    if failures:
+        raise SystemExit("以下隔离集成测试失败：" + ", ".join(sorted(failures)))
 
 
 def main():
@@ -168,6 +258,11 @@ def main():
     modes.add_argument("--voucher-trade", action="store_true", help="验证到店券交易与库存补偿")
     modes.add_argument("--seckill", action="store_true", help="在临时库验证秒杀并发、重放、补偿和恢复")
     modes.add_argument("--mq", action="store_true", help="用临时 Docker 容器联调 RabbitMQ 与 Kafka")
+    modes.add_argument("--batch", nargs="+", choices=tuple(BATCH_FLAGS),
+                       help="配合 --compiled 并行运行多组独立隔离测试")
+    parser.add_argument("--compiled", action="store_true",
+                        help="复用已编译安装的模块产物并隔离 Surefire 报告目录")
+    parser.add_argument("--workers", type=int, default=2, help="--batch 并行度，默认 2")
     parser.add_argument("--diagnose", action="store_true", help="配合 --load 采样慢请求、连接池及行锁")
     parser.add_argument("--pool-size", type=int, choices=(10, 32), help="仅在诊断时对照外卖连接池大小")
     warmup = parser.add_mutually_exclusive_group()
@@ -182,6 +277,9 @@ def main():
         parser.error("连接池和预热对照需要 --diagnose")
     if args.diagnose and not args.load:
         parser.error("--diagnose 只适用于 --load")
+    if args.batch:
+        run_batch(args.batch, compiled=args.compiled, workers=args.workers)
+        return
     with tempfile.TemporaryDirectory() as folder, ExitStack() as stack:
         temp = Path(folder)
         mysql_port = port()
@@ -211,6 +309,7 @@ def main():
                           ("review_sale_test", "database/review/content-moderation.sql"),
                           ("review_sale_test", "database/review/user-governance.sql"),
                           ("review_sale_test", "database/review/blog-likes.sql"),
+                          ("review_sale_test", "database/review/blog-feed.sql"),
                           ("review_sale_test", "database/review/cache-invalidation.sql"),
                           ("review_sale_test", "database/review/blog-list-indexes.sql"),
                           ("review_sale_test", "database/review/voucher-trade.sql"),
@@ -271,25 +370,19 @@ def main():
             isolated_sql({}, "SET @life_shop=2; SET @category=(SELECT category_id FROM dish WHERE id=3); "
                          "INSERT INTO dish(id,category_id,name,price,status) VALUES " + rows +
                          "; UPDATE life_stock SET available=10 WHERE merchant_id=2 AND kind='dish' AND product_id>1000")
-        redis_port = port()
-        log = temp / "redis.log"
-        redis = subprocess.Popen(["redis-server", "--bind", "127.0.0.1", "--port", str(redis_port),
-                                  "--save", "", "--appendonly", "no", "--dir", folder, "--logfile", str(log)])
-        stack.callback(shutdown, redis)
-        deadline = time.monotonic() + 10
-        while not log.exists() or "Ready to accept connections" not in log.read_text():
-            if redis.poll() is not None or time.monotonic() >= deadline:
-                raise RuntimeError("临时 Redis 未能启动")
-            time.sleep(0.1)
+        redis_port, redis = start_redis(folder, stack)
         if database.poll() is not None or redis.poll() is not None:
             raise RuntimeError("临时服务已退出，取消测试")
+        report_suffix = f"ci-{os.getpid()}" if args.compiled else None
         if args.shop_search:
             # 同时验证关键词查询的依赖边界和真实商铺分页，避免只跑到模拟查询。
             check_review(mysql_port, redis_port, "ShopCityTest,TakeoutIntegrationTest,ShopGeoIntegrationTest",
                          {"review.ShopCityTest": (3, ("searchByCityAndName", "filterByCityAndType", "ignoreBlankCity")),
-                          "review.ShopGeoIntegrationTest": (4, ("nearbyPages", "fallback", "syncAfterCommit",
-                                                                "invalidMemberRecovery")),
-                          "review.TakeoutIntegrationTest": (3, ("featuredRestaurant", "singleShop", "cachedTypes"))})
+                          "review.ShopGeoIntegrationTest": (7, ("nearbyPages", "fallback", "syncAfterCommit",
+                                                                "invalidMemberRecovery", "missingIndexRecovery",
+                                                                "staleCoordinates", "replayOnAnotherInstance")),
+                          "review.TakeoutIntegrationTest": (3, ("featuredRestaurant", "singleShop", "cachedTypes"))},
+                         compiled=args.compiled, report_suffix=report_suffix)
             return
         if args.voucher_trade:
             old = isolated_sql({}, "SELECT id,status+0,IFNULL(shop_id,0),pay_deadline IS NULL "
@@ -300,7 +393,8 @@ def main():
                         "concurrentTrade", "competingActions", "retryAfterRedisError",
                         "concurrentPurchase", "concurrentWorkers"}
             check_review(mysql_port, redis_port, "VoucherTradeIntegrationTest",
-                         {"marketing.service.impl.VoucherTradeIntegrationTest": (len(required), required)})
+                         {"marketing.service.impl.VoucherTradeIntegrationTest": (len(required), required)},
+                         compiled=args.compiled, report_suffix=f"{report_suffix}-main" if report_suffix else None)
             # 第二轮关闭本次临时 Redis，只检查调度与持久化，不依赖登录缓存。
             event = ("SELECT b.status,b.retry_count FROM tb_voucher_order_outbox b JOIN tb_voucher_order o "
                      "ON o.id=b.order_id WHERE o.user_id=540 ORDER BY b.id DESC LIMIT 1")
@@ -308,19 +402,21 @@ def main():
                 raise RuntimeError("在线库存回补未正常完成")
             shutdown(redis)
             check_review(mysql_port, redis_port, "VoucherTradeIntegrationTest#concurrentWorkers",
-                         {"marketing.service.impl.VoucherTradeIntegrationTest": (1, ("concurrentWorkers",))})
+                         {"marketing.service.impl.VoucherTradeIntegrationTest": (1, ("concurrentWorkers",))},
+                         compiled=args.compiled, report_suffix=f"{report_suffix}-offline" if report_suffix else None)
             if isolated_sql({}, event, True) != "PENDING\t1":
                 raise RuntimeError("停缓存后未留下唯一的待重试事件")
             return
         if args.seckill:
-            check_seckill(mysql_port, redis_port)
+            check_seckill(mysql_port, redis_port, compiled=args.compiled, report_suffix=report_suffix)
             return
         if args.blog_likes:
-            check_blog_likes(mysql_port, redis_port, redis, isolated_sql)
+            check_blog_likes(mysql_port, redis_port, redis, isolated_sql,
+                             compiled=args.compiled, report_suffix=report_suffix)
             return
         # 压测使用全新数据，避免其他场景的订单、库存或缓存干扰计数。
         test = "LifeLoadTest" if args.load else "LifeIntegrationTest"
-        report = ROOT / f"backend/life-server/target/surefire-reports/TEST-com.ease2k.life.server.{test}.xml"
+        report = report_file("backend/life-server", f"server.{test}", report_suffix)
         previous = report.stat().st_mtime_ns if report.exists() else None
         env = environment()
         if args.mq:
@@ -359,13 +455,16 @@ def main():
                 diagnostic.append("-Dlife.test.prime-translator=true")
             if args.prime_shortage:
                 diagnostic.append("-Dlife.test.prime-shortage=true")
-        subprocess.run([maven(), "-B", "-ntp", "-pl", "backend/life-server", "-am", "test",
-                        *([f"-Dlife.test.load={args.load}", f"-Dtakeout.cache.local.enabled={str(args.load == 'local').lower()}"]
-                          if args.load else []),
-                        *diagnostic,
-                        f"-Dtest={test}", "-Dsurefire.failIfNoSpecifiedTests=false",
-                        "-Dlife.test.profiles=dev,mq" if args.mq else "-Dlife.test.profiles=dev",
-                        f"-Dlife.test.mysql={mysql_port}", f"-Dlife.test.redis={redis_port}"],
+        extra = [
+            *([f"-Dlife.test.load={args.load}", f"-Dtakeout.cache.local.enabled={str(args.load == 'local').lower()}"]
+              if args.load else []),
+            *diagnostic,
+            f"-Dtest={test}", "-Dsurefire.failIfNoSpecifiedTests=false",
+            "-Dlife.test.profiles=dev,mq" if args.mq else "-Dlife.test.profiles=dev",
+            f"-Dlife.test.mysql={mysql_port}", f"-Dlife.test.redis={redis_port}",
+        ]
+        subprocess.run(maven_test_command("backend/life-server", extra,
+                                          compiled=args.compiled, report_suffix=report_suffix),
                        cwd=ROOT, env=env, check=True)
         if args.analytics_load:
             verify_report(report, previous, 1, ("analyticsPlans(SqlSessionFactory, SqlSessionFactory)",))

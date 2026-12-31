@@ -21,7 +21,8 @@ import org.springframework.data.redis.connection.RedisGeoCommands.GeoSearchComma
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.domain.geo.GeoReference;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
@@ -43,8 +44,31 @@ public class ShopGeoServiceImpl implements ShopGeoService {
     private static final String ACTIVE = SHOP_GEO_KEY + "active";
     private static final Duration LIFETIME = Duration.ofHours(12);
     private static final int BATCH_SIZE = 500;
-    // 增量同步失败后，本实例下一次请求触发全量修复。
-    private volatile boolean repairNeeded;
+    // 清单独立于 GEO 键，区分从未有过商铺的范围与丢失的索引。只撤销本次读取的版本。
+    private static final RedisScript<Long> CHECK = RedisScript.of("""
+            if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+            local expected = redis.call('HGET', KEYS[2], KEYS[3]) or '0'
+            if ARGV[2] == 'bad' or redis.call('HEXISTS', KEYS[2], 'ready') == 0
+                or tonumber(expected) ~= redis.call('ZCARD', KEYS[3]) then
+                redis.call('DEL', KEYS[1])
+                return 0
+            end
+            return 1
+            """, Long.class);
+
+    // 增量只按实际增删数修改清单，不能用已缺损的索引大小覆盖预期值。
+    private static final RedisScript<Long> UPDATE = RedisScript.of("""
+            if redis.call('HEXISTS', KEYS[1], 'ready') == 0 then return 0 end
+            local delta
+            if #ARGV == 1 then
+                delta = -redis.call('ZREM', KEYS[2], ARGV[1])
+            else
+                delta = redis.call('GEOADD', KEYS[2], ARGV[2], ARGV[3], ARGV[1])
+                redis.call('EXPIRE', KEYS[2], ARGV[4])
+            end
+            if delta ~= 0 then redis.call('HINCRBY', KEYS[1], KEYS[2], delta) end
+            return 1
+            """, Long.class);
 
     /**
      * 默认首次查询时导入，显式开启时启动即重建
@@ -107,8 +131,9 @@ public class ShopGeoServiceImpl implements ShopGeoService {
      * 按索引合并本批写入，异常中断时临时版本也能自动回收
      * @param version 索引版本
      * @param batch 本批商铺
+     * @param counts 按数据库记录累计的预期成员数
      */
-    private void add(String version, List<Shop> batch) {
+    private void add(String version, List<Shop> batch, Map<String, Integer> counts) {
         Map<String, Map<String, Point>> groups = new HashMap<>();
         for (Shop shop : batch) {
             if (!located(shop)) continue;
@@ -118,6 +143,7 @@ public class ShopGeoServiceImpl implements ShopGeoService {
             }
         }
         groups.forEach((key, points) -> {
+            counts.merge(key, points.size(), Integer::sum);
             redis.opsForGeo().add(key, points);
             redis.expire(key, LIFETIME.plusHours(1));
         });
@@ -138,24 +164,29 @@ public class ShopGeoServiceImpl implements ShopGeoService {
      */
     private String version(boolean force) {
         String active = redis.opsForValue().get(ACTIVE);
-        if (!force && !repairNeeded && active != null) return active;
+        if (!force && active != null) return active;
         var lock = locks.getLock(SHOP_GEO_KEY + "writer");
         lock.lock();
         try {
             active = redis.opsForValue().get(ACTIVE);
-            if (!force && !repairNeeded && active != null) return active;
+            if (!force && active != null) return active;
             String next = UUID.randomUUID().toString();
+            Map<String, Integer> counts = new HashMap<>();
             long cursor = 0;
             while (true) {
                 var batch = shops.selectList(Wrappers.<Shop>lambdaQuery()
                         .select(Shop::getId, Shop::getTypeId, Shop::getCity, Shop::getX, Shop::getY)
                         .gt(Shop::getId, cursor).orderByAsc(Shop::getId).last("LIMIT " + BATCH_SIZE));
-                add(next, batch);
+                add(next, batch, counts);
                 if (batch.size() < BATCH_SIZE) break;
                 cursor = batch.getLast().getId();
             }
+            Map<String, String> manifest = new HashMap<>();
+            counts.forEach((index, size) -> manifest.put(index, size.toString()));
+            manifest.put("ready", "1");
+            redis.opsForHash().putAll(SHOP_GEO_KEY + next, manifest);
+            redis.expire(SHOP_GEO_KEY + next, LIFETIME.plusHours(1));
             redis.opsForValue().set(ACTIVE, next, LIFETIME);
-            repairNeeded = false;
             return next;
         } finally {
             lock.unlock();
@@ -163,53 +194,85 @@ public class ShopGeoServiceImpl implements ShopGeoService {
     }
 
     /**
-     * 商铺事务提交后同步索引
+     * 原归属与业务写入同事务持久化，回滚不投递，实例退出后可由其他节点接手。
      * @param before 原商铺，新增时为空
      * @param id 商铺 ID
      */
     @Override
     public void changed(Shop before, long id) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            /**
-             * 提交后才允许变更位置，回滚时保留原索引
-             * @param status 事务完成状态
-             */
-            @Override
-            public void afterCompletion(int status) {
-                if (status != STATUS_COMMITTED) return;
-                try {
-                    sync(before, id);
-                } catch (RuntimeException ex) {
-                    repairNeeded = true;
-                    log.warn("商铺 {} 位置同步失败，下次查询重建索引", id, ex);
-                }
-            }
-        });
+        String original = before == null ? "0:" : before.getTypeId() + ":" + Objects.toString(before.getCity(), "");
+        shops.enqueueGeo(id + ":" + original);
     }
 
     /**
-     * 在写锁内回读最新商铺，兼容部分字段更新和乱序回调
-     * @param before 变更前的商铺
-     * @param id 商铺 ID
+     * 定时重试无人访问的变更，读取路径也会主动处理已提交任务。
      */
-    private void sync(Shop before, long id) {
+    @Scheduled(fixedDelay = 5000, initialDelayString = "${review.geo.initial-ms:5000}")
+    public void retryChanges() {
+        if (shops.pendingGeoFlag() != null) drain();
+    }
+
+    /**
+     * 写锁内重新获取任务及最新归属，重复投递只删除过时归属，不影响已迁回的商铺。
+     * @return 当前节点已经处理完积压任务时返回 true，未获锁时返回 false
+     */
+    private boolean drain() {
         var lock = locks.getLock(SHOP_GEO_KEY + "writer");
-        lock.lock();
+        // 其他节点正在修复时，查询直接使用数据库，不排队等待整批同步。
+        if (!lock.tryLock()) return false;
         try {
+            var tasks = shops.pendingGeo();
+            if (tasks.isEmpty()) return true;
             String active = redis.opsForValue().get(ACTIVE);
-            if (active == null) return;
-            Shop current = shops.selectById(id);
-            var obsolete = keys(active, before);
-            if (current != null && located(current)) {
-                add(active, List.of(current));
-                obsolete.removeAll(keys(active, current));
+            // 没有已发布版本时，下次重建从数据库读取全部已提交变更。
+            if (active != null) {
+                List<Shop> previous = new ArrayList<>();
+                for (var task : tasks) {
+                    String[] fields = task.payload().split(":", 3);
+                    previous.add(new Shop().setId(Long.valueOf(fields[0])).setTypeId(Long.valueOf(fields[1]))
+                            .setCity(fields[2].isEmpty() ? null : fields[2]));
+                }
+                Map<Long, Shop> latest = new HashMap<>();
+                for (Shop shop : shops.selectByIds(previous.stream().map(Shop::getId).distinct().toList())) {
+                    latest.put(shop.getId(), shop);
+                }
+                for (Shop before : previous) {
+                    if (!sync(active, before, latest.get(before.getId()))) {
+                        // 旧版本无清单或清单丢失，放弃整个版本。
+                        redis.delete(ACTIVE);
+                        break;
+                    }
+                }
             }
-            for (String key : obsolete) {
-                redis.opsForGeo().remove(key, Long.toString(id));
-            }
+            shops.acknowledgeGeo(tasks.stream().map(ShopMapper.GeoChange::id).toList());
+            return shops.pendingGeoFlag() == null;
         } finally {
             lock.unlock();
         }
+    }
+
+    /**
+     * 同步单店涉及的城市、分类与全量索引。
+     * @param version 当前版本
+     * @param before 旧索引归属
+     * @param current 当前商铺，删除后为空
+     * @return 清单是否仍存在
+     */
+    private boolean sync(String version, Shop before, Shop current) {
+        String member = before.getId().toString();
+        var obsolete = keys(version, before);
+        if (current != null && located(current)) {
+            for (String index : keys(version, current)) {
+                obsolete.remove(index);
+                if (!Long.valueOf(1).equals(redis.execute(UPDATE, List.of(SHOP_GEO_KEY + version, index),
+                        member, current.getX().toString(), current.getY().toString(),
+                        Long.toString(LIFETIME.plusHours(1).toSeconds())))) return false;
+            }
+        }
+        for (String index : obsolete) {
+            if (!Long.valueOf(1).equals(redis.execute(UPDATE, List.of(SHOP_GEO_KEY + version, index), member))) return false;
+        }
+        return true;
     }
 
     /**
@@ -230,43 +293,66 @@ public class ShopGeoServiceImpl implements ShopGeoService {
             throw new ShopException(INVALID_RANGE);
         }
         int start = (current - 1) * DEFAULT_PAGE_SIZE;
-        GeoResults<GeoLocation<String>> hits;
-        try {
-            var options = GeoSearchCommandArgs.newGeoSearchArgs().includeDistance().sortAscending()
-                    .limit(start + DEFAULT_PAGE_SIZE);
-            hits = redis.opsForGeo().search(key(version(false), city, typeId),
-                    GeoReference.fromCoordinate(x, y), new Distance(radius, DistanceUnit.METERS), options);
-        } catch (DataAccessException | RedisException ex) {
-            log.warn("地理索引不可用，改用数据库计算距离", ex);
-            return shops.nearby(typeId, city, x, y, radius, start, DEFAULT_PAGE_SIZE);
+        // 事务快照可能含未提交位置，禁止向共享索引发布或确认任务。
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            try {
+                if (shops.pendingGeoFlag() == null || drain()) {
+                    String version = version(false);
+                    String index = key(version, city, typeId);
+                    var result = indexed(index, typeId, city, start, x, y, radius);
+                    // 在搜索后核对清单，覆盖搜索期间键被淘汰以及空页的情况。
+                    Long valid = redis.execute(CHECK, List.of(ACTIVE, SHOP_GEO_KEY + version, index),
+                            version, result == null ? "bad" : "ok");
+                    if (Long.valueOf(1).equals(valid)) return result;
+                }
+            } catch (DataAccessException | RedisException ex) {
+                log.warn("地理索引不可用，改用数据库计算距离", ex);
+            }
         }
-        if (hits == null) return List.of();
-        Map<Long, Double> distances = new LinkedHashMap<>();
-        // 前页的非法成员也会挤占当前页位置。检查已取回的前缀，最多 500 条，只回表本页。
+        return shops.nearby(typeId, city, x, y, radius, start, DEFAULT_PAGE_SIZE);
+    }
+
+    /**
+     * 只回表本页，校验 Redis 实际坐标而非仅比较距离，避免同城迁移后沿用旧排序。
+     * @param index 地理索引键
+     * @param typeId 分类，零表示全部
+     * @param city 城市，空表示不限
+     * @param start 跳过的记录数
+     * @param x 用户经度
+     * @param y 用户纬度
+     * @param radius 半径，单位米
+     * @return 当前页，索引异常时返回 null
+     */
+    private List<Shop> indexed(String index, int typeId, String city, int start, double x, double y, int radius) {
+        var options = GeoSearchCommandArgs.newGeoSearchArgs().includeDistance().includeCoordinates().sortAscending()
+                .limit(start + DEFAULT_PAGE_SIZE);
+        GeoResults<GeoLocation<String>> hits = redis.opsForGeo().search(index,
+                GeoReference.fromCoordinate(x, y), new Distance(radius, DistanceUnit.METERS), options);
+        if (hits == null) return null;
+        Map<Long, Point> points = new LinkedHashMap<>();
+        Map<Long, Double> distances = new HashMap<>();
         int position = 0;
         for (var hit : hits) {
-            String member = hit.getContent().getName();
-            Long id = memberId(member);
-            if (id == null) {
-                repairNeeded = true;
-                return shops.nearby(typeId, city, x, y, radius, start, DEFAULT_PAGE_SIZE);
+            Long id = memberId(hit.getContent().getName());
+            if (id == null) return null;
+            if (position++ >= start) {
+                points.put(id, hit.getContent().getPoint());
+                distances.put(id, hit.getDistance().getValue());
             }
-            if (position++ >= start) distances.put(id, hit.getDistance().getValue());
         }
-        if (distances.isEmpty()) return List.of();
-        // 批量回表后恢复距离顺序，旧成员已被删除或迁移时重新按数据库分页。
+        if (points.isEmpty()) return List.of();
         Map<Long, Shop> found = new HashMap<>();
-        for (Shop shop : shops.selectByIds(distances.keySet())) {
-            if (located(shop) && (typeId == 0 || shop.getTypeId() == typeId) && (city == null || city.equals(shop.getCity()))) {
-                found.put(shop.getId(), shop);
-            }
+        for (Shop shop : shops.selectByIds(points.keySet())) {
+            Point point = points.get(shop.getId());
+            // GEO 每轴使用 26 位编码，允许半个网格的量化误差。
+            if (!located(shop) || point == null || Math.abs(point.getX() - shop.getX()) > 0.0000027
+                    || Math.abs(point.getY() - shop.getY()) > 0.0000013
+                    || (typeId != 0 && shop.getTypeId() != typeId)
+                    || (city != null && !city.equals(shop.getCity()))) return null;
+            found.put(shop.getId(), shop.setDistance(distances.get(shop.getId())));
         }
-        if (found.size() != distances.size()) {
-            repairNeeded = true;
-            return shops.nearby(typeId, city, x, y, radius, start, DEFAULT_PAGE_SIZE);
-        }
-        return distances.entrySet().stream()
-                .map(entry -> found.get(entry.getKey()).setDistance(entry.getValue())).toList();
+        if (found.size() != points.size()) return null;
+        return points.keySet().stream().map(found::get).toList();
     }
 
     /**

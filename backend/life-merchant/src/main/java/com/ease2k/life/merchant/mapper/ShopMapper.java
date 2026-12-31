@@ -2,6 +2,7 @@ package com.ease2k.life.merchant.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.ease2k.life.merchant.entity.Shop;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
@@ -36,6 +37,40 @@ public interface ShopMapper extends BaseMapper<Shop> {
      */
     @Select("SELECT id, city, type_id, x, y FROM tb_shop WHERE id = #{id} FOR UPDATE")
     Shop lockLocation(long id);
+
+    /**
+     * 将原索引归属随商铺事务提交，原城市可包含分隔符。
+     * @param payload 商铺编号、原分类与原城市
+     */
+    @Insert("INSERT INTO review_cache_invalidation(cache_key,token_key) VALUES('shop:geo:pending',#{payload})")
+    void enqueueGeo(String payload);
+
+    /**
+     * 已提交且尚未完成的地理索引任务。
+     * @param id 任务编号
+     * @param payload 商铺编号、原分类与原城市
+     */
+    record GeoChange(long id, String payload) {}
+
+    /**
+     * 读取路径只探测首条记录，避免积压时重复加载任务内容。
+     * @return 有待同步的任务时返回 1，否则为空
+     */
+    @Select("SELECT 1 FROM review_cache_invalidation WHERE cache_key='shop:geo:pending' LIMIT 1")
+    Integer pendingGeoFlag();
+
+    /**
+     * 按提交后可见的任务逐批修复，不用最大编号推断较早事务是否已经完成。
+     * @return 最多一批位置变更
+     */
+    @Select("SELECT id,token_key AS payload FROM review_cache_invalidation WHERE cache_key='shop:geo:pending' ORDER BY id LIMIT 256")
+    List<GeoChange> pendingGeo();
+
+    /**
+     * 仅清理本批已完成的任务。
+     * @param ids 任务编号
+     */
+    void acknowledgeGeo(List<Long> ids);
 
     /**
      * Redis 不可用时按球面距离分页，距离单位为米

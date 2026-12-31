@@ -139,10 +139,12 @@ flowchart TB
     Server & Takeout --> TM["takeoutSessions"]
     RM --> RT["dataSource<br/>reviewTransactionManager"]
     JDBC & TM --> TT["takeoutDataSource<br/>transactionManager"]
-    RT --> RDB[("MySQL · 点评库<br/>blog_like_outbox")]
+    RT --> RDB[("MySQL · 点评库<br/>blog_like_outbox<br/>blog_feed_outbox")]
     TT --> TDB[("MySQL · 外卖库<br/>message_outbox")]
     RDB -.-> Likes["BlogLikeRanking<br/>重建点赞榜"]
     Likes -..-> Cache[("共享 Redis<br/>点赞榜、会话、缓存与 GEO<br/>锁、Stream 与 Pub/Sub")]
+    RDB -.-> Feed["BlogFeedDispatcher<br/>投递关注动态"]
+    Feed -..-> Cache
     TDB -.-> Outbox["OutboxDispatcher<br/>轮询与重试"]
     Outbox -.-> Rabbit["RabbitMQ<br/>订单通知"]
     Outbox -.-> Kafka["Kafka<br/>历史与统计"]
@@ -154,12 +156,12 @@ flowchart TB
     classDef messaging fill:#fef3c7,stroke:#d97706,color:#451a03,font-size:16px,font-weight:600
     class Review,Shared,Server,Takeout module
     class RDB,TDB,Cache database
-    class Likes,Outbox,Rabbit,Kafka messaging
+    class Likes,Feed,Outbox,Rabbit,Kafka messaging
     linkStyle default stroke-width:2px
 ```
 
 - **事务边界。** [PersistenceConfig](backend/life-server/src/main/java/com/ease2k/life/server/PersistenceConfig.java) 将两套会话工厂分别绑定到点评库和外卖库，并配置外卖事务管理器。[MybatisConfig](backend/life-review/src/main/java/com/ease2k/life/review/config/MybatisConfig.java) 配置点评事务管理器。图中每个数据源与使用它的事务管理器列在同一框内。两个库独立提交，跨库写入不保证原子性。
-- **虚线表示异步处理。** 点评库的 `blog_like_outbox` 驱动 Redis 点赞榜重建，不依赖外卖消息开关。本地默认用进程内事件发送订单通知。启用消息通道后，订单事务将待投递记录写入外卖库，[OutboxDispatcher](backend/life-takeout/takeout-service/src/main/java/com/ease2k/life/takeout/messaging/OutboxDispatcher.java) 再向已启用的通道投递。RabbitMQ 和 Kafka 可以[独立配置](GUIDE.md#多商户订单消息与补偿)。
+- **虚线表示异步处理。** 点评库通过 `blog_like_outbox` 重建 Redis 点赞榜，通过 `blog_feed_outbox` 向审核时的粉丝投递动态。两者都不依赖外卖消息开关。本地默认用进程内事件发送订单通知。启用消息通道后，订单事务将待投递记录写入外卖库，[OutboxDispatcher](backend/life-takeout/takeout-service/src/main/java/com/ease2k/life/takeout/messaging/OutboxDispatcher.java) 再向已启用的通道投递。RabbitMQ 和 Kafka 可以[独立配置](GUIDE.md#多商户订单消息与补偿)。
 - **共享 Redis。** 图中仅画出部分 Redis 连接。`life-user` 管理会话，`life-merchant` 维护店铺 GEO 索引，`life-marketing` 使用 Redis Stream 处理到店券秒杀。`life-server` 缓存平台分析结果，并在集群模式下通过 Pub/Sub 转发订单通知。Redis 还提供分布式锁。外卖菜单先查进程内的 Caffeine，再查 Redis。
 
 </details>

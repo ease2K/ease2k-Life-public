@@ -14,6 +14,8 @@ export const useCity = create(() => ({
   city: localStorage.getItem("review.city") || "",
 }));
 export const useSession = create(() => ({
+  // 切换登录会话时递增，避免旧账号的写请求回填新账号缓存。
+  revision: 0,
   signed: !!sessionStorage.getItem("token"),
   personal: true,
 }));
@@ -27,7 +29,11 @@ export function session(token = "") {
   if (token) sessionStorage.setItem("token", token);
   else sessionStorage.removeItem("token");
   client.clear();
-  useSession.setState({ signed: !!token, personal: true });
+  useSession.setState((state) => ({
+    signed: !!token,
+    personal: true,
+    revision: state.revision + 1,
+  }));
 }
 export async function request<T>(
   url: string,

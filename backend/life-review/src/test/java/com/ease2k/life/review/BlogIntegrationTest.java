@@ -3,6 +3,9 @@ package com.ease2k.life.review;
 import com.ease2k.life.user.dto.UserDTO;
 import com.ease2k.life.review.service.BlogService;
 import com.ease2k.life.review.service.impl.BlogLikeRanking;
+import com.ease2k.life.review.service.impl.BlogFeedWriter;
+import com.ease2k.life.review.service.impl.BlogFeedDispatcher;
+import com.ease2k.life.review.mapper.BlogFeedOutboxMapper;
 import com.ease2k.life.review.mapper.BlogLikeMapper;
 import com.ease2k.life.review.mapper.BlogLikeOutboxMapper;
 import org.springframework.data.redis.RedisConnectionFailureException;
@@ -17,6 +20,7 @@ import com.ease2k.life.review.entity.Blog;
 import com.ease2k.life.review.service.FollowService;
 import com.ease2k.life.review.constant.FollowMessageConstant;
 import static com.ease2k.life.review.utils.RedisConstants.FEED_KEY;
+import static com.ease2k.life.review.utils.RedisConstants.FOLLOW_LOCK_KEY;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -48,7 +52,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.url=jdbc:mysql://127.0.0.1:${sale.test.port}/review_sale_test?serverTimezone=UTC",
         "spring.datasource.username=root", "spring.datasource.password=",
         "spring.data.redis.host=127.0.0.1", "spring.data.redis.port=${cache.test.port}", "spring.data.redis.password=",
-        "review.feed.max-entries=32",
+        // 手动触发调度，分别观察审核提交、投递失败和重试确认。
+        "review.feed.max-entries=32", "review.feed.initial-ms=3600000",
         "review.blog-likes.initial-ms=3600000",
         "review.seckill.consumer=false", "review.email-hmac-secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "logging.level.com.ease2k.life.review=INFO"
@@ -66,6 +71,9 @@ class BlogIntegrationTest {
     @Autowired BlogLikeMapper likes;
     @Autowired BlogLikeOutboxMapper outbox;
     @Autowired BlogLikeRanking ranking;
+    @Autowired BlogFeedWriter feedWriter;
+    @Autowired BlogFeedDispatcher dispatcher;
+    @Autowired BlogFeedOutboxMapper feedOutbox;
 
     /**
      * 模拟已通过登录拦截器的用户，请求结束后由拦截器清理
@@ -93,6 +101,7 @@ class BlogIntegrationTest {
         login(1);
         mvc.perform(get("/blog/of/me")).andExpect(jsonPath("$.data[0].hidden").value(2));
         approve(id);
+        dispatcher.process();
         mvc.perform(get("/blog/" + id)).andExpect(jsonPath("$.data.name").isNotEmpty())
                 .andExpect(jsonPath("$.data.userId").value(1)).andExpect(jsonPath("$.data.liked").value(0))
                 .andExpect(jsonPath("$.data.isLike").value(false));
@@ -541,6 +550,44 @@ class BlogIntegrationTest {
     }
 
     /**
+     * 外层事务回滚前，其他线程对同一关系取关应超时，其他关系仍可写入。
+     * 回滚及后续独立提交均应释放关系锁。
+     */
+    @Test
+    void followLockUntilCompletion() {
+        String key = FOLLOW_LOCK_KEY + "2:1";
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            login(2);
+            tx.executeWithoutResult(status -> {
+                assertThat(follows.change(1L, true)).isTrue();
+                assertThat(redis.hasKey(key)).isTrue();
+                var result = pool.submit(() -> {
+                    login(2);
+                    try {
+                        // 对另一个目标执行幂等取关，确认没有锁住整个账号。
+                        assertThat(follows.change(6L, false)).isFalse();
+                        return mvc.perform(put("/follow/1/false"))
+                                .andExpect(jsonPath("$.success").value(false))
+                                .andExpect(jsonPath("$.errorMsg").value(FollowMessageConstant.BUSY))
+                                .andReturn().getResponse().getStatus();
+                    } finally {
+                        UserHolder.removeUser();
+                    }
+                });
+                assertThat(result).succeedsWithin(8, TimeUnit.SECONDS).isEqualTo(200);
+                status.setRollbackOnly();
+            });
+            assertThat(redis.hasKey(key)).isFalse();
+            assertThat(follows.isFollowing(1L)).isFalse();
+            assertThat(follows.change(1L, true)).isTrue();
+            assertThat(redis.hasKey(key)).isFalse();
+        } finally {
+            UserHolder.removeUser();
+            sql.update("DELETE FROM tb_follow WHERE user_id=2 AND follow_user_id=1");
+        }
+    }
+
+    /**
      * 同一关系并发关注和取关时，以最后一次已完成的串行请求确定最终状态。
      * @throws Exception 并发任务执行失败或超时
      */
@@ -554,6 +601,11 @@ class BlogIntegrationTest {
                 tasks.add(pool.submit(() -> {
                     login(2);
                     try {
+                        // 每轮同时起跑，重复覆盖关系被删除后重新插入的时间窗口。
+                        for (int round = 1; round < 20; round++) {
+                            start.await(5, TimeUnit.SECONDS);
+                            assertThat(follows.change(1L, target)).isEqualTo(target);
+                        }
                         start.await(5, TimeUnit.SECONDS);
                         return follows.change(1L, target);
                     } finally {
@@ -648,6 +700,7 @@ class BlogIntegrationTest {
             for (int i = 0; i < 23; i++) {
                 long id = blogs.publish(new Blog().setShopId(1L).setTitle("分页").setImages("/a").setContent("正文"));
                 approve(id);
+                dispatcher.process();
                 ids.add(id);
                 redis.opsForZSet().add(key, Long.toString(id), i == 0 ? 99 : 100);
             }
@@ -804,6 +857,109 @@ class BlogIntegrationTest {
     }
 
     /**
+     * 模拟同一批次重复投递及晚到重试，已被容量淘汰的旧动态不能重新挤掉新动态。
+     */
+    @Test
+    void replayKeepsFeedOrder() {
+        String key = FEED_KEY + 987656;
+        var batch = List.of(new BlogFeedWriter.Delivery(101, 987656, 1),
+                new BlogFeedWriter.Delivery(102, 987656, 2));
+        try {
+            feedWriter.deliver(batch);
+            feedWriter.deliver(batch);
+            assertThat(redis.opsForZSet().zCard(key)).isEqualTo(2);
+            for (int i = 3; i <= 33; i++) redis.opsForZSet().add(key, "new" + i, i);
+            feedWriter.deliver(batch);
+            assertThat(redis.opsForZSet().score(key, "101")).isNull();
+            assertThat(redis.opsForZSet().score(key, "102")).isEqualTo(2d);
+            assertThat(redis.opsForZSet().score(key, "new33")).isEqualTo(33d);
+            assertThat(redis.opsForZSet().zCard(key)).isEqualTo(32);
+        } finally {
+            redis.delete(key);
+        }
+    }
+
+    /**
+     * 模拟审批成功后外层事务回滚，满容量收件箱必须保留全部旧动态。
+     */
+    @Test
+    void rollbackKeepsInbox() {
+        String key = FEED_KEY + 987655;
+        login(1);
+        try {
+            sql.update("INSERT INTO tb_follow(user_id,follow_user_id) VALUES(987655,1)");
+            for (int i = 0; i < 32; i++) redis.opsForZSet().add(key, "history" + i, i + 1);
+            long id = blogs.publish(new Blog().setShopId(1L).setTitle("回滚").setImages("/a").setContent("正文"));
+            tx.executeWithoutResult(status -> {
+                approve(id);
+                assertThat(sql.queryForObject("SELECT COUNT(*) FROM blog_feed_outbox WHERE blog_id=? AND fan_id=987655",
+                        Integer.class, id)).isOne();
+                status.setRollbackOnly();
+            });
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM blog_feed_outbox WHERE blog_id=?", Integer.class, id)).isZero();
+            dispatcher.process();
+            assertThat(blogMapper.selectById(id).getHidden()).isEqualTo(2);
+            assertThat(redis.opsForZSet().score(key, "history0")).isEqualTo(1d);
+            assertThat(redis.opsForZSet().score(key, Long.toString(id))).isNull();
+            assertThat(redis.opsForZSet().zCard(key)).isEqualTo(32);
+        } finally {
+            sql.update("DELETE FROM tb_follow WHERE user_id=987655 AND follow_user_id=1");
+            redis.delete(key);
+            UserHolder.removeUser();
+        }
+    }
+
+    /**
+     * 模拟审核提交后切换关注关系，再用真实 Redis 错误类型制造流水线部分成功。
+     * 新实例重放时必须保留原快照、固定分数和退避，过期回执不能复活已确认任务。
+     */
+    @Test
+    void feedOutboxRecovery() {
+        String first = FEED_KEY + 987657;
+        String broken = FEED_KEY + 987658;
+        String late = FEED_KEY + 987659;
+        login(1);
+        long id = blogs.publish(new Blog().setShopId(1L).setTitle("可靠投递").setImages("/a").setContent("正文"));
+        try {
+            sql.update("INSERT INTO tb_follow(user_id,follow_user_id) VALUES(987657,1),(987658,1)");
+            approve(id);
+            String member = Long.toString(id);
+            assertThat(redis.opsForZSet().score(first, member)).isNull();
+            sql.update("DELETE FROM tb_follow WHERE user_id=987657 AND follow_user_id=1");
+            sql.update("INSERT INTO tb_follow(user_id,follow_user_id) VALUES(987659,1)");
+            var snapshot = feedOutbox.pending().stream().filter(task -> task.blogId() == id).toList();
+            assertThat(snapshot).extracting(BlogFeedOutboxMapper.Task::fanId)
+                    .contains(987657L, 987658L).doesNotContain(987659L);
+            double score = snapshot.getFirst().score();
+            // 以数据库记录的起始时间校验退避，避免断言依赖测试线程能在一秒内恢复。
+            var started = sql.queryForObject("SELECT UTC_TIMESTAMP(6)", java.time.LocalDateTime.class);
+            redis.opsForValue().set(broken, "wrong-type");
+            dispatcher.process();
+            assertThat(blogMapper.selectById(id).getHidden()).isZero();
+            assertThat(redis.opsForZSet().score(first, member)).isEqualTo(score);
+            // 模拟另一实例晚到的失败通知，同一轮不能重复增加失败次数。
+            feedOutbox.retry(snapshot);
+            assertThat(sql.queryForList("SELECT retry_count FROM blog_feed_outbox WHERE blog_id=?", Integer.class, id))
+                    .hasSize(snapshot.size()).containsOnly(1);
+            assertThat(sql.queryForObject("SELECT MIN(next_retry_time) FROM blog_feed_outbox WHERE blog_id=?",
+                    java.time.LocalDateTime.class, id)).isAfterOrEqualTo(started.plusSeconds(1));
+            redis.delete(broken);
+            sql.update("UPDATE blog_feed_outbox SET next_retry_time=UTC_TIMESTAMP(6) WHERE blog_id=?", id);
+            new BlogFeedDispatcher(feedOutbox, feedWriter).process();
+            assertThat(redis.opsForZSet().score(first, member)).isEqualTo(score);
+            assertThat(redis.opsForZSet().score(broken, member)).isEqualTo(score);
+            assertThat(redis.opsForZSet().score(late, member)).isNull();
+            feedOutbox.retry(snapshot);
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM blog_feed_outbox WHERE blog_id=?", Integer.class, id)).isZero();
+        } finally {
+            sql.update("DELETE FROM tb_follow WHERE user_id BETWEEN 987657 AND 987659 AND follow_user_id=1");
+            sql.update("DELETE FROM blog_feed_outbox WHERE blog_id=?", id);
+            redis.delete(List.of(first, broken, late));
+            UserHolder.removeUser();
+        }
+    }
+
+    /**
      * 一次性库构造跨批次粉丝。用同一条笔记的投递分数和收件箱大小核对批次边界。
      * @throws Exception 发布失败
      */
@@ -821,6 +977,7 @@ class BlogIntegrationTest {
             for (int i = 10; i < 42; i++) redis.opsForZSet().add(keys.getFirst(), "old" + i, 1);
             long start = System.nanoTime();
             long id = publish();
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM blog_feed_outbox WHERE blog_id=?", Integer.class, id)).isZero();
             System.out.printf("FEED fans=4097 elapsed=%.2fms%n", (System.nanoTime() - start) / 1e6);
             assertThat(redis.opsForZSet().zCard(keys.getFirst())).isEqualTo(32);
             assertThat(redis.opsForZSet().score(keys.getFirst(), "old10")).isNull();

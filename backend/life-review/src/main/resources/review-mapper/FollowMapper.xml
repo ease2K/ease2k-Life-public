@@ -14,8 +14,4 @@
         JOIN tb_user u ON u.id = a.follow_user_id
         WHERE a.user_id = #{user} AND b.user_id = #{other} ORDER BY u.id
     </select>
-    <!-- MySQL 驱动逐行取数，投递回调只写 Redis，不在同一连接嵌套查询。 -->
-    <select id="fans" resultType="long" resultSetType="FORWARD_ONLY" fetchSize="-2147483648">
-        SELECT user_id FROM tb_follow WHERE follow_user_id = #{author}
-    </select>
 </mapper>
