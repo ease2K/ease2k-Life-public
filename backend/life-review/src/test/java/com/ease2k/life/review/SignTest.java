@@ -86,7 +86,10 @@ class SignTest {
             }
             mvc.perform(get("/user/sign/count").header("authorization", token))
                     .andExpect(jsonPath("$.data").value(1));
+            org.mockito.Mockito.verify(users).activeRevision(id + 1);
+            // 模拟封禁写路径提交后同步清除版本缓存。
             org.mockito.Mockito.when(users.activeRevision(id + 1)).thenReturn(2L);
+            sessions.evictRevision(id + 1);
             mvc.perform(get("/user/sign/count").header("authorization", token))
                     .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized());
         } finally {

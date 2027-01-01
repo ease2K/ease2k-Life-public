@@ -61,6 +61,7 @@ mysql -u root -p ease2k_life_review < database/review/blog-likes.sql
 mysql -u root -p ease2k_life_review < database/review/blog-feed.sql
 mysql -u root -p ease2k_life_review < database/review/voucher-trade.sql
 mysql -u root -p ease2k_life_review < database/review/analytics-indexes.sql
+mysql -u root -p ease2k_life_review < database/review/query-indexes.sql
 mysql -u root -p ease2k_life_review < database/review/cache-invalidation.sql
 mysql -u root -p ease2k_life_review < database/review/blog-list-indexes.sql
 mysql -u root -p ease2k_life_takeout < database/takeout/schema.sql
@@ -75,12 +76,15 @@ mysql -u root -p ease2k_life_takeout < database/life/order-refunds.sql
 mysql -u root -p ease2k_life_takeout < database/life/merchant-applications.sql
 mysql -u root -p ease2k_life_takeout < database/life/rider-dispatch.sql
 mysql -u root -p ease2k_life_takeout < database/life/analytics-indexes.sql
+mysql -u root -p ease2k_life_takeout < database/life/refund-appeal-index.sql
 python3 scripts/init_platform.py
 ```
 
+已有库升级前先备份，在隔离副本核对同名或等价索引、空间和建索引耗时。低峰期分别执行一次 [点评查询索引](database/review/query-indexes.sql) 与 [退款申诉索引](database/life/refund-appeal-index.sql)。两个脚本只增加索引，勿在已初始化的新库重复执行。
+
 下列说明对应上述步骤，已经导入的脚本请勿重复运行。模块目录的 README 介绍独立运行方式，联合运行以本文的库名和顺序为准。
 
-1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评依次导入 `database/review/ease2k_review.sql`、`database/review/shop-owners.sql`、`database/review/shop-submissions.sql`、`database/review/merchant-registration.sql`、`database/review/shop-names.sql`、`database/review/shop-library.sql`、`database/review/content-moderation.sql`、`database/review/user-governance.sql`、`database/review/blog-likes.sql`、`database/review/blog-feed.sql`、`database/review/voucher-trade.sql`、`database/review/analytics-indexes.sql`、`database/review/cache-invalidation.sql`、`database/review/blog-list-indexes.sql`，外卖按 `database/takeout/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
+1. 准备独立的 MySQL 8+ 空库 ease2k_life_review 和 ease2k_life_takeout，字符集 utf8mb4，另准备空的 Redis 9 号库。点评依次导入 `database/review/ease2k_review.sql`、`database/review/shop-owners.sql`、`database/review/shop-submissions.sql`、`database/review/merchant-registration.sql`、`database/review/shop-names.sql`、`database/review/shop-library.sql`、`database/review/content-moderation.sql`、`database/review/user-governance.sql`、`database/review/blog-likes.sql`、`database/review/blog-feed.sql`、`database/review/voucher-trade.sql`、`database/review/analytics-indexes.sql`、`database/review/query-indexes.sql`、`database/review/cache-invalidation.sql`、`database/review/blog-list-indexes.sql`，外卖按 `database/takeout/README.md` 导入 schema.sql 和 seed.sql，设置管理员 BCrypt 哈希。已有数据先备份，再将备份恢复到这两个独立空库，核实表结构与当前版本兼容、user.openid 唯一，勿在原库迁移。
 2. 只在 Life 外卖副本执行一次 [merchants.sql](database/life/merchants.sql)，需要建视图、函数、存储过程和触发器权限。原业务记录归入 25 号店，库存初始不限量。DDL 会隐式提交，中途失败须从备份恢复新副本后重试。后续备份需包含存储例程、视图和触发器。
 3. 开发环境可在同一个 MySQL 会话中设定 `@shop2_hash` 为店长 BCrypt 哈希，再执行 [demo.sql](database/life/demo.sql) 初始化 2 号店。未设置哈希时账号禁用。营业状态在各自后台设置。已经初始化的本机无需重复执行。
 4. 首次安装或从 6.3 升级时，先备份 Life 外卖库，再仅执行一次 [account-security.sql](database/life/account-security.sql)。已完成多商户初始化的库无需重跑前面步骤。脚本为已有账号生成安全状态，新增触发器和审计表，不修改原密码。完成后重启 Life 后端，旧令牌需要重新登录。

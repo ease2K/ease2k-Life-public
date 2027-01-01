@@ -21,12 +21,12 @@ public class PlatformAnalyticsService {
     /**
      * 查询缓存前拒绝非法维度，避免拼接外部任意键。
      * @param kind 排名依据
-     * @param page 页号
+     * @param page 页号，最多 500 页
      * @param size 每页条数
      * @throws AnalyticsException 非法维度或分页
      */
     public void validateRanking(String kind, int page, int size) {
-        if (page < 1 || page > 1000000 || (size != 10 && size != 20)
+        if (page < 1 || page > 500 || (size != 10 && size != 20)
                 || !Set.of("netFen", "completed", "score", "reviews", "verified", "liked", "discussed",
                 "shopPosts", "shopComments").contains(kind)) {
             throw new AnalyticsException(AnalyticsMessageConstant.INVALID);
@@ -37,7 +37,7 @@ public class PlatformAnalyticsService {
      * 只开放已知排序维度，多读一条判断下页。
      * @param r 统计范围
      * @param kind 排名依据
-     * @param page 页号
+     * @param page 页号，最多 500 页
      * @param size 每页条数
      * @return 当前页及是否有更多记录
      * @throws AnalyticsException 非法排序或分页

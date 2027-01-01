@@ -8,6 +8,8 @@ import com.ease2k.life.merchant.service.ShopGeoService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RedissonClient;
+import org.redisson.api.RLock;
+import java.util.concurrent.TimeUnit;
 import org.redisson.client.RedisException;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -154,19 +156,24 @@ public class ShopGeoServiceImpl implements ShopGeoService {
      */
     @Override
     public void rebuild() {
-        version(true);
+        if (version(true) == null) log.warn("未取得地理索引写锁，跳过本次重建");
     }
 
     /**
      * 加锁后再次检查，避免多个实例在冷启动时重复导入
      * @param force 是否强制重建
-     * @return 可供读取的完整版本
+     * @return 可供读取的完整版本，等待超时、中断或失锁时为空
      */
     private String version(boolean force) {
         String active = redis.opsForValue().get(ACTIVE);
         if (!force && active != null) return active;
         var lock = locks.getLock(SHOP_GEO_KEY + "writer");
-        lock.lock();
+        try {
+            if (!lock.tryLock(2, TimeUnit.SECONDS)) return null;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
         try {
             active = redis.opsForValue().get(ACTIVE);
             if (!force && active != null) return active;
@@ -186,10 +193,24 @@ public class ShopGeoServiceImpl implements ShopGeoService {
             manifest.put("ready", "1");
             redis.opsForHash().putAll(SHOP_GEO_KEY + next, manifest);
             redis.expire(SHOP_GEO_KEY + next, LIFETIME.plusHours(1));
+            // 构建期间若失锁，不再覆盖新持有者发布的版本。
+            if (!lock.isHeldByCurrentThread()) return null;
             redis.opsForValue().set(ACTIVE, next, LIFETIME);
             return next;
         } finally {
-            lock.unlock();
+            release(lock);
+        }
+    }
+
+    /**
+     * 续期中断时不释放他人锁，检查后失锁也不影响查询结果。
+     * @param lock 本次写锁
+     */
+    private void release(RLock lock) {
+        try {
+            if (lock.isHeldByCurrentThread()) lock.unlock();
+        } catch (IllegalMonitorStateException lost) {
+            log.warn("地理索引写锁已失效");
         }
     }
 
@@ -244,10 +265,11 @@ public class ShopGeoServiceImpl implements ShopGeoService {
                     }
                 }
             }
+            if (!lock.isHeldByCurrentThread()) return false;
             shops.acknowledgeGeo(tasks.stream().map(ShopMapper.GeoChange::id).toList());
             return shops.pendingGeoFlag() == null;
         } finally {
-            lock.unlock();
+            release(lock);
         }
     }
 
@@ -298,6 +320,7 @@ public class ShopGeoServiceImpl implements ShopGeoService {
             try {
                 if (shops.pendingGeoFlag() == null || drain()) {
                     String version = version(false);
+                    if (version == null) return fallback(typeId, city, x, y, radius, start);
                     String index = key(version, city, typeId);
                     var result = indexed(index, typeId, city, start, x, y, radius);
                     // 在搜索后核对清单，覆盖搜索期间键被淘汰以及空页的情况。
@@ -309,7 +332,22 @@ public class ShopGeoServiceImpl implements ShopGeoService {
                 log.warn("地理索引不可用，改用数据库计算距离", ex);
             }
         }
-        return shops.nearby(typeId, city, x, y, radius, start, DEFAULT_PAGE_SIZE);
+        return fallback(typeId, city, x, y, radius, start);
+    }
+
+    /**
+     * 降级时按候选框缩小数据库距离计算范围。
+     * @param typeId 分类
+     * @param city 城市
+     * @param x 经度
+     * @param y 纬度
+     * @param radius 半径（米）
+     * @param start 分页偏移
+     * @return 本页商铺
+     */
+    private List<Shop> fallback(int typeId, String city, double x, double y, int radius, int start) {
+        return shops.nearby(typeId, city, x, y, radius, start, DEFAULT_PAGE_SIZE,
+                ShopMapper.Bounds.around(x, y, radius));
     }
 
     /**

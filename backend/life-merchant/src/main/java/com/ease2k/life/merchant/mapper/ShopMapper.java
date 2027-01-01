@@ -73,6 +73,32 @@ public interface ShopMapper extends BaseMapper<Shop> {
     void acknowledgeGeo(List<Long> ids);
 
     /**
+     * 经纬度候选框，跨日界线或高纬时不裁剪经度。
+     * @param minX 最小经度，可空
+     * @param maxX 最大经度，可空
+     * @param minY 最小纬度
+     * @param maxY 最大纬度
+     */
+    record Bounds(Double minX, Double maxX, double minY, double maxY) {
+        /**
+         * 半径外扩 1%，按纬度最高处的经度跨度取保守边界。
+         * @param x 中心经度
+         * @param y 中心纬度
+         * @param radius 半径（米）
+         * @return 包含整个搜索圆的候选框
+         */
+        public static Bounds around(double x, double y, int radius) {
+            double dy = radius * 1.01 / 111_000.0;
+            double latitude = Math.abs(y) + dy;
+            double dx = dy / Math.cos(Math.toRadians(latitude));
+            if (latitude >= 85 || x - dx <= -180 || x + dx >= 180) {
+                return new Bounds(null, null, y - dy, y + dy);
+            }
+            return new Bounds(x - dx, x + dx, y - dy, y + dy);
+        }
+    }
+
+    /**
      * Redis 不可用时按球面距离分页，距离单位为米
      * @param typeId 分类，零表示全部
      * @param city 城市，空表示不限
@@ -81,7 +107,8 @@ public interface ShopMapper extends BaseMapper<Shop> {
      * @param radius 搜索半径
      * @param offset 跳过条数
      * @param size 页大小
+     * @param bounds 搜索圆外接矩形
      * @return 当前页商铺
      */
-    List<Shop> nearby(int typeId, String city, double x, double y, int radius, int offset, int size);
+    List<Shop> nearby(int typeId, String city, double x, double y, int radius, int offset, int size, Bounds bounds);
 }

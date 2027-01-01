@@ -82,8 +82,9 @@ public class MerchantSessions implements HandlerInterceptor, WebMvcConfigurer {
      * @throws MerchantRegistrationException 请求过于频繁
      */
     public void limit(String key, int max) {
-        Long count = redis.execute(WINDOW, List.of("life:merchant:limit:" + key));
-        if (count == null || count > max) throw new MerchantRegistrationException(LIMIT);
+        // 窗口脚本返回本次请求计入后的次数，达到上限时仍允许通过。
+        long count = redis.execute(WINDOW, List.of("life:merchant:limit:" + key));
+        if (count > max) throw new MerchantRegistrationException(LIMIT);
     }
 
     /**

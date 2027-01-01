@@ -22,22 +22,24 @@ public class UserServiceImpl extends UserRecords implements UserService {
     /**
      * 发送邮箱验证码，同一邮箱每分钟最多发送一次
      * @param email 收件邮箱
+     * @param remoteIp 客户端地址
      * @return 发送结果
      */
     @Override
-    public Result sendCode(String email) {
-        auth.sendCode(email);
+    public Result sendCode(String email, String remoteIp) {
+        auth.sendCode(email, remoteIp);
         return Result.ok();
     }
 
     /**
      * 验证码和密码二选一，仅验证码登录允许注册
      * @param form 邮箱及验证码或密码
+     * @param remoteIp 客户端地址
      * @return 包含登录令牌的响应
      */
     @Override
-    public Result login(LoginFormDTO form) {
-        return Result.ok(auth.login(form));
+    public Result login(LoginFormDTO form, String remoteIp) {
+        return Result.ok(auth.login(form, remoteIp));
     }
 
     /**

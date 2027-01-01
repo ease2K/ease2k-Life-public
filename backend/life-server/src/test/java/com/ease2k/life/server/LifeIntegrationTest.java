@@ -659,6 +659,21 @@ class LifeIntegrationTest {
                 .andExpect(jsonPath("$.data.total").value(2)).andExpect(jsonPath("$.data.records.length()").value(1));
         mvc.perform(get(path + "?city=武汉&keyword=早安").header("token", platform))
                 .andExpect(jsonPath("$.data.records[0].id").value(2));
+        // 批量开关及最新营业时段应与单店查询一致，首店和普通店键必须独立。
+        String switchKey = "shop:status:2";
+        String previous = redis.opsForValue().get(switchKey);
+        try {
+            redis.opsForValue().set(switchKey, "1");
+            takeout.update("INSERT INTO life_audit(merchant_id,action,target_id,detail) "
+                    + "VALUES(2,'STORE_RULES_V1',-1,'0|600|1|00:00|00:01|'),"
+                    + "(2,'STORE_RULES_V1',-1,'0|600|1|00:00|00:00|')");
+            mvc.perform(get(path + "?city=武汉&keyword=早安").header("token", platform))
+                    .andExpect(jsonPath("$.data.records[0].business").value("OPEN"));
+        } finally {
+            takeout.update("DELETE FROM life_audit WHERE merchant_id=2 AND action='STORE_RULES_V1' AND target_id=-1");
+            if (previous == null) redis.delete(switchKey);
+            else redis.opsForValue().set(switchKey, previous);
+        }
         // 重名发生在新增门店之后，确认外卖事务不会留下半开通的商铺。
         mvc.perform(post(service).header("token", platform).contentType("application/json")
                 .content("{\"username\":\"shop2\"}")).andExpect(jsonPath("$.code").value(0));
@@ -1850,7 +1865,7 @@ class LifeIntegrationTest {
     }
 
     /**
-     * 模拟双设备封禁、过期操作和解封，旧会话必须保持失效。
+     * 模拟双设备封禁、解封和改密，核对旧会话失效与密码登录限流。
      * @param source 隔离点评库
      * @throws Exception 模拟请求失败
      */
@@ -1863,6 +1878,10 @@ class LifeIntegrationTest {
         long id = new JdbcTemplate(source).queryForObject("SELECT id FROM tb_user WHERE email=?", Long.class, email);
         String path = "/admin/platform/review-users/" + id;
         String json = "application/json";
+        String revisionKey = "login:user:rev:" + id;
+        mvc.perform(get("/user/me").header("authorization", first)).andExpect(status().isOk());
+        assertThat(redis.opsForValue().get(revisionKey)).isEqualTo("0");
+        assertThat(redis.getExpire(revisionKey)).isBetween(1L, 30L);
         String ban = "{\"banned\":true,\"revision\":0,\"reason\":\"持续刷屏\"}";
         String release = "{\"banned\":false,\"revision\":1,\"reason\":\"申诉通过\"}";
         mvc.perform(put(path).header("token", employee("admin")).contentType(json).content(ban))
@@ -1874,7 +1893,9 @@ class LifeIntegrationTest {
         mvc.perform(get("/admin/platform/review-users").header("token", platform).param("banned", "true"))
                 .andExpect(jsonPath("$.data.items[0].id").value(id))
                 .andExpect(jsonPath("$.data.items[0].revision").value(1));
+        assertThat(redis.hasKey(revisionKey)).isFalse();
         mvc.perform(get("/user/me").header("authorization", first)).andExpect(status().isUnauthorized());
+        assertThat(redis.opsForValue().get(revisionKey)).isEqualTo("BANNED");
         redis.opsForValue().set(RedisConstants.EMAIL_CODE_KEY + emailHmac.digest(email), "123456",
                 RedisConstants.EMAIL_CODE_TTL);
         mvc.perform(post("/user/login").contentType(json).content("{\"email\":\"" + email + "\",\"code\":\"123456\"}"))
@@ -1886,7 +1907,32 @@ class LifeIntegrationTest {
         mvc.perform(get(path + "/history").header("token", platform))
                 .andExpect(jsonPath("$.data.length()").value(2)).andExpect(jsonPath("$.data[0].reason").value("申诉通过"));
         mvc.perform(get("/user/me").header("authorization", second)).andExpect(status().isUnauthorized());
-        mvc.perform(get("/user/me").header("authorization", login(email))).andExpect(jsonPath("$.data.id").value(id));
+        String current = login(email);
+        mvc.perform(get("/user/me").header("authorization", current)).andExpect(jsonPath("$.data.id").value(id));
+
+        // 仅在测试 Redis 放入验证码，改密、令牌恢复、密码登录和限流均走实际服务。
+        String digest = emailHmac.digest(email);
+        redis.opsForValue().set(RedisConstants.EMAIL_CODE_KEY + digest, "123456", RedisConstants.EMAIL_CODE_TTL);
+        String password = "Test!" + java.util.UUID.randomUUID();
+        var mapper = new JsonMapper();
+        mvc.perform(post("/user/password").contentType(json).content(mapper.writeValueAsString(
+                        java.util.Map.of("email", email, "code", "123456", "password", password))))
+                .andExpect(jsonPath("$.success").value(true));
+        assertThat(new JdbcTemplate(source).queryForObject("SELECT review_revision FROM tb_user WHERE id=?",
+                Long.class, id)).isEqualTo(3L);
+        assertThat(redis.hasKey(revisionKey)).isFalse();
+        mvc.perform(get("/user/me").header("authorization", current)).andExpect(status().isUnauthorized());
+        assertThat(redis.opsForValue().get(revisionKey)).isEqualTo("3");
+        String credentials = mapper.writeValueAsString(java.util.Map.of("email", email, "password", password));
+        mvc.perform(post("/user/login").contentType(json).content(credentials))
+                .andExpect(jsonPath("$.success").value(true));
+        String account = "login:pwd:account-limit:" + digest;
+        assertThat(redis.opsForValue().get(account)).isEqualTo("1");
+        assertThat(redis.getExpire(account)).isBetween(1L, 60L);
+        assertThat(redis.getExpire("login:pwd:ip-limit:127.0.0.1")).isBetween(1L, 60L);
+        redis.opsForValue().increment(account, 7);
+        mvc.perform(post("/user/login").contentType(json).content(credentials))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.errorMsg").value("操作过于频繁，请稍后再试"));
     }
 
     /**
@@ -2272,7 +2318,7 @@ class LifeIntegrationTest {
             assertThat(shop.getImages()).isEmpty();
             assertThat(shop.getCity()).isEqualTo("武汉");
             assertThat(geo.nearby(0, null, 1, 0d, 0d, 500)).extracting(Shop::getId).doesNotContain(id);
-            assertThat(shops.nearby(0, null, 0d, 0d, 500, 0, 5)).extracting(Shop::getId).doesNotContain(id);
+            assertThat(shops.nearby(0, null, 0d, 0d, 500, 0, 5, ShopMapper.Bounds.around(0, 0, 500))).extracting(Shop::getId).doesNotContain(id);
         } finally {
             review.update("DELETE FROM review_moderation_log WHERE kind='shops' AND target_id=:id", params);
             review.update("DELETE FROM tb_shop_submission WHERE id=:id", params);

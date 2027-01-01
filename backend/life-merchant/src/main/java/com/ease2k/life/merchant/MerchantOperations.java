@@ -1,6 +1,9 @@
 package com.ease2k.life.merchant;
 
 import java.util.function.Supplier;
+import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 
 /**
  * 商户中心调用外卖员工、门店上下文及营业状态的接口。
@@ -56,6 +59,17 @@ public interface MerchantOperations {
      * @return 营业、打烊或暂时未知
      */
     String business(long id);
+
+    /**
+     * 批量读取当前页已启用门店，兼容仅提供单店查询的实现。
+     * @param ids 门店编号
+     * @return 各门店的实时营业状态
+     */
+    default Map<Long, String> businesses(List<Long> ids) {
+        var result = new HashMap<Long, String>();
+        for (long id : ids) result.put(id, business(id));
+        return result;
+    }
 
     /**
      * 先绑定门店再获取事务连接，结束后恢复原门店。

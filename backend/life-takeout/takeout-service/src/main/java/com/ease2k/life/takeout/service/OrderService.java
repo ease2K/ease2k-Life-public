@@ -54,8 +54,12 @@ public interface OrderService {
      */
     int completeOverdueDeliveryOrders();
 
+    // 每次补偿事务最多预锁的订单数。
+    int TIMEOUT_BATCH_SIZE = 100;
+
     /**
-     * 补偿扫描遗漏的超时未支付订单，并逐笔记录状态事件。
+     * 补偿扫描遗漏的超时未支付订单，启用事件时逐笔记录。
+     * @return 本次事务取消的数量
      */
     int cancelOverdueUnpaidOrders();
 

@@ -268,6 +268,11 @@ REVIEW_COLUMNS = {
     },
 }
 REVIEW_INDEXES = {
+    "query-indexes.sql": {
+        "tb_voucher": "idx_voucher_shop_status", "tb_voucher_order": "idx_voucher_order_voucher_status",
+        "tb_blog_comments": "idx_comments_user_status", "review_moderation_log": "idx_moderation_created_kind",
+        "review_report": "idx_report_created idx_report_decided", "tb_blog": "idx_blog_shop_created",
+    },
     "blog-feed.sql": {"blog_feed_outbox": "idx_feed_poll"},
     "blog-list-indexes.sql": {"tb_blog": "idx_blog_hot idx_blog_user"},
     "follow-indexes.sql": {"tb_follow": "uk_user_follow idx_follow_user"},
@@ -287,6 +292,11 @@ REVIEW_INDEXES = {
 }
 
 
+TAKEOUT_INDEXES = {
+    "refund-appeal-index.sql": {"life_order_refund": "idx_refund_appealed_state_created"},
+}
+
+
 def check_review_schema(values):
     # 双击 start.command 时 PATH 可能没有包含 MySQL 官方安装目录。
     client = shutil.which("mysql") or "/usr/local/mysql/bin/mysql"
@@ -294,6 +304,9 @@ def check_review_schema(values):
         SELECT 'column', TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
         UNION
         SELECT 'index', TABLE_NAME, INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
+        UNION
+        SELECT 'takeout-index', TABLE_NAME, INDEX_NAME FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA='ease2k_life_takeout'
         UNION
         SELECT 'trigger', EVENT_OBJECT_TABLE, TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()
     """
@@ -313,7 +326,9 @@ def check_review_schema(values):
         trigger = "life_shop_name_" + action
         if f"trigger\ttb_shop\t{trigger}" not in present:
             errors.append(f"请核对触发器及查看权限 database/review/shop-names.sql — {trigger}")
-    for kind, migrations in (("column", REVIEW_COLUMNS), ("index", REVIEW_INDEXES)):
+    for kind, migrations in (("column", REVIEW_COLUMNS), ("index", REVIEW_INDEXES),
+                             ("takeout-index", TAKEOUT_INDEXES)):
+        folder = "life" if kind == "takeout-index" else "review"
         for script, tables in migrations.items():
             missing = []
             for table, names in tables.items():
@@ -321,7 +336,7 @@ def check_review_schema(values):
                 if absent:
                     missing.append(f"{table} ({', '.join(absent)})")
             if missing:
-                detail = f"database/review/{script} — {'、'.join(missing)}"
+                detail = f"database/{folder}/{script} — {'、'.join(missing)}"
                 if kind == "column":
                     errors.append("缺少表或字段，请核对 " + detail)
                 else:

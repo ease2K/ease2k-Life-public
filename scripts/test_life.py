@@ -70,7 +70,8 @@ class LauncherTest(unittest.TestCase):
     def test_review_schema(self, run, stderr):
         # 模拟已迁移、缺索引和部分升级三种情况，防止表存在但列缺失时误报正常。
         rows = {f"{kind}\t{table}\t{name}"
-                for kind, migrations in (("column", life.REVIEW_COLUMNS), ("index", life.REVIEW_INDEXES))
+                for kind, migrations in (("column", life.REVIEW_COLUMNS), ("index", life.REVIEW_INDEXES),
+                                         ("takeout-index", life.TAKEOUT_INDEXES))
                 for tables in migrations.values() for table, names in tables.items() for name in names.split()}
         rows.update(f"trigger\ttb_shop\tlife_shop_name_{action}" for action in ("insert", "update", "delete"))
         values = {"MYSQL_PASSWORD": "sample-password", "MAIL_PASSWORD": "private"}
@@ -100,10 +101,14 @@ class LauncherTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "blog-feed.sql"):
             life.check_review_schema(values)
         # 旧库可能同时缺少关注去重和统计索引，分别指明对应迁移。
+        rows.remove("takeout-index\tlife_order_refund\tidx_refund_appealed_state_created")
+        rows.remove("index\treview_report\tidx_report_decided")
         rows.remove("index\ttb_follow\tuk_user_follow")
         rows.remove("index\ttb_blog_like\tidx_like_created")
         run.return_value.stdout = "\n".join(rows)
         life.check_review_schema(values)
+        self.assertIn("database/life/refund-appeal-index.sql", str(stderr.write.call_args_list))
+        self.assertIn("database/review/query-indexes.sql", str(stderr.write.call_args_list))
         self.assertIn("follow-indexes.sql", str(stderr.write.call_args_list))
         self.assertIn("analytics-indexes.sql", str(stderr.write.call_args_list))
         rows.remove("column\ttb_voucher\tvalid_days")

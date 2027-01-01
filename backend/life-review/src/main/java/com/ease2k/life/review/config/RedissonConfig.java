@@ -2,6 +2,9 @@ package com.ease2k.life.review.config;
 
 import java.util.Objects;
 import org.redisson.Redisson;
+import org.redisson.config.ConstantDelay;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;
 import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
@@ -14,6 +17,16 @@ import org.springframework.util.StringUtils;
  */
 @Configuration(proxyBeanMethods = false)
 public class RedissonConfig {
+
+    // 连接、命令、重试间隔均为毫秒，限制 Redis 故障时单次阻塞。
+    @Value("${review.redisson.connect-timeout-ms:1000}")
+    private int connectTimeout;
+    @Value("${review.redisson.timeout-ms:1000}")
+    private int timeout;
+    @Value("${review.redisson.retry-attempts:1}")
+    private int retryAttempts;
+    @Value("${review.redisson.retry-interval-ms:200}")
+    private int retryInterval;
 
     /**
      * 首次用锁时建立连接，应用关闭时释放客户端线程和连接池
@@ -30,6 +43,10 @@ public class RedissonConfig {
         var single = config.useSingleServer()
                 .setAddress(scheme + server.getHost() + ":" + server.getPort())
                 .setDatabase(server.getDatabase())
+                .setConnectTimeout(connectTimeout)
+                .setTimeout(timeout)
+                .setRetryAttempts(retryAttempts)
+                .setRetryDelay(new ConstantDelay(Duration.ofMillis(retryInterval)))
                 .setConnectionMinimumIdleSize(1)
                 .setConnectionPoolSize(8)
                 .setSubscriptionConnectionMinimumIdleSize(1);

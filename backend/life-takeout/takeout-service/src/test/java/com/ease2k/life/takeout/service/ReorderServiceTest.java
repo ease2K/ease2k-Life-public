@@ -11,6 +11,7 @@ import com.ease2k.life.takeout.mapper.OrderDetailMapper;
 import com.ease2k.life.takeout.mapper.ShoppingCartMapper;
 import com.ease2k.life.takeout.controller.user.ReorderController;
 import com.ease2k.life.takeout.handler.ReorderExceptionHandler;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -21,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -35,8 +35,9 @@ class ReorderServiceTest {
     private final ShoppingCartMapper carts = mock(ShoppingCartMapper.class);
     private final CheckoutMapper menu = mock(CheckoutMapper.class);
     private final OrderStock stock = mock(OrderStock.class);
+    private final DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
     private final ReorderService service = new ReorderService(orders, details, carts,
-            new OrderPricingService(menu), Optional.of(stock));
+            new OrderPricingService(menu), beans.getBeanProvider(OrderStock.class));
     private final ShoppingCart existing = ShoppingCart.builder().id(8L).dishId(1L).dishFlavor("辣").number(1).build();
 
     /**
@@ -44,6 +45,7 @@ class ReorderServiceTest {
      */
     @BeforeEach
     void setup() {
+        beans.registerSingleton("stock", stock);
         BaseContext.setCurrentId(7L);
         MerchantScope.bind(3L);
         when(orders.requireOrder(2L, 7L, false)).thenReturn(Orders.builder().status(Orders.COMPLETED).build());
@@ -99,6 +101,18 @@ class ReorderServiceTest {
                 && rows.getFirst().getId() == 8L && rows.getFirst().getNumber() == 3));
         verify(carts).insertBatch(argThat(rows -> rows.size() == 1 && "可乐".equals(rows.getFirst().getDishFlavor())));
         verify(carts, never()).DeleteByUserId(any());
+    }
+
+    /**
+     * 无库存组件时，独立外卖按菜单复购，绑定门店则不能假定库存充足。
+     */
+    @Test
+    void distinguishesStandaloneFromMissingShopStock() {
+        var standalone = new ReorderService(orders, details, carts, new OrderPricingService(menu),
+                new DefaultListableBeanFactory().getBeanProvider(OrderStock.class));
+        assertThat(standalone.preview(2L).getFirst().reason()).contains("确认库存");
+        MerchantScope.bind(null);
+        assertThat(standalone.preview(2L).getFirst().reason()).isNull();
     }
 
     /**

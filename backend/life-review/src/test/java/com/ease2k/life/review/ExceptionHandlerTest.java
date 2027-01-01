@@ -19,6 +19,14 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import com.ease2k.life.review.controller.VoucherController;
+import com.ease2k.life.review.service.VoucherService;
+import com.ease2k.life.review.dto.Result;
+import org.springframework.test.util.ReflectionTestUtils;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.util.Base64;
+import javax.imageio.ImageIO;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -51,9 +59,9 @@ class ExceptionHandlerTest {
         mvc.perform(post("/voucher-order/seckill/3"))
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.errorMsg").value(IdGenerationMessageConstant.UNAVAILABLE));
-        mvc.perform(get("/upload/blog/delete").param("name", "."))
+        mvc.perform(multipart("/upload/blog").file(new MockMultipartFile("file", "x.jpg", "image/jpeg", "<html>".getBytes())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.errorMsg").value("错误的文件名称"))
+                .andExpect(jsonPath("$.errorMsg").value("图片格式或尺寸不正确，请重新选择"))
                 .andExpect(result -> assertThat(result.getResolvedException()).isInstanceOf(FileUploadException.class));
         mvc.perform(post("/voucher-order/seckill/1"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(false))
@@ -65,7 +73,7 @@ class ExceptionHandlerTest {
     }
 
     /**
-     * 超限图片拒绝落盘，笔记删除接口不得指向头像目录
+     * 超限图片拒绝落盘，旧删除路由已下线
      * @param dir 独立上传目录
      * @throws Exception 模拟请求失败
      */
@@ -75,9 +83,71 @@ class ExceptionHandlerTest {
                 .setControllerAdvice(new FileUploadExceptionHandler()).build();
         mvc.perform(multipart("/upload/blog").file("file", new byte[300 * 1024 + 1]))
                 .andExpect(jsonPath("$.errorMsg").value("单张笔记图片不能超过 300 KB"));
-        mvc.perform(get("/upload/blog/delete").param("name", "/icons/1.jpg"))
-                .andExpect(jsonPath("$.errorMsg").value("错误的文件名称"));
+        mvc.perform(get("/upload/blog/delete")).andExpect(status().isNotFound());
         assertThat(dir).isEmptyDirectory();
+    }
+
+    /**
+     * 仅保留商铺查询，禁止经遗留入口发券。
+     * @throws Exception 模拟请求失败
+     */
+    @Test
+    void voucherRoutes() throws Exception {
+        var controller = new VoucherController();
+        var service = mock(VoucherService.class);
+        ReflectionTestUtils.setField(controller, "voucherService", service);
+        when(service.queryVoucherOfShop(1L)).thenReturn(Result.ok());
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        mvc.perform(post("/voucher")).andExpect(status().isNotFound());
+        mvc.perform(post("/voucher/seckill")).andExpect(status().isNotFound());
+        mvc.perform(get("/voucher/list/1")).andExpect(jsonPath("$.success").value(true));
+    }
+
+    /**
+     * 构造可完整解码的测试图片。
+     * @param format 图片格式
+     * @param width 宽度
+     * @param height 高度
+     * @return 图片内容
+     * @throws IOException 编码失败
+     */
+    private byte[] picture(String format, int width, int height) throws IOException {
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_BYTE_BINARY), format, out);
+        return out.toByteArray();
+    }
+
+    /**
+     * 错误文件名不影响格式判断，超宽、超像素和截断文件均拒绝。
+     * @param dir 独立上传目录
+     * @throws Exception 构造图片或读盘失败
+     */
+    @Test
+    void imageContents(@TempDir Path dir) throws Exception {
+        var controller = new UploadController(dir.toString());
+        byte[] webp = Base64.getDecoder().decode("UklGRiYAAABXRUJQVlA4IBoAAAAwAQCdASoBAAEAAgA0JaQAA3AA/u0GsUAAAA==");
+        for (String ext : new String[]{"jpg", "png", "webp"}) {
+            byte[] bytes = ext.equals("webp") ? webp : picture(ext, 2, 2);
+            var file = new MockMultipartFile("file", "fake.txt", "text/plain", bytes);
+            String path = (String) controller.uploadImage(file).getData();
+            assertThat(path).startsWith("/blogs/").endsWith("." + ext);
+            assertThat(dir.resolve(path.substring(1))).hasBinaryContent(bytes);
+        }
+        // 真实 1×1 无损图和带透明通道的扩展图，覆盖小端位域及多块跳转。
+        for (String encoded : new String[]{"UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAdQsYZ1rP+BiOh/AAA=",
+                "UklGRkIAAABXRUJQVlA4WAoAAAAQAAAAAAAAAAAAQUxQSAIAAAAAZFZQOCAaAAAAMAEAnQEqAQABAAIANCWkAANwAP7tBr54QAA="}) {
+            var file = new MockMultipartFile("file", Base64.getDecoder().decode(encoded));
+            assertThat((String) controller.uploadImage(file).getData()).endsWith(".webp");
+        }
+        byte[] oversized = webp.clone();
+        oversized[26] = 1;
+        oversized[27] = 16;
+        for (byte[] bytes : new byte[][]{oversized, picture("png", 4097, 1), picture("png", 4000, 3001),
+                java.util.Arrays.copyOf(webp, 30), java.util.Arrays.copyOf(picture("jpg", 2, 2), 100)}) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                    controller.uploadImage(new MockMultipartFile("file", bytes)))
+                    .isInstanceOf(FileUploadException.class).hasMessage("图片格式或尺寸不正确，请重新选择");
+        }
     }
 
     /**
@@ -90,7 +160,7 @@ class ExceptionHandlerTest {
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new UploadController(dir.toString()))
                 .setControllerAdvice(new GlobalExceptionHandler(), new FileUploadExceptionHandler()).build();
         IOException cause = new IOException();
-        MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", new byte[0]) {
+        MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", picture("png", 1, 1)) {
             /**
              * 模拟上传文件写入失败
              * @param dest 目标文件

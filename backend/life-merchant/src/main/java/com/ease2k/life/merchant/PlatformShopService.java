@@ -158,13 +158,16 @@ public class PlatformShopService {
                     long id = rs.getLong("id");
                     String service = states.getOrDefault(id, "NEW");
                     return new Row(id, rs.getString("name"), rs.getString("city"), rs.getString("address"),
-                            service, service.equals("ENABLED") ? operations.business(id) : null, null);
+                            service, null, null);
                 });
+        // 先关闭点评结果集，再批量访问 Redis 与外卖库，避免跨池持有连接。
+        var enabled = rows.stream().filter(row -> "ENABLED".equals(row.service())).map(Row::id).toList();
+        var business = operations.businesses(enabled);
         var identities = owners(rows.stream().map(Row::id).toList());
         return new PageData<>(total, rows.stream().map(row -> {
             Identity owner = identities.get(row.id());
-            return owner == null ? row : new Row(row.id(), row.name(), row.city(), row.address(), row.service(),
-                    row.business(), owner.username());
+            return new Row(row.id(), row.name(), row.city(), row.address(), row.service(),
+                    business.get(row.id()), owner == null ? null : owner.username());
         }).toList());
     }
 

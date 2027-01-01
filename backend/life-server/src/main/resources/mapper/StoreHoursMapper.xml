@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ease2k.life.server.mapper.StoreHoursMapper">
+    <!-- 同一门店可多次修改时段，以最大审计编号为准。 -->
+    <select id="latest" resultType="com.ease2k.life.server.mapper.StoreHoursMapper$Rule">
+        SELECT merchant_id AS shop, id AS version, detail
+        FROM life_audit WHERE id IN (
+            SELECT MAX(id) FROM life_audit WHERE action='STORE_RULES_V1' AND merchant_id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            GROUP BY merchant_id
+        )
+    </select>
+</mapper>

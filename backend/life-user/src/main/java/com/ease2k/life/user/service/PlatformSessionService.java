@@ -13,16 +13,97 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import java.util.List;
 import java.util.UUID;
 
 /**
  * 管理平台登录令牌，保持 Redis 中的用户摘要与续期规则兼容。
  */
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class PlatformSessionService {
     private final StringRedisTemplate stringRedisTemplate;
     private final UserMapper users;
+    // 仅占位者可回填，提交后删除版本键同时撤销尚在查库的旧读者资格。
+    private static final String BANNED = "BANNED";
+    private static final RedisScript<Long> PUBLISH = RedisScript.of("""
+            if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+            redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+            return 1
+            """, Long.class);
+
+    /**
+     * 版本缓存只为恢复令牌服务，封禁或不存在均不得续期。
+     * @param id 用户编号
+     * @return 当前有效版本，无权限时为空
+     */
+    private Long revision(long id) {
+        // 事务快照可能早于失效操作，不参与共享缓存回填。
+        if (TransactionSynchronizationManager.isActualTransactionActive()) return users.activeRevision(id);
+        String key = LoginKeys.USER_REVISION_KEY + id;
+        String owner;
+        boolean claimed;
+        try {
+            var values = stringRedisTemplate.opsForValue();
+            String cached = values.get(key);
+            if (BANNED.equals(cached)) return null;
+            if (cached != null && !cached.startsWith("loading:")) return Long.valueOf(cached);
+            owner = "loading:" + UUID.randomUUID();
+            claimed = cached == null && Boolean.TRUE.equals(values.setIfAbsent(key, owner, LoginKeys.USER_REVISION_TTL));
+        } catch (RuntimeException failure) {
+            log.warn("读取点评版本缓存失败，异常类型 {}", failure.getClass().getSimpleName());
+            return users.activeRevision(id);
+        }
+        Long revision = users.activeRevision(id);
+        if (!claimed) return revision;
+        try {
+            Long published = stringRedisTemplate.execute(PUBLISH, List.of(key), owner,
+                    revision == null ? BANNED : revision.toString(), Long.toString(LoginKeys.USER_REVISION_TTL.toSeconds()));
+            if (Long.valueOf(1).equals(published)) return revision;
+        } catch (RuntimeException failure) {
+            log.warn("回填点评版本失败，异常类型 {}", failure.getClass().getSimpleName());
+        }
+        // 查询期间可能发生封禁或改密，重新确认主库版本。
+        return users.activeRevision(id);
+    }
+
+    /**
+     * 只有写事务提交后才撤销缓存，回滚保留原版本。
+     * @param userId 变更账号编号
+     */
+    public void evictRevision(long userId) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                /**
+                 * 提交后其他连接才能读到新版本。
+                 */
+                @Override
+                public void afterCommit() {
+                    deleteRevision(userId);
+                }
+            });
+        } else {
+            deleteRevision(userId);
+        }
+    }
+
+    /**
+     * 删除失败不改变已提交的业务结果，依赖短有效期兜底。
+     * @param userId 用户编号
+     */
+    private void deleteRevision(long userId) {
+        try {
+            stringRedisTemplate.delete(LoginKeys.USER_REVISION_KEY + userId);
+        } catch (RuntimeException failure) {
+            log.warn("清理点评版本缓存失败，异常类型 {}", failure.getClass().getSimpleName());
+        }
+    }
 
     /**
      * 两种登录方式共用相同的令牌和用户摘要
@@ -54,8 +135,8 @@ public class PlatformSessionService {
         if (StrUtil.isNotBlank(json)) {
             var payload = JSONUtil.parseObj(json);
             UserDTO user = payload.toBean(UserDTO.class);
-            // 封禁、解封均递增版本。旧的点评令牌不再续期，不删除点餐会话依赖的父键。
-            if (user.getId() == null || !payload.getLong("reviewRevision", 0L).equals(users.activeRevision(user.getId()))) {
+            // 封禁、解封与改密均递增版本。旧的点评令牌不再续期，不删除点餐会话依赖的父键。
+            if (user.getId() == null || !payload.getLong("reviewRevision", 0L).equals(revision(user.getId()))) {
                 return;
             }
             // 按登录时的有效期续期，令牌已过期或注销时不恢复用户。

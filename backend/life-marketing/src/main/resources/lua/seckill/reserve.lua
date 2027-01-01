@@ -24,4 +24,6 @@ redis.call('EXPIREAT', KEYS[5], tonumber(finish) + BUYERS_RETENTION_SECONDS)
 -- 已购标记保留至活动结束后一天，与活动缓存同时过期。
 redis.call('EXPIREAT', buyers, tonumber(finish) + BUYERS_RETENTION_SECONDS)
 redis.call('SET', result, 'PENDING')
+-- 消费永久失败时也随活动清理受理结果。
+redis.call('EXPIREAT', result, tonumber(finish) + BUYERS_RETENTION_SECONDS)
 return 0

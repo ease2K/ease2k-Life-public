@@ -55,12 +55,48 @@ class CacheClientTest {
     }
 
     /**
+     * 模拟回源期间失锁，仍返回查询结果或透传原业务异常。
+     */
+    @Test
+    void lostLock() {
+        when(locks.getLock(anyString())).thenReturn(lock);
+        when(lock.tryLock()).thenReturn(true);
+        when(redis.opsForValue()).thenReturn(values);
+        var shop = new Shop();
+        assertThat(client.query(CachePolicy.SHOP, 1L, Shop.class, id -> shop)).isSameAs(shop);
+        var failure = new IllegalStateException();
+        assertThatThrownBy(() -> client.query(CachePolicy.SHOP, 1L, Shop.class, id -> {
+            throw failure;
+        })).isSameAs(failure);
+        verify(lock, never()).unlock();
+    }
+
+    /**
+     * 宽限期返回旧值，后台确认无需重建且已失锁时跳过释放。
+     */
+    @Test
+    void refreshLostLock() {
+        when(locks.getLock(anyString())).thenReturn(lock);
+        when(lock.tryLock()).thenReturn(true);
+        when(redis.execute(org.mockito.ArgumentMatchers.<org.springframework.data.redis.core.script.RedisScript<String>>any(),
+                anyList(), anyString())).thenReturn("1{\"id\":1}", "0{\"id\":2}");
+        try {
+            assertThat(client.query(CachePolicy.BLOG, 1L, Shop.class, id -> fail("无需重建")).getId()).isEqualTo(1L);
+            verify(lock, org.mockito.Mockito.timeout(3000)).isHeldByCurrentThread();
+            verify(lock, never()).unlock();
+        } finally {
+            client.shutdown();
+        }
+    }
+
+    /**
      * 模拟另一个请求在首次读取后已完成回填
      */
     @Test
     void doubleCheck() {
         when(locks.getLock("review:lock:cache:shop:1")).thenReturn(lock);
         when(redis.opsForValue()).thenReturn(values);
+        when(lock.isHeldByCurrentThread()).thenReturn(true);
         when(values.get("cache:shop:1")).thenReturn(null, "");
         when(lock.tryLock()).thenReturn(true);
         assertThat(client.query(CachePolicy.SHOP, 1L, Shop.class, id -> fail("不应查库"))).isNull();

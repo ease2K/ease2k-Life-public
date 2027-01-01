@@ -192,9 +192,9 @@ public class MerchantApplicationService {
             });
             return null;
         }
-        // 审批时重新读取归属，拒绝第三方以旧申请抢占已认证店铺。
+        // 审批时重新读取归属并核对申请人编号，拒绝第三方以旧申请抢占已认证店铺。
         var owner = platform.owners(List.of(shop)).get(shop);
-        if (owner != null && ((Number) row.get("applicant_id")).longValue() != -owner.account()) {
+        if (owner != null && ((Number) Objects.requireNonNull(row.get("applicant_id"))).longValue() != -owner.account()) {
             throw new OnboardingException(OWNER_ONLY);
         }
         Decision decision = owner == null ? input : new Decision(input.decision(), input.note(), owner.username());

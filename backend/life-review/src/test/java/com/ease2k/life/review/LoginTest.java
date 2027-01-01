@@ -92,6 +92,7 @@ class LoginTest {
     @MockitoBean UserInfoService infoService;
     @MockitoBean StringRedisTemplate redis;
     @MockitoBean JavaMailSender mail;
+    @Autowired PlatformSessionService sessions;
     @Autowired UserService service;
     @Autowired WebApplicationContext context;
 
@@ -110,6 +111,7 @@ class LoginTest {
         mvc = MockMvcBuilders.webAppContextSetup(context).build();
         values = mock();
         when(redis.opsForValue()).thenReturn(values);
+        when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(), anyList())).thenReturn(1L);
         form = new LoginFormDTO();
         form.setEmail(" Test@Example.com ");
         form.setCode("012345");
@@ -162,6 +164,57 @@ class LoginTest {
     }
 
     /**
+     * 模拟固定窗口边界，超限请求不触发查库或发信。
+     * @throws Exception 模拟请求失败
+     */
+    @Test
+    void limits() throws Exception {
+        when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(),
+                eq(List.of("login:email:ip-limit:127.0.0.1")))).thenReturn(16L);
+        mvc.perform(post("/user/code").param("email", EMAIL)).andExpect(status().isOk())
+                .andExpect(result -> assertThat(result.getResolvedException()).isInstanceOf(VerificationCodeException.class));
+        when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(),
+                eq(List.of("login:pwd:ip-limit:127.0.0.1")))).thenReturn(61L, 60L);
+        when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(),
+                eq(List.of("login:pwd:account-limit:" + EMAIL_DIGEST)))).thenReturn(9L, 8L);
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post("/user/login").contentType("application/json")
+                            .content("{\"email\":\"Test@example.com\",\"password\":\"Test-123\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.errorMsg").value("操作过于频繁，请稍后再试"));
+        }
+        verifyNoInteractions(mapper, mail);
+        form.setCode(null);
+        form.setPassword("Test-123");
+        assertThatThrownBy(() -> service.login(form, "127.0.0.1")).isInstanceOf(PasswordException.class);
+    }
+
+    /**
+     * 核对实际更新语句，模拟改密后主库版本变化，旧令牌不得恢复或续期。
+     * @throws Exception 映射方法不存在
+     */
+    @Test
+    void resetInvalidatesSession() throws Exception {
+        var sql = UserMapper.class.getMethod("updatePassword", String.class, String.class)
+                .getAnnotation(org.apache.ibatis.annotations.Update.class).value();
+        assertThat(String.join(" ", sql)).contains("review_revision = review_revision + 1");
+        when(redis.execute(ArgumentMatchers.<RedisScript<Long>>any(), anyList(), eq("012345"))).thenReturn(1L);
+        when(mapper.updatePassword(eq(EMAIL), anyString())).thenReturn(1);
+        when(mapper.idByEmail(EMAIL)).thenReturn(7L);
+        form.setPassword("Test-123");
+        assertThat(service.setPassword(form).getSuccess()).isTrue();
+        verify(mapper).updatePassword(eq(EMAIL), anyString());
+        verify(redis).delete("login:user:rev:7");
+        when(values.get(LOGIN_USER_KEY + "old")).thenReturn("{\"id\":7,\"reviewRevision\":1}");
+        when(mapper.activeRevision(7L)).thenReturn(2L);
+        UserHolder.removeUser();
+        sessions.restore("old");
+        verify(mapper).activeRevision(7L);
+        verify(redis, never()).expire(anyString(), any(Duration.class));
+        assertThat(UserHolder.getUser()).isNull();
+    }
+
+    /**
      * 发信失败时释放限频，允许用户立即重试
      */
     @Test
@@ -174,6 +227,8 @@ class LoginTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.errorMsg").value("验证码邮件发送失败，请稍后重试"));
         verify(redis).delete(limitKey);
+        verify(redis).execute(ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of("login:email:ip-limit:127.0.0.1")));
+        verify(redis, never()).delete(startsWith("login:email:ip-limit:"));
         verify(values, never()).set(anyString(), anyString(), any(Duration.class));
     }
 

@@ -3,6 +3,7 @@ package com.ease2k.life.review.service;
 import com.ease2k.life.review.constant.ReviewUserMessageConstant;
 import com.ease2k.life.review.exception.ReviewUserException;
 import com.ease2k.life.review.mapper.ReviewUserMapper;
+import com.ease2k.life.user.service.PlatformSessionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +18,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ReviewUserService {
     private final ReviewUserMapper mapper;
+    private final PlatformSessionService sessions;
 
     /**
      * 每页展示十人，多取一人判断是否可翻页。
@@ -59,6 +61,7 @@ public class ReviewUserService {
             throw new ReviewUserException(ReviewUserMessageConstant.STALE);
         }
         mapper.log(id, input.revision() + 1, input.banned(), actor, input.reason().strip());
+        sessions.evictRevision(id);
     }
 
     /**

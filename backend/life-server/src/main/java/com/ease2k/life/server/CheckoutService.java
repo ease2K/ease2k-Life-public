@@ -60,7 +60,7 @@ public class CheckoutService implements StoreCheckout {
      * @throws CouponException 券不可用或未达门槛
      * @throws CheckoutException 不符合门店配送规则
      */
-    @Transactional(transactionManager = "transactionManager")
+    @Transactional(transactionManager = "transactionManager", readOnly = true)
     public OrderQuoteVO preview(OrdersSubmitDTO request) {
         var address = request.getAddressBookId() == null ? null : addresses.getById(request.getAddressBookId());
         if (address == null) throw new OrderBusinessException(MessageConstant.ADDRESS_BOOK_IS_NULL);

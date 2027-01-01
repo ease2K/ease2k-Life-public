@@ -4,6 +4,7 @@ import com.ease2k.life.server.constant.AnalyticsMessageConstant;
 import com.ease2k.life.server.exception.AnalyticsException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -32,6 +33,10 @@ public class AnalyticsCacheService {
     private static final JsonMapper JSON = new JsonMapper();
     private static final TypeReference<Map<String, Object>> TYPE = new TypeReference<>() {};
     // 单键租约与缓存值互斥。租约到期后旧持有者不能覆盖后来者的结果。
+    // 覆盖慢查询，等待预算额外留两秒供接管。
+    private static final int LEASE_SECONDS = 6;
+    @Value("${life.analytics.block-ms:200}")
+    private long blockMs = 200;
     private static final String LEASE = "loading:";
     private static final DefaultRedisScript<Long> FINISH = new DefaultRedisScript<>("""
             if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
@@ -42,7 +47,7 @@ public class AnalyticsCacheService {
     // 每次租约只发送一个短期完成标记，不复制聚合数据，多个等待者可独立读取。
     private static final DefaultRedisScript<Long> SIGNAL = new DefaultRedisScript<>("""
             redis.call('XADD', KEYS[1], '*', 'done', '1')
-            return redis.call('EXPIRE', KEYS[1], 4)
+            return redis.call('EXPIRE', KEYS[1], 8)
             """, Long.class);
     // 交易用户去重持有买家集合，单独限流，给概览等请求保留回源机会。
     private final Semaphore buyers = new Semaphore(2);
@@ -104,27 +109,27 @@ public class AnalyticsCacheService {
      * @throws AnalyticsException 限流、等待超时或线程中断
      */
     private Map<String, Object> load(String key, int ttl, Semaphore permits, Supplier<Map<String, Object>> query) {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
         String token = null;
         while (true) {
             try {
                 String raw = redis.opsForValue().get(key);
                 if (raw == null) {
                     String candidate = LEASE + UUID.randomUUID();
-                    if (Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(key, candidate, Duration.ofSeconds(3)))) {
+                    if (Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(key, candidate, Duration.ofSeconds(LEASE_SECONDS)))) {
                         token = candidate;
                         break;
                     }
                 } else if (raw.startsWith(LEASE)) {
                     // 从流起点读，避免首次 GET 与阻塞读之间错过通知。超时再检查租约是否过期。
-                    redis.opsForStream().read(StreamReadOptions.empty().count(1).block(Duration.ofSeconds(3)),
+                    redis.opsForStream().read(StreamReadOptions.empty().count(1).block(Duration.ofMillis(Math.clamp(blockMs, 1, 200))),
                             StreamOffset.fromStart(PREFIX + raw));
                 } else {
                     var value = decode(raw);
                     if (value != null) return value;
                     // 比较原字节串后才替换损坏内容，不能误删并发请求刚写入的新值。
                     String candidate = LEASE + UUID.randomUUID();
-                    if (Long.valueOf(1).equals(redis.execute(FINISH, List.of(key), raw, candidate, "3"))) {
+                    if (Long.valueOf(1).equals(redis.execute(FINISH, List.of(key), raw, candidate, Integer.toString(LEASE_SECONDS)))) {
                         token = candidate;
                         break;
                     }

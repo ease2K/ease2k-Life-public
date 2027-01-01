@@ -10,6 +10,7 @@ import com.ease2k.life.takeout.exception.ReorderException;
 import com.ease2k.life.takeout.mapper.OrderDetailMapper;
 import com.ease2k.life.takeout.mapper.ShoppingCartMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,7 +33,7 @@ public class ReorderService {
     private final OrderDetailMapper details;
     private final ShoppingCartMapper carts;
     private final OrderPricingService pricing;
-    private final Optional<OrderStock> stock;
+    private final ObjectProvider<OrderStock> stock;
 
     /**
      * 一条历史明细的复购结果。
@@ -125,7 +126,8 @@ public class ReorderService {
         var menu = pricing.loadMenu(items);
         Long shop = MerchantScope.current();
         // 独立外卖没有平台库存表。联合部署缺少库存数据时不可按不限量处理。
-        Map<String, Long> available = shop == null ? Map.of() : stock.map(s -> s.available(shop)).orElse(Map.of());
+        Map<String, Long> available = shop == null ? Map.of() : Optional.ofNullable(stock.getIfAvailable())
+                .map(s -> s.available(shop)).orElse(Map.of());
         var demand = new HashMap<String, Long>();
         var counts = new HashMap<Selection, Long>();
         var first = new HashMap<Selection, ShoppingCart>();
