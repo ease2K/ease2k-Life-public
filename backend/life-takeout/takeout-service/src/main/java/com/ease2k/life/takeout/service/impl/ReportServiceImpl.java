@@ -25,6 +25,9 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +51,23 @@ public class ReportServiceImpl implements ReportService {
     private final UserMapper userMapper;
 
     private final OrderDetailMapper orderDetailMapper;
+    private final PlatformTransactionManager transactionManager;
+
+    /**
+     * 一致性快照仅包含导出所需数据，不携带数据库资源。
+     * @param days 每日订单
+     * @param users 每日用户
+     * @param sales 销量排行
+     */
+    private record Snapshot(List<DailyOrder> days, List<UserDay> users, List<GoodsSalesDTO> sales) {}
+
+    /**
+     * 事务结束后才分配工作簿，避免生成文件期间占用外卖连接。
+     * @return 空白 Excel 工作簿
+     */
+    Workbook createWorkbook() {
+        return new XSSFWorkbook();
+    }
 
     /**
      * 按自然日补齐无订单日期，接口和 Excel 共享同一份数值结果。
@@ -179,20 +199,24 @@ public class ReportServiceImpl implements ReportService {
 
     /**
      * 导出报表为 Excel 文件，分别生成运营汇总、每日明细和销量前十工作表。
-     * @param begin
-     * @param end
-     * @return
-     * @throws IOException
+     * @param begin 开始日期
+     * @param end 结束日期
+     * @return 工作簿字节
+     * @throws IOException 文件写入失败
      */
     @Override
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public byte[] exportReport(LocalDate begin, LocalDate end) throws IOException {
-        // 两份日序列都按相同起止日期补零，按下标对应；导出不经过接口字符串。
-        List<DailyOrder> days = dailyOrders(begin, end);
-        List<UserDay> users = dailyUsers(begin, end);
-        List<GoodsSalesDTO> sales = salesTop10(begin, end);
+        // 用户基数与每日增量需要两次查询，与订单、销量共享同一只读快照。
+        var transaction = new TransactionTemplate(transactionManager);
+        transaction.setReadOnly(true);
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        var snapshot = java.util.Objects.requireNonNull(transaction.execute(status ->
+                new Snapshot(dailyOrders(begin, end), dailyUsers(begin, end), salesTop10(begin, end))));
+        var days = snapshot.days();
+        var users = snapshot.users();
+        var sales = snapshot.sales();
 
-        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+        try (Workbook workbook = createWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             CellStyle header = workbook.createCellStyle();
             header.setFillForegroundColor(IndexedColors.DARK_BLUE.getIndex());
             header.setFillPattern(FillPatternType.SOLID_FOREGROUND);

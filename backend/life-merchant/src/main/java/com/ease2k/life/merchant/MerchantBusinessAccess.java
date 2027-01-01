@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 
 import static com.ease2k.life.merchant.constant.MerchantRegistrationMessageConstant.UNAVAILABLE;
 
@@ -69,7 +70,8 @@ public class MerchantBusinessAccess {
                 FOR UPDATE
                 """, Long.class, owner.shop(), owner.principal(), operations.ownerMask());
         if (ids.isEmpty()) throw new MerchantRegistrationException(UNAVAILABLE);
-        long id = ids.getFirst();
+        // 仅使用已锁定岗位的主键签发经营令牌。
+        long id = Objects.requireNonNull(ids.getFirst());
         return new Grant(id, login.succeeded(id, ip));
     }
 

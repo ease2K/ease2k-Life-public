@@ -19,11 +19,19 @@ public interface UserMapper extends BaseMapper<User> {
     Long activeRevision(long id);
 
     /**
-     * 只更新已验证邮箱的密码摘要，不覆盖头像等个人资料
+     * 改密更新已持有账号行锁，在同一事务内确定待失效的版本键。
+     * @param email 已验证的邮箱
+     * @return 用户编号
+     */
+    @Select("SELECT id FROM tb_user WHERE email = #{email}")
+    long idByEmail(@Param("email") String email);
+
+    /**
+     * 更新密码时原子递增点评版本，禁止旧会话续期
      * @param email 已验证的邮箱
      * @param hash 新密码摘要
      * @return 受影响的行数
      */
-    @Update("UPDATE tb_user SET password = #{hash} WHERE email = #{email}")
+    @Update("UPDATE tb_user SET password = #{hash}, review_revision = review_revision + 1 WHERE email = #{email}")
     int updatePassword(@Param("email") String email, @Param("hash") String hash);
 }

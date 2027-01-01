@@ -146,8 +146,12 @@ public class SeckillConsumer {
                 String state = persist(order);
                 queue.finish(user, voucher, id, state, message.getId().getValue());
             } finally {
-                // 解锁脚本校验客户端和线程归属，避免误删其他消费者的锁。
-                lock.unlock();
+                // 续期中断或检查后失锁时不干扰原有消费结果与异常。
+                try {
+                    if (lock.isHeldByCurrentThread()) lock.unlock();
+                } catch (IllegalMonitorStateException lost) {
+                    log.warn("秒杀消费锁已失效");
+                }
             }
         } catch (RuntimeException e) {
             log.error("处理秒杀消息 {} 异常，未确认的消息将自动重试", message.getId(), e);

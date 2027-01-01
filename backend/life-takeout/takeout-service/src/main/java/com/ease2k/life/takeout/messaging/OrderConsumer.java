@@ -1,6 +1,7 @@
 package com.ease2k.life.takeout.messaging;
 
 import com.ease2k.life.takeout.entity.Orders;
+import com.ease2k.life.takeout.service.OrderStock;
 import com.ease2k.life.takeout.mapper.OrderMapper;
 import com.ease2k.life.takeout.message.MessageEnvelope;
 import com.ease2k.life.takeout.websocket.OrderNotice;
@@ -25,6 +26,7 @@ class OrderConsumer implements ChannelAwareMessageListener {
     private final OrderMapper orders;
     private final WebSocketServer sockets;
     private final OrderEventService orderEvents;
+    private final OrderStock stock;
 
     /**
      * 每次消费独立提交，确认失败交由 Broker 重投，避免在已提交后再次执行业务。
@@ -62,6 +64,8 @@ class OrderConsumer implements ChannelAwareMessageListener {
 
     /**
      * 延迟消息死信转发后路由变为 check，消息体仍保留原来的 delay 类型。
+     * @param route 实际路由
+     * @param event 已恢复门店的订单消息
      */
     private void process(String route, MessageEnvelope event) {
         String type = CHECK.equals(route) ? DELAY : route;
@@ -71,6 +75,13 @@ class OrderConsumer implements ChannelAwareMessageListener {
         long id = Long.parseLong(event.aggregateId());
         if (CHECK.equals(route)) {
             LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Shanghai"));
+            // 与补偿扫描保持订单行在前、库存行在后的锁序，重复投递不再回补。
+            if (stock != null) {
+                var row = orders.findByIdForUpdate(id);
+                if (row == null || !Orders.PENDING_PAYMENT.equals(row.getStatus())
+                        || !Orders.UN_PAID.equals(row.getPayStatus())) return;
+                stock.lockForReturn(id);
+            }
             // 仅条件更新成功的一方写入取消事件。
             if (orders.cancelUnpaidOrder(id, now.minus(PAYMENT_WINDOW), now) == 1 && orderEvents.enabled()) {
                 orderEvents.record(orders.findById(id), "ORDER_CANCELLED", Orders.PENDING_PAYMENT, now);

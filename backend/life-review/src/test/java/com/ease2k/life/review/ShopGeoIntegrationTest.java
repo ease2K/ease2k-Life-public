@@ -105,7 +105,8 @@ class ShopGeoIntegrationTest {
         String version = redis.opsForValue().get(active);
         String index = SHOP_GEO_KEY + version + ":武汉:0";
         String path = "/shop/of/type?typeId=0&city=武汉&x=114.292510&y=30.582340&radius=5000";
-        var second = mapper.nearby(0, "武汉", 114.292510, 30.582340, 5000, 5, 5);
+        var second = mapper.nearby(0, "武汉", 114.292510, 30.582340, 5000, 5, 5,
+                ShopMapper.Bounds.around(114.292510, 30.582340, 5000));
         // 非规范编号与真实的 1 号店指向同一行，跳过前五个成员后仍会挤占分页位置。
         try {
             redis.opsForGeo().add(index, new Point(114.292510, 30.582340), "01");

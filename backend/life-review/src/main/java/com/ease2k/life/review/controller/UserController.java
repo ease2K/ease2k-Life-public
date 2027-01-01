@@ -1,5 +1,6 @@
 package com.ease2k.life.review.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import com.ease2k.life.user.dto.LoginFormDTO;
 import com.ease2k.life.review.dto.Result;
 import com.ease2k.life.user.entity.UserInfo;
@@ -42,25 +43,27 @@ public class UserController {
     /**
      * 发送邮箱验证码
      * @param email 收件邮箱
+     * @param request 用于读取容器解析的来源地址
      * @return 发送结果
      */
     @PostMapping("code")
     @Operation(summary = "发送邮箱验证码", description = "向指定邮箱发送验证码，同一邮箱每分钟最多发送一次")
-    public Result sendCode(@RequestParam("email") String email) {
+    public Result sendCode(@RequestParam("email") String email, HttpServletRequest request) {
         log.debug("发送邮箱验证码");
-        return userService.sendCode(email);
+        return userService.sendCode(email, request.getRemoteAddr());
     }
 
     /**
      * 用户登录
      * @param loginForm 邮箱及验证码或密码
+     * @param request 用于读取容器解析的来源地址
      * @return 登录结果
      */
     @PostMapping("/login")
     @Operation(summary = "用户登录", description = "使用邮箱和验证码或密码登录，首次验证码登录可自动注册")
-    public Result login(@RequestBody LoginFormDTO loginForm){
+    public Result login(@RequestBody LoginFormDTO loginForm, HttpServletRequest request){
         log.debug("用户登录");
-        return userService.login(loginForm);
+        return userService.login(loginForm, request.getRemoteAddr());
     }
 
     /**

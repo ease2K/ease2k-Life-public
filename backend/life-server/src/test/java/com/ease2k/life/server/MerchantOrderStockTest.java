@@ -21,6 +21,33 @@ class MerchantOrderStockTest {
             + "WHERE merchant_id=? AND kind=? AND product_id IN (?,?) ORDER BY product_id FOR UPDATE";
 
     /**
+     * 多店乱序预扣按门店、菜品和套餐、商品编号统一锁定，超过百件拆批。
+     */
+    @Test
+    void locksReturnsInOrder() {
+        String sql = "SELECT DISTINCT merchant_id, kind, product_id FROM life_reservation WHERE order_id IN (?,?)";
+        var rows = new java.util.ArrayList<Map<String, Object>>();
+        rows.add(Map.of("merchant_id", 3L, "kind", "dish", "product_id", 5L));
+        rows.add(Map.of("merchant_id", 2L, "kind", "setmeal", "product_id", 1L));
+        for (long id = 101; id >= 1; id--) {
+            rows.add(Map.of("merchant_id", 2L, "kind", "dish", "product_id", id));
+        }
+        when(db.queryForList(sql, 7L, 8L)).thenReturn(rows);
+        stock.lockForReturn(List.of(7L, 8L));
+        var sequence = inOrder(db);
+        sequence.verify(db).queryForList(sql, 7L, 8L);
+        String single = PAIR.replace(",available", "").replace("?,?", "?");
+        String full = single.replace("(?)", "(" + String.join(",", java.util.Collections.nCopies(100, "?")) + ")");
+        var args = new java.util.ArrayList<Object>(List.of(2L, "dish"));
+        args.addAll(java.util.stream.LongStream.rangeClosed(1, 100).boxed().toList());
+        sequence.verify(db).queryForList(full, args.toArray());
+        sequence.verify(db).queryForList(single, 2L, "dish", 101L);
+        sequence.verify(db).queryForList(single, 2L, "setmeal", 1L);
+        sequence.verify(db).queryForList(single, 3L, "dish", 5L);
+        verifyNoMoreInteractions(db);
+    }
+
+    /**
      * 购物袋逆序且同款有两种口味，库存恰好满足时每种商品只锁一次。
      */
     @Test

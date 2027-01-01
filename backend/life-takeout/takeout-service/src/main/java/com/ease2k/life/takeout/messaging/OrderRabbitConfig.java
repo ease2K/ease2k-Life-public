@@ -1,6 +1,8 @@
 package com.ease2k.life.takeout.messaging;
 
 import com.ease2k.life.takeout.mapper.OrderMapper;
+import com.ease2k.life.takeout.service.OrderStock;
+import org.springframework.beans.factory.ObjectProvider;
 import com.ease2k.life.takeout.websocket.WebSocketServer;
 import org.springframework.amqp.core.*;
 import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
@@ -74,13 +76,14 @@ public class OrderRabbitConfig {
      * @param sockets 商户通知连接
      * @param events 订单事件服务
      * @param routing 当前应用的消息路由
+     * @param stock 联合部署的库存服务
      * @return 独立消费容器
      */
     @Bean
     SimpleMessageListenerContainer orderTimeoutListener(CachingConnectionFactory factory, OutboxService outbox,
                                                          OrderMapper orders, WebSocketServer sockets, OrderEventService events,
-                                                         OrderRouting routing) {
-        return listener(factory, routing.name(TIMEOUT), new OrderConsumer(outbox, orders, sockets, events));
+                                                         OrderRouting routing, ObjectProvider<OrderStock> stock) {
+        return listener(factory, routing.name(TIMEOUT), new OrderConsumer(outbox, orders, sockets, events, stock.getIfAvailable()));
     }
 
     /**
@@ -91,13 +94,14 @@ public class OrderRabbitConfig {
      * @param sockets 商户通知连接
      * @param events 订单事件服务
      * @param routing 当前应用的消息路由
+     * @param stock 联合部署的库存服务
      * @return 独立消费容器
      */
     @Bean
     SimpleMessageListenerContainer orderNoticeListener(CachingConnectionFactory factory, OutboxService outbox,
                                                         OrderMapper orders, WebSocketServer sockets, OrderEventService events,
-                                                         OrderRouting routing) {
-        return listener(factory, routing.name(NOTICES), new OrderConsumer(outbox, orders, sockets, events));
+                                                         OrderRouting routing, ObjectProvider<OrderStock> stock) {
+        return listener(factory, routing.name(NOTICES), new OrderConsumer(outbox, orders, sockets, events, stock.getIfAvailable()));
     }
 
     /**

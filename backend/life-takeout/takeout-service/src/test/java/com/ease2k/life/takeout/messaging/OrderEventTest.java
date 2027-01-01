@@ -12,6 +12,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
+import com.ease2k.life.takeout.service.OrderStock;
+import com.ease2k.life.takeout.mapper.OrderMapper;
+import org.springframework.test.util.ReflectionTestUtils;
+import java.util.List;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -75,6 +79,85 @@ class OrderEventTest {
     }
 
     /**
+     * 管理端和 Rabbit 超时消费都先锁订单，再锁库存，最后触发回补。
+     */
+    @Test
+    void adminAndDelayedCancellation() {
+        var stock = mock(OrderStock.class);
+        var orders = mock(OrderMapper.class);
+        var events = mock(OrderEventService.class);
+        var service = new OrderServiceImpl(orders, null, null, null, null, events, null, null, queries, null);
+        ReflectionTestUtils.setField(service, "stock", stock);
+        var row = Orders.builder().id(8L).status(Orders.PENDING_PAYMENT).payStatus(Orders.UN_PAID).build();
+        when(orders.findByIdForUpdate(8L)).thenReturn(row);
+        service.adminCancelOrder(8L, "缺货");
+        var sequence = inOrder(orders, stock);
+        sequence.verify(orders).findByIdForUpdate(8L);
+        sequence.verify(stock).lockForReturn(8L);
+        sequence.verify(orders).updateAdminCancellation(row);
+
+        var consumer = new OrderConsumer(null, orders, null, events, stock);
+        when(orders.findByIdForUpdate(9L)).thenReturn(Orders.builder().id(9L)
+                .status(Orders.PENDING_PAYMENT).payStatus(Orders.UN_PAID).build());
+        var event = new MessageEnvelope("a", "b", OrderMessages.DELAY, "ORDER", "9", 0, 1,
+                java.time.Instant.now(), java.util.Map.of());
+        ReflectionTestUtils.invokeMethod(consumer, "process", OrderMessages.CHECK, event);
+        sequence.verify(orders).findByIdForUpdate(9L);
+        sequence.verify(stock).lockForReturn(9L);
+        sequence.verify(orders).cancelUnpaidOrder(eq(9L), any(), any());
+    }
+
+    /**
+     * 事件开关不影响预锁范围，批内所有库存均在第一笔更新前锁定。
+     */
+    @Test
+    void timeoutCancellation() {
+        for (boolean enabled : List.of(true, false)) {
+            var stock = mock(OrderStock.class);
+            var orders = mock(OrderMapper.class);
+            var events = mock(OrderEventService.class);
+            when(events.enabled()).thenReturn(enabled);
+            var service = new OrderServiceImpl(orders, null, null, null, null, events, null, null, queries, null);
+            ReflectionTestUtils.setField(service, "stock", stock);
+            when(orders.findOverdueUnpaidOrders(any(), eq(100))).thenReturn(List.of(
+                    Orders.builder().id(5L).build(), Orders.builder().id(6L).build()));
+            when(orders.cancelUnpaidOrder(anyLong(), any(), any())).thenReturn(1);
+            assertEquals(2, service.cancelOverdueUnpaidOrders());
+            var sequence = inOrder(orders, stock);
+            sequence.verify(orders).findOverdueUnpaidOrders(any(), eq(100));
+            sequence.verify(stock).lockForReturn(List.of(5L, 6L));
+            sequence.verify(orders).cancelUnpaidOrder(eq(5L), any(), any());
+            sequence.verify(orders).cancelUnpaidOrder(eq(6L), any(), any());
+            verify(orders, never()).cancelUnpaidOrders(any(), any());
+            verify(events, times(enabled ? 2 : 0)).record(any(), eq("ORDER_CANCELLED"), any(), any());
+        }
+    }
+
+    /**
+     * 再来一单即使运行于 UTC JVM 也应按上海时间记录购物袋创建时间。
+     */
+    @Test
+    void repeatInBusinessZone() {
+        var details = mock(com.ease2k.life.takeout.mapper.OrderDetailMapper.class);
+        var carts = mock(com.ease2k.life.takeout.mapper.ShoppingCartMapper.class);
+        var pricing = mock(com.ease2k.life.takeout.service.OrderPricingService.class);
+        var service = new OrderServiceImpl(null, details, null, carts, null, null, null, pricing, queries, null);
+        when(queries.requireOrder(8L, 7L, false)).thenReturn(Orders.builder().id(8L).build());
+        when(details.listByOrderIds(List.of(8L))).thenReturn(List.of(new com.ease2k.life.takeout.entity.OrderDetail()));
+        var zone = java.time.ZoneId.of("Asia/Shanghai");
+        var before = LocalDateTime.now(zone);
+        BaseContext.setCurrentId(7L);
+        try {
+            service.repeatOrder(8L);
+            var after = LocalDateTime.now(zone);
+            verify(carts).insertBatch(argThat(items -> !items.getFirst().getCreateTime().isBefore(before)
+                    && !items.getFirst().getCreateTime().isAfter(after)));
+        } finally {
+            BaseContext.removeCurrentId();
+        }
+    }
+
+    /**
      * 顾客退款后重复取消只记录一次，保留原订单状态。
      */
     @Test
@@ -82,12 +165,18 @@ class OrderEventTest {
         var events = mock(OrderEventService.class);
         var orders = mock(com.ease2k.life.takeout.mapper.OrderMapper.class);
         var service = new OrderServiceImpl(orders, null, null, null, null, events, null, null, queries, null);
+        var stock = mock(OrderStock.class);
+        ReflectionTestUtils.setField(service, "stock", stock);
         var row = Orders.builder().id(8L).status(2).payStatus(1).payMethod(Orders.SIMULATED_PAYMENT).build();
         when(queries.requireOrder(8L, 7L, true)).thenReturn(row);
         BaseContext.setCurrentId(7L);
         try {
             service.cancelOrder(8L);
             service.cancelOrder(8L);
+            var sequence = inOrder(orders, stock);
+            sequence.verify(stock).lockForReturn(8L);
+            sequence.verify(orders).updateCancellation(row);
+            verifyNoMoreInteractions(stock);
             assertEquals(Orders.REFUND, row.getPayStatus());
             verify(events).record(row, "ORDER_CANCELLED", Orders.TO_BE_CONFIRMED, row.getCancelTime());
         } finally {

@@ -335,9 +335,11 @@ def main():
 
         # 普通集成测试使用最新结构。压测先导入相同数据，再模拟已有库升级。
         def apply_indexes():
-            for name, folder in (("review_sale_test", "review"), ("p3_test", "life")):
-                with (ROOT / "database" / folder / "analytics-indexes.sql").open("rb") as source:
-                    subprocess.run(client + [name], stdin=source, check=True)
+            for name, folder, extra in (("review_sale_test", "review", "query-indexes.sql"),
+                                        ("p3_test", "life", "refund-appeal-index.sql")):
+                for script in ("analytics-indexes.sql", extra):
+                    with (ROOT / "database" / folder / script).open("rb") as source:
+                        subprocess.run(client + [name], stdin=source, check=True)
 
         if not args.analytics_load:
             apply_indexes()

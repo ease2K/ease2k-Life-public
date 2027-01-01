@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -37,6 +38,51 @@ public class MerchantOrderStock implements OrderStock {
             result.put(row.getString(1) + row.getLong(2), row.getLong(3));
         }, shop);
         return result;
+    }
+
+    /**
+     * 单笔取消与补偿共用回补锁序，调用方必须持有订单行锁。
+     * @param orderId 订单编号
+     */
+    @Override
+    @Transactional(transactionManager = "transactionManager", propagation = Propagation.MANDATORY)
+    public void lockForReturn(long orderId) {
+        lockForReturn(List.of(orderId));
+    }
+
+    /**
+     * 在 life_return 触发前按门店、菜品先于套餐、商品编号升序锁住实际预扣行。
+     * @param orderIds 当前事务已锁定的订单编号
+     */
+    @Override
+    @Transactional(transactionManager = "transactionManager", propagation = Propagation.MANDATORY)
+    public void lockForReturn(List<Long> orderIds) {
+        if (orderIds.isEmpty()) return;
+        var groups = new TreeMap<Long, TreeMap<String, TreeSet<Long>>>();
+        String sql = "SELECT DISTINCT merchant_id, kind, product_id FROM life_reservation WHERE order_id IN ("
+                + String.join(",", Collections.nCopies(orderIds.size(), "?")) + ")";
+        for (var row : db.queryForList(sql, orderIds.toArray())) {
+            // 门店和商品编号共同确定回补锁的范围，缺失时中止事务。
+            long shop = ((Number) Objects.requireNonNull(row.get("merchant_id"))).longValue();
+            String kind = (String) row.get("kind");
+            long product = ((Number) Objects.requireNonNull(row.get("product_id"))).longValue();
+            groups.computeIfAbsent(shop, ignored -> new TreeMap<>())
+                    .computeIfAbsent(kind, ignored -> new TreeSet<>()).add(product);
+        }
+        groups.forEach((shop, kinds) -> kinds.forEach((kind, products) -> {
+            var ids = new ArrayList<>(products);
+            for (int start = 0; start < ids.size(); start += LOCK_BATCH_SIZE) {
+                var batch = ids.subList(start, Math.min(start + LOCK_BATCH_SIZE, ids.size()));
+                var args = new ArrayList<Object>(batch.size() + 2);
+                args.add(shop);
+                args.add(kind);
+                args.addAll(batch);
+                db.queryForList("SELECT product_id FROM life_stock FORCE INDEX (PRIMARY) "
+                        + "WHERE merchant_id=? AND kind=? AND product_id IN ("
+                        + String.join(",", Collections.nCopies(batch.size(), "?"))
+                        + ") ORDER BY product_id FOR UPDATE", args.toArray());
+            }
+        }));
     }
 
     /**

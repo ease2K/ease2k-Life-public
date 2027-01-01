@@ -9,6 +9,20 @@ import java.util.Map;
  */
 public interface OrderStock {
     /**
+     * 在取消状态写入前锁定预扣商品，独立版无需回补。
+     * @param orderId 已锁定的订单
+     */
+    default void lockForReturn(long orderId) {}
+
+    /**
+     * 批量取消时允许实现按全批商品统一排序。
+     * @param orderIds 已锁定的订单
+     */
+    default void lockForReturn(List<Long> orderIds) {
+        orderIds.forEach(this::lockForReturn);
+    }
+
+    /**
      * 复购时只读门店库存，不预占商品。
      * @param shop 当前门店
      * @return 类型与编号拼接为键的剩余份数，-1 表示不限量

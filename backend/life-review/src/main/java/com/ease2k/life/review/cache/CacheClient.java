@@ -112,7 +112,7 @@ public class CacheClient implements ShopCache {
                         String json = redis.opsForValue().get(key);
                         return json == null ? loadAndPublish(policy, id, loader, lock) : decode(json, type);
                     } finally {
-                        lock.unlock();
+                        release(lock);
                     }
                 }
                 // 其他实例持锁时保留本地占位，避免同一批请求轮流竞争远端锁。
@@ -158,7 +158,7 @@ public class CacheClient implements ShopCache {
                             loadAndPublish(policy, id, loader, lock);
                         }
                     } finally {
-                        lock.unlock();
+                        release(lock);
                     }
                 } catch (RuntimeException e) {
                     log.warn("缓存异步重建失败，业务类型 {}", policy, e);
@@ -193,6 +193,18 @@ public class CacheClient implements ShopCache {
         redis.execute(FINISH, List.of(tokenKey, policy.key(id)), token,
                 value == null ? "" : JSONUtil.toJsonStr(value), Long.toString(ttl.toMillis()));
         return value;
+    }
+
+    /**
+     * 看门狗续期失败时跳过释放，检查与解锁之间也可能丢失所有权。
+     * @param lock 本次重建使用的锁
+     */
+    private void release(RLock lock) {
+        try {
+            if (lock.isHeldByCurrentThread()) lock.unlock();
+        } catch (IllegalMonitorStateException lost) {
+            log.warn("缓存重建锁已失效");
+        }
     }
 
     /**

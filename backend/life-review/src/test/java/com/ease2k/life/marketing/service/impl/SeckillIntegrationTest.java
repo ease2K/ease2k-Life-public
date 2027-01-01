@@ -203,6 +203,8 @@ class SeckillIntegrationTest {
         UserHolder.saveUser(user);
         String id = (String) orders.seckill(v).getData();
         assertThat(queue.state(v, Long.valueOf(id))).isEqualTo("PENDING");
+        // 消费前已有截止时间，活动剩余约五分钟，额外保留一天。
+        assertThat(redis.getExpire("review:{seckill}:result:" + v + ":" + id)).isBetween(86400L, 86701L);
         assertThatThrownBy(() -> orders.seckill(v)).hasMessage(DUPLICATE);
         var message = readOne("test");
         worker.consume(message);

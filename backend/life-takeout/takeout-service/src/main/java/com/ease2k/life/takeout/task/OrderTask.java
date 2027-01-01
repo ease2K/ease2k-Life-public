@@ -42,7 +42,16 @@ public class OrderTask {
     @Scheduled(cron = "*/30 * * * * ?", zone = "Asia/Shanghai")
     public void processTimeoutOrder() {
         // 补偿延迟任务遗漏，启用 Kafka 时逐笔记录取消事件。
-        runForShops(orderService::cancelOverdueUnpaidOrders);
+        // 每批通过事务代理重新进入，释放上一批库存锁后再锁下一批订单。
+        runForShops(() -> {
+            int total = 0;
+            int count;
+            do {
+                count = orderService.cancelOverdueUnpaidOrders();
+                total += count;
+            } while (count == OrderService.TIMEOUT_BATCH_SIZE);
+            return total;
+        });
     }
 
     /**

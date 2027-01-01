@@ -64,7 +64,7 @@ public class StoreSettings {
      * @param detail 完整规则
      * @return 该版本规则
      */
-    private StoreRules decode(long version, String detail) {
+    static StoreRules decode(long version, String detail) {
         var fields = detail.split("[|]", -1);
         var rules = new StoreRules(version, Integer.valueOf(fields[0]), Integer.valueOf(fields[1]),
                 Integer.valueOf(fields[2]), fields[3], fields[4], fields[5]);

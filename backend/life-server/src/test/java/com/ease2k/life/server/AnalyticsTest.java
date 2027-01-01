@@ -8,6 +8,10 @@ import org.junit.jupiter.api.Test;
 import com.ease2k.life.server.analytics.AnalyticsCacheService;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import java.util.Map;
+import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.StreamOperations;
+import org.springframework.data.redis.connection.stream.StreamReadOptions;
+import org.springframework.data.redis.connection.stream.StreamOffset;
 import static org.mockito.Mockito.*;
 
 import java.math.BigDecimal;
@@ -37,6 +41,23 @@ class AnalyticsTest {
         assertThat(AnalyticsRange.percent(1, 0)).isNull();
         assertThat(AnalyticsRange.percent(1, 3)).isEqualByComparingTo("33.33");
         assertThat(AnalyticsRange.fen(new BigDecimal("0.29"))).isEqualTo(29);
+    }
+
+    /**
+     * 跨实例等待两次后读到结果，短阻塞不能触发数据库回源。
+     */
+    @Test
+    void waitsForLease() {
+        var redis = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> values = mock();
+        StreamOperations<String, Object, Object> stream = mock();
+        when(redis.opsForValue()).thenReturn(values);
+        when(redis.opsForStream()).thenReturn(stream);
+        when(values.get(anyString())).thenReturn("loading:a", "loading:a", "{\"reports\":3}");
+        var result = new AnalyticsCacheService(redis).get("todos", null, () -> fail("不应回源"));
+        assertThat(result).containsEntry("reports", 3);
+        verify(stream, times(2)).read(argThat((StreamReadOptions options) ->
+                options.getBlock() > 0 && options.getBlock() <= 200), any(StreamOffset.class));
     }
 
     /**

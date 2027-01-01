@@ -34,6 +34,7 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -65,6 +66,24 @@ public class AuthService {
     private static final ClassPathResource CODE_TEMPLATE =
             new ClassPathResource("templates/email/verification-code.html");
 
+    // 仅窗口内首次请求设置过期时间，后续尝试不会延长封锁。
+    private static final RedisScript<Long> ATTEMPTS = RedisScript.of("""
+            local n = redis.call('INCR', KEYS[1])
+            if n == 1 then redis.call('EXPIRE', KEYS[1], 60) end
+            return n
+            """, Long.class);
+
+    /**
+     * 按一分钟固定窗口计数，未取得计数时拒绝请求。
+     * @param key 限流维度键
+     * @param limit 窗口内允许的请求数
+     * @return 是否拒绝
+     */
+    private boolean exceeded(String key, int limit) {
+        Long count = stringRedisTemplate.execute(ATTEMPTS, List.of(key));
+        return count == null || count > limit;
+    }
+
     // 比较和删除在 Redis 中一次完成，输错时保留验证码，并发提交时仅一次成功。
     private static final RedisScript<Long> CONSUME_CODE =
             RedisScript.of(new ClassPathResource("lua/login/consume-code.lua"), Long.class);
@@ -91,6 +110,16 @@ public class AuthService {
      * @param email 收件邮箱
      */
     public void sendCode(String email) {
+        sendCode(email, null);
+    }
+
+    /**
+     * 先按来源限制发信请求，再应用单邮箱冷却。
+     * @param email 收件邮箱
+     * @param remoteIp 容器解析的客户端地址，内部调用可为空
+     * @throws VerificationCodeException 发送过于频繁
+     */
+    public void sendCode(String email, String remoteIp) {
         email = StrUtil.trim(email).toLowerCase(Locale.ROOT);
         if (RegexUtils.isEmailInvalid(email)) {
             throw new EmailException(EmailMessageConstant.EMAIL_INVALID);
@@ -99,6 +128,9 @@ public class AuthService {
             throw new EmailException(EmailMessageConstant.MAIL_NOT_CONFIGURED);
         }
 
+        if (StrUtil.isNotBlank(remoteIp) && exceeded(LoginKeys.CODE_IP + remoteIp, 15)) {
+            throw new VerificationCodeException(VerificationCodeMessageConstant.CODE_SEND_TOO_FREQUENT);
+        }
         // 限频和验证码复用同一摘要，两个 Redis 键都避免暴露邮箱。
         String emailDigest = emailHmacUtils.digest(email);
         String limitKey = LoginKeys.EMAIL_CODE_LIMIT_KEY + emailDigest;
@@ -115,7 +147,7 @@ public class AuthService {
                     LoginKeys.EMAIL_CODE_KEY + emailDigest, code,
                     LoginKeys.EMAIL_CODE_TTL);
         } catch (IOException | MessagingException | RuntimeException e) {
-            // 邮件发送或验证码缓存失败时释放频率限制，允许重试。
+            // 邮件发送或验证码缓存失败时只释放邮箱冷却，保留来源计数。
             stringRedisTemplate.delete(limitKey);
             log.error("发送登录验证码失败，异常类型：{}", e.getClass().getSimpleName());
             throw new EmailException(EmailMessageConstant.MAIL_SEND_FAILED, e);
@@ -169,12 +201,27 @@ public class AuthService {
      * @return 登录令牌
      */
     public String login(LoginFormDTO form) {
+        return login(form, null);
+    }
+
+    /**
+     * 密码尝试在查库和 BCrypt 校验前按来源与账号分别计数。
+     * @param form 邮箱及验证码或密码
+     * @param remoteIp 容器解析的客户端地址，内部调用可为空
+     * @return 登录令牌
+     * @throws LoginException 登录方式无效或尝试过于频繁
+     */
+    public String login(LoginFormDTO form, String remoteIp) {
         String email = StrUtil.trimToEmpty(form.getEmail()).toLowerCase(Locale.ROOT);
         if (RegexUtils.isEmailInvalid(email) || (form.getCode() == null) == (form.getPassword() == null)) {
             throw new LoginException(LoginMessageConstant.LOGIN_FORM_INVALID);
         }
         User user;
         if (form.getPassword() != null) {
+            if ((StrUtil.isNotBlank(remoteIp) && exceeded(LoginKeys.PASSWORD_IP + remoteIp, 60))
+                    || exceeded(LoginKeys.PASSWORD_ACCOUNT + emailHmacUtils.digest(email), 8)) {
+                throw new LoginException(LoginMessageConstant.TOO_FREQUENT);
+            }
             if (!validPasswordLength(form.getPassword())) {
                 throw new PasswordException(PasswordMessageConstant.PASSWORD_ERROR);
             }
@@ -200,6 +247,7 @@ public class AuthService {
      * 设置和重置都必须验证邮箱，未注册的邮箱不会创建账号
      * @param form 邮箱、验证码和新密码
      */
+    @Transactional("reviewTransactionManager")
     public void setPassword(LoginFormDTO form) {
         String email = StrUtil.trimToEmpty(form.getEmail()).toLowerCase(Locale.ROOT);
         if (RegexUtils.isEmailInvalid(email)) {
@@ -217,6 +265,8 @@ public class AuthService {
         if (rows != 1) {
             throw new UserException(UserMessageConstant.USER_NOT_REGISTERED);
         }
+        // 与更新同一事务读取账号编号，提交后撤销所有旧令牌的版本。
+        sessions.evictRevision(users.idByEmail(email));
     }
 
     /**

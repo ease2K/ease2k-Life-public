@@ -100,7 +100,7 @@ public class OrderServiceImpl implements OrderService {
      * @throws OrderDeliveryException 配送方式无效或预约时间已过
      */
     @Override
-    @Transactional
+    @Transactional(readOnly = true)
     public OrderQuoteVO quoteOrder(OrdersSubmitDTO request) {
         Long shop = MerchantScope.current();
         if (checkout != null && shop != null) {
@@ -408,21 +408,26 @@ public class OrderServiceImpl implements OrderService {
     public int cancelOverdueUnpaidOrders() {
         LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
         LocalDateTime cutoff = now.minus(OrderMessages.PAYMENT_WINDOW);
-        if (!orderEventService.enabled()) return orderMapper.cancelUnpaidOrders(cutoff, now);
+        boolean events = orderEventService.enabled();
+        if (!events && stock == null) return orderMapper.cancelUnpaidOrders(cutoff, now);
+        // 只更新已锁定的订单，避免批量 SQL 额外命中新到期或被跳过的记录。
+        var overdue = orderMapper.findOverdueUnpaidOrders(cutoff, TIMEOUT_BATCH_SIZE);
+        if (overdue.isEmpty()) return 0;
+        if (stock != null) {
+            if (overdue.size() == 1) stock.lockForReturn(overdue.getFirst().getId());
+            else stock.lockForReturn(overdue.stream().map(Orders::getId).toList());
+        }
         int cancelled = 0;
-        List<Orders> overdue;
-        do {
-            overdue = orderMapper.findOverdueUnpaidOrders(cutoff, 100);
-            for (Orders order : overdue) {
-                if (orderMapper.cancelUnpaidOrder(order.getId(), cutoff, now) == 1) {
-                    order.setStatus(Orders.CANCELLED);
-                    order.setCancelReason("订单超时自动取消");
-                    order.setCancelTime(now);
-                    orderEventService.record(order, "ORDER_CANCELLED", Orders.PENDING_PAYMENT, now);
-                    cancelled++;
-                }
+        for (Orders order : overdue) {
+            if (orderMapper.cancelUnpaidOrder(order.getId(), cutoff, now) != 1) continue;
+            cancelled++;
+            if (events) {
+                order.setStatus(Orders.CANCELLED);
+                order.setCancelReason("订单超时自动取消");
+                order.setCancelTime(now);
+                orderEventService.record(order, "ORDER_CANCELLED", Orders.PENDING_PAYMENT, now);
             }
-        } while (overdue.size() == 100);
+        }
         return cancelled;
     }
 
@@ -568,6 +573,8 @@ public class OrderServiceImpl implements OrderService {
             order.setPayStatus(Orders.REFUND);
         }
 
+        // 与下单保持相同的库存锁序，再触发回补。
+        if (stock != null) stock.lockForReturn(order.getId());
         order.setStatus(Orders.CANCELLED);
         order.setCancelTime(LocalDateTime.now(BUSINESS_ZONE));
         orderMapper.updateAdminCancellation(order);
@@ -637,6 +644,8 @@ public class OrderServiceImpl implements OrderService {
             throw new OrderBusinessException(MessageConstant.ORDER_USER_CANCEL_NOT_ALLOWED);
         }
 
+        // 与下单保持相同的库存锁序，再触发回补。
+        if (stock != null) stock.lockForReturn(order.getId());
         order.setStatus(Orders.CANCELLED);
         order.setCancelReason("用户取消");
         order.setCancelTime(LocalDateTime.now(BUSINESS_ZONE));
@@ -658,7 +667,8 @@ public class OrderServiceImpl implements OrderService {
             throw new OrderBusinessException(MessageConstant.ORDER_REPEAT_EMPTY);
         }
 
-        LocalDateTime createTime = LocalDateTime.now();
+        // 再来一单与首次加购使用相同业务时区，避免服务器默认时区影响排序。
+        LocalDateTime createTime = LocalDateTime.now(BUSINESS_ZONE);
         List<ShoppingCart> items = new ArrayList<>(details.size());
         for (OrderDetail detail : details) {
             ShoppingCart item = new ShoppingCart();
