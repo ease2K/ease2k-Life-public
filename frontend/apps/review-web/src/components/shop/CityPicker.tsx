@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ChevronDown, LocateFixed, MapPin, X } from "lucide-react";
 import { request, useCity, locate as getCoordinates } from "../../api";
+import { writeStorage } from "../../utils/storage";
 import centers from "../../constants/cities.json";
 
 const popular = [
@@ -55,7 +56,7 @@ export function CityPicker() {
     .sort((a, b) => a.localeCompare(b, "zh-CN"));
 
   function select(name: string) {
-    localStorage.setItem("review.city", name);
+    writeStorage("local", "review.city", name);
     useCity.setState({ city: name });
     dialog.current?.close();
   }

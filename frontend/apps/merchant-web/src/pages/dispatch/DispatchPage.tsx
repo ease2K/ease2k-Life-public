@@ -29,7 +29,7 @@ export function Dispatch() {
   const operation = useOperation()
   const [notice, setNotice] = useState('')
   const staff = board.data?.staff ?? []
-  const close = () => { edit(undefined); choose(undefined) }
+  const close = () => { operation.clear(); edit(undefined); choose(undefined) }
   function save(url: string, body: object) {
     void operation.run(() => api(url, { method: 'PUT', body }), () => {
       close()
@@ -61,7 +61,7 @@ export function Dispatch() {
         <td>{row.capacity ? row.active + ' / ' + row.capacity : '—'}</td>
         <td>{!row.status ? '账号停用' : !row.capacity ? '未设置' : row.online ? '在线' : '离线'}</td>
         <td><button className="text-button" disabled={!!row.active || (!row.status && !row.capacity)}
-          onClick={() => edit(row)}>{row.capacity ? '调整' : '设为骑手'}</button></td>
+          onClick={() => { operation.clear(); edit(row) }}>{row.capacity ? '调整' : '设为骑手'}</button></td>
       </tr>)}
     </Table>
     <h3>最近派单记录</h3>
@@ -81,7 +81,7 @@ export function Dispatch() {
         <Field label="同时接单上限（1 至 10）"><input type="number" name="capacity" min="1" max="10" required defaultValue={editing.capacity ?? 3} /></Field>
         <ErrorNotice message={operation.error} />
         <div className="form-actions">
-          {editing.capacity && <button type="button" className="text-button danger" disabled={operation.busy}
+          {(editing.capacity ?? 0) > 0 && <button type="button" className="text-button danger" disabled={operation.busy}
             onClick={() => save(path + '/riders/' + editing.id, { district: '', capacity: 0 })}>移除骑手资格</button>}
           <button className="button primary" disabled={operation.busy || !editing.status}>保存</button>
         </div>

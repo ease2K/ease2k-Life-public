@@ -4,6 +4,7 @@ import { MerchantShopList, root } from "../../components/merchant/MerchantShopLi
 import { ShopFields, ShopPhotos, readProfile, type Category, type Profile } from "../../components/merchant/ShopFields";
 import { MerchantRegistration } from "../../components/merchant/MerchantRegistration";
 import { notify, photos, request } from "../../api";
+import { currentToken } from "../../api/request";
 import { Back, Status } from "../../components/common/ui";
 import { prepareImage } from "../../utils/imageUpload";
 import { uploadPhotos } from "../../utils/postDraft";
@@ -20,7 +21,7 @@ export function ShopForm({ id, original: initial, close }: {
   const [uploaded] = useState(() => new WeakMap<File, string>());
   const [locating, setLocating] = useState(false);
   const [progress, setProgress] = useState("");
-  const [account] = useState(() => sessionStorage.getItem("token"));
+  const [account] = useState(() => currentToken());
   const categories = useQuery({
     queryKey: [root, "categories"],
     queryFn: () => request<Category[]>(root + "/categories"),
@@ -28,7 +29,7 @@ export function ShopForm({ id, original: initial, close }: {
   const save = useMutation({
     mutationFn: async (data: FormData) => {
       function checkAccount() {
-        if (!account || sessionStorage.getItem("token") !== account) throw Error("登录已变更，请重新登录");
+        if (!account || currentToken() !== account) throw Error("登录已变更，请重新登录");
       }
       const profile = readProfile(data);
       // 复用探店照片的压缩、上传与失败重试，原有照片无需重新上传。
@@ -46,7 +47,7 @@ export function ShopForm({ id, original: initial, close }: {
       return request(root + "/" + id, undefined, "PUT", { original, value: { ...profile, images } });
     },
     onSuccess: async () => {
-      if (account !== sessionStorage.getItem("token")) return;
+      if (account !== currentToken()) return;
       notify("店铺资料已保存");
       await client.invalidateQueries({ queryKey: [root] });
       await client.invalidateQueries({ queryKey: ["shop", id] });

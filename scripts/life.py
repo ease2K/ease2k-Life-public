@@ -99,6 +99,14 @@ def environment(keys=(), values=None):
     return env
 
 
+MAVEN_RETRY_ARGS = (
+    "-B",
+    "-ntp",
+    "-Daether.connector.http.retryHandler.count=3",
+    "-Daether.connector.http.retryHandler.interval=2000",
+)
+
+
 def maven():
     path = shutil.which("mvn")
     if path:
@@ -192,12 +200,19 @@ def build(check=False, action="start"):
         # 完整检查并行执行后端 Maven 常规测试与五端前端检查，互不共享写入目录。
         with ThreadPoolExecutor(max_workers=2) as pool:
             frontend_task = pool.submit(check_frontends)
-            run(ROOT, maven(), "-q", "verify")
-            check_backends()
-            frontend_task.result()
+            try:
+                run(ROOT, maven(), "-q", *MAVEN_RETRY_ARGS, "verify")
+                check_backends()
+            except Exception as exc:
+                # 后端提前失败时等待前端收尾，并明确标注失败归属，避免被前端构建日志误导。
+                raise RuntimeError(f"[backend] 后端构建或校验失败：{exc}") from exc
+            try:
+                frontend_task.result()
+            except Exception as exc:
+                raise RuntimeError(f"[frontend] 前端测试或五端构建失败：{exc}") from exc
     else:
         # 开发启动只打包，不跑单测。
-        run(ROOT, maven(), "-q", "-DskipTests", "package")
+        run(ROOT, maven(), "-q", *MAVEN_RETRY_ARGS, "-DskipTests", "package")
         check_backends()
     if check:
         run(ROOT, sys.executable, "-m", "unittest", "discover", "-s", "scripts")

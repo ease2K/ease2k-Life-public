@@ -116,11 +116,15 @@ export default function CheckoutPage() {
 
   async function refreshCoupons() {
     if (customerSession.value?.kind !== 'life' || couponLoading.value || submitting.value) return
+    const stillHere = captureNavigation()
     couponLoading.value = true
     couponError.value = false
     try {
-      coupons.value = await listCoupons()
+      const next = await listCoupons()
+      if (!stillHere()) return
+      coupons.value = next
     } catch {
+      if (!stillHere()) return
       coupons.value = []
       couponError.value = true
     } finally {
@@ -151,10 +155,13 @@ export default function CheckoutPage() {
       }
       shopOpen.value = true
       const [addressResult] = await Promise.allSettled([listAddresses(), reloadCart(), refreshCoupons()])
+      // 离开结算页后丢弃迟到响应，避免写入 addressLoaded 触发无效试算。
+      if (!stillHere()) return
       if (addressResult.status === 'rejected') throw addressResult.reason
       addresses.value = addressResult.value
       addressLoaded.value = true
     } catch (reason) {
+      if (!stillHere()) return
       error.value = errorMessage(reason)
     } finally {
       loading.value = false

@@ -1,4 +1,4 @@
-import { request } from "./request";
+import { currentToken, request } from "./request";
 
 // 点餐目标只取自登录后核验的接口，不转发 Review 凭据和来源页参数。
 export async function openTakeout(
@@ -6,7 +6,7 @@ export async function openTakeout(
   afterLogin = false,
   shopId = 25,
 ) {
-  const account = sessionStorage.getItem("token");
+  const account = currentToken();
   const page = window.location.href;
   const url = await request<string>(
     id === "orders"
@@ -18,7 +18,7 @@ export async function openTakeout(
   // 用户在等待时已离开原页面，不能再把他带到外卖端。
   if (
     window.location.href !== page ||
-    sessionStorage.getItem("token") !== account
+    currentToken() !== account
   )
     return;
   // HttpOnly 凭据只发往当前主机。本地两端统一使用访问点评时的回环主机名。

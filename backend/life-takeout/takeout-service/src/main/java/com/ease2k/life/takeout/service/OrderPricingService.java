@@ -1,7 +1,5 @@
 package com.ease2k.life.takeout.service;
 
-import com.alibaba.fastjson.JSON;
-import com.alibaba.fastjson.JSONException;
 import com.ease2k.life.takeout.constant.MessageConstant;
 import com.ease2k.life.takeout.entity.Orders;
 import com.ease2k.life.takeout.entity.ShoppingCart;
@@ -15,6 +13,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +29,8 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class OrderPricingService {
+    // 复用不可变映射器，按口味组读取字符串列表。
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final BigDecimal DELIVERY_FEE = BigDecimal.valueOf(6); // 每单配送费（元）
     private static final int PACK_FEE_PER_ITEM = 1; // 每份商品的打包费（元）
 
@@ -166,8 +170,8 @@ public class OrderPricingService {
             }
             List<String> options;
             try {
-                options = JSON.parseArray(row.flavorOptions(), String.class);
-            } catch (JSONException ex) {
+                options = JSON.readValue(row.flavorOptions(), new TypeReference<>() {});
+            } catch (JacksonException ex) {
                 throw new OrderBusinessException(MessageConstant.DISH_FLAVOR_CONFIG_ERROR.formatted(item.getName()));
             }
             if (options == null || options.isEmpty()) {

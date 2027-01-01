@@ -1,5 +1,7 @@
 package com.ease2k.life.user;
 
+import com.ease2k.life.user.mapper.UserMapper;
+import com.ease2k.life.user.service.PlatformSessionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
@@ -12,10 +14,11 @@ import static org.mockito.Mockito.*;
  */
 class CustomerSessionServiceTest {
     private final StringRedisTemplate redis = mock(StringRedisTemplate.class);
-    private final CustomerSessionService sessions = new CustomerSessionService(redis);
+    private final PlatformSessionService platform = new PlatformSessionService(redis, mock(UserMapper.class));
+    private final CustomerSessionService sessions = new CustomerSessionService(redis, platform);
 
     /**
-     * 模拟旧会话，父登录失效时拒绝访问，点餐注销仅删除子键。
+     * 模拟父键缺失、账号封禁与改密，只有有效会话才能退出并删除子键。
      */
     @Test
     @SuppressWarnings("unchecked")
@@ -26,8 +29,12 @@ class CustomerSessionServiceTest {
         String proof = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
         String key = "life:customer:" + selector + ":" + proof;
         when(values.get(key)).thenReturn("login:token:parent");
-        when(redis.hasKey("login:token:parent")).thenReturn(false, true);
         assertThat(sessions.authenticate(selector, proof, true)).isEmpty();
+        when(values.get("login:token:parent")).thenReturn("{\"id\":7,\"reviewRevision\":0}");
+        when(values.get("login:user:rev:7")).thenReturn("BANNED", "1", "0");
+        assertThat(sessions.authenticate(selector, proof, false)).isEmpty();
+        assertThat(sessions.authenticate(selector, proof, true)).isEmpty();
+        assertThat(sessions.authenticate(selector, proof, false)).hasValue(42L);
         verify(redis, never()).delete(key);
         assertThat(sessions.authenticate(selector, proof, true)).hasValue(42L);
         verify(redis).delete(key);

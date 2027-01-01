@@ -72,20 +72,26 @@ export function RiderDesk({ session, logout }: { session: Session; logout: (mess
     pending.current?.abort()
     const request = new AbortController()
     pending.current = request
+    let denied = false
     try {
       await api(path, token, 'PUT', undefined, request.signal)
       if (!request.signal.aborted) setNotice(success)
     } catch (e) {
       if (request.signal.aborted) return
-      if (e instanceof AccessDenied) return logout(e.message)
+      if (e instanceof AccessDenied) {
+        denied = true
+        return logout(e.message)
+      }
       setNotice(e instanceof Error ? e.message : '操作未确认，请核对最新进度。')
     } finally {
+      // 无论结果如何都释放 pending 与写锁，避免后台结束写操作时阻塞后续 10s 轮询。
+      if (pending.current === request) pending.current = undefined
+      writing.current = false
       if (!request.signal.aborted) {
-        writing.current = false
         setBusy(false)
         setDesk(undefined)
-        // 无论成功还是超时，都以服务端最新状态为准。
-        void refresh()
+        // 401 已登出或页面在后台时不立即发刷新请求，回到前台后由 visibilitychange 接管。
+        if (!denied && !document.hidden) void refresh()
       }
     }
   }

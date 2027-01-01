@@ -172,7 +172,8 @@ export function useOperation() {
       setBusy(false)
     }
   }
-  return { busy, error, run }
+  const clear = useCallback(() => setError(''), [])
+  return { busy, error, run, clear }
 }
 
 type Loader<T> = (signal: AbortSignal) => Promise<T>

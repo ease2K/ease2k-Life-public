@@ -17,6 +17,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
 import java.util.List;
 import java.util.UUID;
 
@@ -29,6 +34,10 @@ import java.util.UUID;
 public class PlatformSessionService {
     private final StringRedisTemplate stringRedisTemplate;
     private final UserMapper users;
+    // 点餐鉴权严格解析父登录，避免重复字段或尾随数据产生歧义。
+    private static final JsonMapper PARENT_JSON = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY, DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
     // 仅占位者可回填，提交后删除版本键同时撤销尚在查库的旧读者资格。
     private static final String BANNED = "BANNED";
     private static final RedisScript<Long> PUBLISH = RedisScript.of("""
@@ -123,6 +132,34 @@ public class PlatformSessionService {
                 LoginKeys.LOGIN_USER_KEY + token, JSONUtil.parseObj(userDTO).set("reviewRevision", revision).toString(),
                 LoginKeys.LOGIN_USER_TTL);
         return token;
+    }
+
+    /**
+     * 点餐请求只核对父登录与账号版本，不续期父键，也不写入点评用户上下文。
+     * @param parentKey 点餐子键保存的完整平台登录键
+     * @return 父登录存在且版本仍有效时为真
+     */
+    public boolean isParentActive(String parentKey) {
+        if (parentKey == null || !parentKey.startsWith(LoginKeys.LOGIN_USER_KEY)
+                || parentKey.substring(LoginKeys.LOGIN_USER_KEY.length()).isBlank()) {
+            return false;
+        }
+        String json = stringRedisTemplate.opsForValue().get(parentKey);
+        if (StrUtil.isBlank(json)) return false;
+        JsonNode payload;
+        try {
+            payload = PARENT_JSON.readTree(json);
+        } catch (JacksonException invalidPayload) {
+            return false;
+        }
+        // 初始版本 0 合法，缺失、越界或小数均不能转换为有效版本。
+        JsonNode id = payload.path("id");
+        JsonNode version = payload.path("reviewRevision");
+        if (!id.isIntegralNumber() || !id.canConvertToLong() || id.longValue() <= 0
+                || !version.isIntegralNumber() || !version.canConvertToLong() || version.longValue() < 0) {
+            return false;
+        }
+        return Long.valueOf(version.longValue()).equals(revision(id.longValue()));
     }
 
     /**

@@ -91,6 +91,13 @@
     </dependencies>
 
     <build>
+        <!-- 本地前端仍读取旧目录，后端运行时无需复制这些静态资源。 -->
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <excludes><exclude>nginx-1.18.0/**</exclude></excludes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -100,6 +107,10 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
+                <!-- 增量打包时也排除旧 target/classes 中的残留文件。 -->
+                <configuration>
+                    <excludes><exclude>nginx-1.18.0/**</exclude></excludes>
+                </configuration>
                 <executions>
                     <execution>
                         <id>life-module</id>
@@ -108,7 +119,10 @@
                         <configuration>
                             <classifier>module</classifier>
                             <!-- 独立启动配置不能覆盖 Life 数据源及生产开关。 -->
-                            <excludes><exclude>application*.yaml</exclude></excludes>
+                            <excludes>
+                                <exclude>application*.yaml</exclude>
+                                <exclude>nginx-1.18.0/**</exclude>
+                            </excludes>
                         </configuration>
                     </execution>
                 </executions>

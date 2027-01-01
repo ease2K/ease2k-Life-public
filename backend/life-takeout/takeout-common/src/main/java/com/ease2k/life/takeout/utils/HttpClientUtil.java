@@ -1,6 +1,5 @@
 package com.ease2k.life.takeout.utils;
 
-import com.alibaba.fastjson.JSONObject;
 import com.ease2k.life.takeout.constant.MessageConstant;
 import org.apache.http.NameValuePair;
 import org.apache.http.client.config.RequestConfig;
@@ -15,6 +14,8 @@ import org.apache.http.impl.client.HttpClients;
 import org.apache.http.message.BasicNameValuePair;
 import org.apache.http.util.EntityUtils;
 
+import tools.jackson.databind.json.JsonMapper;
+
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
@@ -27,6 +28,7 @@ import java.util.Map;
  */
 public class HttpClientUtil {
 
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     static final  int TIMEOUT_MSEC = 5 * 1000;
 
     /**
@@ -90,11 +92,11 @@ public class HttpClientUtil {
     }
 
     /**
-     * 发送POST方式请求
-     * @param url
-     * @param paramMap
-     * @return
-     * @throws IOException
+     * 发送 JSON 请求。
+     * @param url 目标地址
+     * @param paramMap 请求参数，为空引用时不发送请求体
+     * @return 响应正文
+     * @throws IOException 请求或响应读取失败
      */
     public static String doPost4Json(String url, Map<String, String> paramMap) throws IOException {
         try (CloseableHttpClient httpClient = HttpClients.createDefault()) {
@@ -102,10 +104,8 @@ public class HttpClientUtil {
             HttpPost httpPost = new HttpPost(url);
 
             if (paramMap != null) {
-                //构造json格式数据
-                JSONObject jsonObject = new JSONObject();
-                jsonObject.putAll(paramMap);
-                StringEntity entity = new StringEntity(jsonObject.toString(),"utf-8");
+                // 由映射器统一转义请求参数，保留原有 UTF-8 请求编码。
+                StringEntity entity = new StringEntity(JSON.writeValueAsString(paramMap), "utf-8");
                 //设置请求编码
                 entity.setContentEncoding("utf-8");
                 //设置数据类型

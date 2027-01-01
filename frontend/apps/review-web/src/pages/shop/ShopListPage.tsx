@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { History, Search, X } from "lucide-react";
 import {
@@ -20,6 +20,14 @@ import {
   type HistoryAction,
 } from "../../utils/searchHistory";
 
+function browserLocalStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 export function Shops({ search = false }: { search?: boolean }) {
   const [params, set] = useSearchParams();
   const type = Number(params.get("type")) || 0;
@@ -28,13 +36,21 @@ export function Shops({ search = false }: { search?: boolean }) {
   const sort = params.get("sort") || "RELEVANCE";
   const name = search ? params.get("q")?.trim() || "" : "";
   const [input, edit] = useState(name);
-  const [recent, save] = useState<string[]>(() =>
-    search ? readRecent(localStorage) : [],
-  );
-  const [paused, setPaused] = useState(() => search && isPaused(localStorage));
+  // 仅用户输入才触发防抖写回 URL，浏览器前进/后退时以 URL 参数为准。
+  const userEdited = useRef(false);
+  const [recent, save] = useState<string[]>(() => {
+    const store = search ? browserLocalStorage() : null;
+    return store ? readRecent(store) : [];
+  });
+  const [paused, setPaused] = useState(() => {
+    if (!search) return false;
+    const store = browserLocalStorage();
+    return store ? isPaused(store) : true;
+  });
   function refreshHistory() {
-    save(readRecent(localStorage));
-    setPaused(isPaused(localStorage));
+    const store = browserLocalStorage();
+    save(store ? readRecent(store) : []);
+    setPaused(store ? isPaused(store) : true);
   }
   useEffect(() => {
     if (!search) return;
@@ -63,7 +79,9 @@ export function Shops({ search = false }: { search?: boolean }) {
   const types = useTypes();
   function changeHistory(action: HistoryAction) {
     try {
-      updateHistory(localStorage, action);
+      const store = browserLocalStorage();
+      if (!store) throw Error("storage unavailable");
+      updateHistory(store, action);
     } catch {
       notify("未能更新本机搜索历史，仍可继续搜索");
     }
@@ -71,14 +89,23 @@ export function Shops({ search = false }: { search?: boolean }) {
   }
   function submit(value: string) {
     const term = value.trim();
+    userEdited.current = false;
     edit(term);
     if (term && !paused) changeHistory({ type: "add", term });
     if (term !== name) change("q", term);
   }
+  // 浏览器前进/后退或外部链接更新 q 时同步输入框，取消挂起的防抖写回。
+  useEffect(() => {
+    userEdited.current = false;
+    edit(name);
+  }, [name]);
   // 实时检索替换当前历史项，只有主动提交才记入搜索历史。
   useEffect(() => {
-    if (!search || composing || input.trim() === name) return;
-    const timer = setTimeout(() => change("q", input.trim()), 320);
+    if (!search || !userEdited.current || composing || input.trim() === name) return;
+    const timer = setTimeout(() => {
+      userEdited.current = false;
+      change("q", input.trim());
+    }, 320);
     return () => clearTimeout(timer);
   }, [input, search, composing, name, set, params]);
   return (
@@ -102,7 +129,10 @@ export function Shops({ search = false }: { search?: boolean }) {
               value={input}
               onCompositionStart={() => setComposing(true)}
               onCompositionEnd={() => setComposing(false)}
-              onChange={(e) => edit(e.target.value)}
+              onChange={(e) => {
+                userEdited.current = true;
+                edit(e.target.value);
+              }}
             />
             <button className="primary">搜索</button>
           </form>
@@ -229,6 +259,7 @@ export function Shops({ search = false }: { search?: boolean }) {
                   onClick={() => {
                     // 只清除本次搜索或筛选，保留城市和最近搜索。
                     if (search) {
+                      userEdited.current = false;
                       edit("");
                       set({}, { replace: true });
                     } else {
