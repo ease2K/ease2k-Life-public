@@ -42,14 +42,12 @@
         <mybatis.spring>4.1.0</mybatis.spring>
         <lombok.version>1.18.48</lombok.version>
         <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
-        <fastjson>2.0.66</fastjson>
-        <commons.lang>2.6</commons.lang>
         <pagehelper>4.1.1</pagehelper>
         <aliyun.sdk.oss>3.18.5</aliyun.sdk.oss>
         <springdoc>3.2.1</springdoc>
         <swagger-bom.version>3.0.0</swagger-bom.version>
         <aspectj.version>1.9.27</aspectj.version>
-        <jjwt>0.9.1</jjwt>
+        <jjwt>0.12.7</jjwt>
         <mysql.version>26.10.0</mysql.version>
         <poi>5.5.1</poi>
         <!-- 与 POI、Swagger Core 的传递依赖版本对齐 -->
@@ -70,18 +68,6 @@
                 <groupId>org.mybatis.spring.boot</groupId>
                 <artifactId>mybatis-spring-boot-starter</artifactId>
                 <version>${mybatis.spring}</version>
-            </dependency>
-
-            <dependency>
-                <groupId>com.alibaba</groupId>
-                <artifactId>fastjson</artifactId>
-                <version>${fastjson}</version>
-            </dependency>
-
-            <dependency>
-                <groupId>commons-lang</groupId>
-                <artifactId>commons-lang</artifactId>
-                <version>${commons.lang}</version>
             </dependency>
 
             <dependency>
@@ -106,7 +92,17 @@
 
             <dependency>
                 <groupId>io.jsonwebtoken</groupId>
-                <artifactId>jjwt</artifactId>
+                <artifactId>jjwt-api</artifactId>
+                <version>${jjwt}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.jsonwebtoken</groupId>
+                <artifactId>jjwt-impl</artifactId>
+                <version>${jjwt}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.jsonwebtoken</groupId>
+                <artifactId>jjwt-jackson</artifactId>
                 <version>${jjwt}</version>
             </dependency>
 

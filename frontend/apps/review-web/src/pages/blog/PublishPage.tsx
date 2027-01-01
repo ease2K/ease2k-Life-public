@@ -4,6 +4,8 @@ import { useBlocker, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, ImagePlus, X } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { client, notify, request, useShops } from "../../api";
+import { currentToken } from "../../api/request";
+import { readStorage, removeStorage } from "../../utils/storage";
 import { More, Status } from "../../components/common/ui";
 
 import { PhotoHandle } from "../../components/blog/PhotoHandle";
@@ -36,7 +38,7 @@ export function Publish() {
   const source = useLocation().state?.postShop;
   const [name, edit] = useState(""),
     [term, search] = useState(""),
-    [initial] = useState(() => readDraft(sessionStorage.getItem(draftKey))),
+    [initial] = useState(() => readDraft(readStorage("session", draftKey))),
     [entry] = useState(() => shopForPost(initial, source)),
     [shop, choose] = useState(entry.selected),
     [suggestion, suggest] = useState(entry.suggestion);
@@ -46,7 +48,7 @@ export function Publish() {
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState<File>();
   const [failed, setFailed] = useState<File>();
-  const [account] = useState(() => sessionStorage.getItem("token"));
+  const [account] = useState(() => currentToken());
   const published = useRef(false);
   const [files, set] = useState<File[]>([]);
   const fileIds = useRef(new WeakMap<File, string>());
@@ -59,7 +61,7 @@ export function Publish() {
   const hasDraft = !!(title || content || (shop && (!entry.preselected || shop !== entry.selected)));
   const dirty = hasDraft || files.length > 0;
   const dialog = useRef<HTMLDialogElement>(null);
-  const blocker = useBlocker(() => dirty && !published.current && !!account && sessionStorage.getItem("token") === account);
+  const blocker = useBlocker(() => dirty && !published.current && !!account && currentToken() === account);
   useEffect(() => {
     if (blocker.state === "blocked") dialog.current?.showModal();
     else dialog.current?.close();
@@ -76,7 +78,7 @@ export function Publish() {
   }, [dirty]);
   useEffect(() => {
     // 图片只留在内存，不把文件、临时地址或登录凭证写入草稿。
-    if (published.current || !account || account !== sessionStorage.getItem("token")) return;
+    if (published.current || !account || account !== currentToken()) return;
     try {
       const draft: Draft = { title, content, shop };
       if (hasDraft) sessionStorage.setItem(draftKey, JSON.stringify(draft));
@@ -97,7 +99,7 @@ export function Publish() {
   const publish = useMutation({
     mutationFn: async () => {
       function checkAccount() {
-        if (!account || sessionStorage.getItem("token") !== account) throw Error("登录已变更，请重新登录");
+        if (!account || currentToken() !== account) throw Error("登录已变更，请重新登录");
       }
       setFailed(undefined);
       if (!shop || !files.length) throw Error("请先选择商户并添加照片");
@@ -127,9 +129,9 @@ export function Publish() {
     },
 
     onSuccess: () => {
-      if (account !== sessionStorage.getItem("token")) return;
+      if (account !== currentToken()) return;
       published.current = true;
-      sessionStorage.removeItem(draftKey);
+      removeStorage("session", draftKey);
       client.invalidateQueries({ queryKey: ["/blog/of/me"] });
       notify("笔记已提交，平台审核通过后公开");
       go("/profile?tab=posts", { replace: true });

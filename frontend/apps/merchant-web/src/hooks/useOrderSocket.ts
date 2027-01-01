@@ -11,8 +11,16 @@ export function useOrderSocket(token: string) {
   useEffect(() => {
     let socket: WebSocket | undefined
     let timer: number | undefined
+    let heartbeat: number | undefined
     let retryDelay = 1000
     let stopped = false
+
+    function stopHeartbeat() {
+      if (heartbeat !== undefined) {
+        window.clearInterval(heartbeat)
+        heartbeat = undefined
+      }
+    }
 
     function connect() {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -21,6 +29,13 @@ export function useOrderSocket(token: string) {
       connection.onopen = () => {
         retryDelay = 1000
         connection.send(token)
+        // 定时发送轻量保活帧，配合服务端心跳与反代超时配置避免空闲断连。
+        stopHeartbeat()
+        heartbeat = window.setInterval(() => {
+          if (!stopped && connection.readyState === WebSocket.OPEN) {
+            connection.send('ping')
+          }
+        }, 30000)
       }
       connection.onmessage = ({ data }) => {
         if (stopped) return
@@ -36,6 +51,7 @@ export function useOrderSocket(token: string) {
         }
       }
       connection.onclose = ({ code }) => {
+        stopHeartbeat()
         if (stopped || code === 1008) return
         timer = window.setTimeout(connect, retryDelay)
         retryDelay = Math.min(retryDelay * 2, 30000)
@@ -45,6 +61,7 @@ export function useOrderSocket(token: string) {
     timer = window.setTimeout(connect, 0)
     return () => {
       stopped = true
+      stopHeartbeat()
       window.clearTimeout(timer)
       socket?.close()
     }

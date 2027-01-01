@@ -1,5 +1,6 @@
 package com.ease2k.life.user;
 
+import com.ease2k.life.user.service.PlatformSessionService;
 import com.ease2k.life.user.utils.LoginKeys;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -16,6 +17,7 @@ import java.util.UUID;
 public class CustomerSessionService {
     private static final String PREFIX = "life:customer:";
     private final StringRedisTemplate redis;
+    private final PlatformSessionService platformSessions;
 
     /**
      * 两部分由浏览器分开保存，禁止将凭据拼入跳转地址。
@@ -61,7 +63,8 @@ public class CustomerSessionService {
         }
         String key = PREFIX + selector + ":" + proof;
         String parent = redis.opsForValue().get(key);
-        if (parent == null || !Boolean.TRUE.equals(redis.hasKey(parent))) {
+        // 封禁或改密后父键仍可能存在，退出时也须先核对账号版本。
+        if (!platformSessions.isParentActive(parent)) {
             return OptionalLong.empty();
         }
         if (logout) redis.delete(key);

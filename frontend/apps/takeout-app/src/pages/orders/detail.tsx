@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, useEffect, useRef } from 'react'
 import { goBack, PageQuery, useActivePage } from '../../navigation'
 import { orderEventLabels as eventLabels } from '@life/shared-types'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -43,6 +43,8 @@ export default function OrderDetail() {
   const error = useSignal('')
   const notice = useSignal('')
   const now = useSignal(Date.now())
+  const pageActive = useSignal(false)
+  const loadSeq = useRef(0)
 
   const timeLeft = useComputed(() =>
     order.value?.status === 1 ? paymentTimeLeft(order.value.orderTime, now.value) : null,
@@ -78,15 +80,28 @@ export default function OrderDetail() {
       + deliveryFee.value + order.value.packAmount * 100 - Math.round(Number(order.value.amount) * 100)
     : 0)
 
-  useActivePage(() => {
+  const needsCountdown = pageActive.value && order.value?.status === 1 && timeLeft.value !== 0
+  // 仅页面活跃且订单处于待支付倒计时内时每秒刷新，终态或已超时订单自动停表。
+  useEffect(() => {
+    if (!needsCountdown) return
     now.value = Date.now()
     const timer = setInterval(() => {
       now.value = Date.now()
     }, 1000)
-    void load()
     return () => clearInterval(timer)
+  }, [needsCountdown])
+
+  useActivePage(() => {
+    pageActive.value = true
+    now.value = Date.now()
+    void load()
+    return () => {
+      pageActive.value = false
+      loadSeq.current++
+    }
   })
   useCustomerChange(() => {
+    loadSeq.current++
     delivery.value = undefined
     timeline.value = []
     order.value = undefined
@@ -97,29 +112,32 @@ export default function OrderDetail() {
       error.value = '订单号无效。'
       return false
     }
+    const seq = ++loadSeq.current
     loading.value = true
     if (showError) error.value = ''
     try {
-      order.value = await getOrder(id)
+      const current = await getOrder(id)
+      // 丢弃旧请求，避免慢响应覆盖最新订单状态。
+      if (seq !== loadSeq.current) return false
+      order.value = current
       // 时间线异步到达，加载失败不阻塞支付或取消。
-      const current = order.value
       timeline.value = []
       delivery.value = undefined
       // 旧请求不得覆盖另一笔订单，配送信息暂不可用时仍展示原履约进度。
       if ([3, 4, 5].includes(current.status)) {
         void getDeliveryProgress(current.id).then(data => {
-          if (current === order.value) delivery.value = data
+          if (seq === loadSeq.current && current === order.value) delivery.value = data
         }).catch(() => undefined)
       }
       void getOrderTimeline(current.id).then((events) => {
-        if (current === order.value) timeline.value = events
+        if (seq === loadSeq.current && current === order.value) timeline.value = events
       }).catch(() => undefined)
       return true
     } catch (reason) {
-      if (showError) error.value = errorMessage(reason)
+      if (seq === loadSeq.current && showError) error.value = errorMessage(reason)
       return false
     } finally {
-      loading.value = false
+      if (seq === loadSeq.current) loading.value = false
     }
   }
 

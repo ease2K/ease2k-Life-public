@@ -15,17 +15,21 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import java.util.HashMap;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -52,10 +56,12 @@ class RequestBoundaryTest {
     }
 
     /**
-     * JWT 构造器会向声明集合中写入过期时间。
+     * 使用不可变声明签发请求令牌。
+     * @param claims 请求身份声明
+     * @return 测试令牌
      */
     private String token(Map<String, Object> claims) {
-        return JwtUtil.createJWT(KEY, 60000, new HashMap<>(claims));
+        return JwtUtil.createJWT(KEY, 60000, claims);
     }
 
     /**
@@ -101,5 +107,39 @@ class RequestBoundaryTest {
                         """)).andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.msg").value(MessageConstant.DATA_ALREADY_EXISTS));
         assertThat(BaseContext.getCurrentId()).isNull();
+    }
+
+    /**
+     * 模拟服务层意外故障，确认响应不泄露异常原文。
+     * @throws Exception 模拟请求失败
+     */
+    @Test
+    void hidesUnexpectedFailures() throws Exception {
+        doThrow(new IllegalStateException("private value")).when(addresses).list(any());
+        var result = mvc.perform(get(PATH + "/list").header("token", token(Map.of(JwtClaimsConstant.USER_ID, 7))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.msg").value(MessageConstant.UNKNOWN_ERROR)).andReturn();
+        assertThat(result.getResponse().getContentAsString()).doesNotContain("private value");
+    }
+
+    /**
+     * 验证请求解析、路由、权限和上传限制不会被兜底转换为成功状态。
+     * @throws Exception 模拟请求失败
+     */
+    @Test
+    void preservesClientErrors() throws Exception {
+        String token = token(Map.of(JwtClaimsConstant.USER_ID, 7));
+        mvc.perform(put(PATH).header("token", token).contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(PATH + "/invalid").header("token", token)).andExpect(status().isBadRequest());
+        mvc.perform(patch(PATH).header("token", token)).andExpect(status().isMethodNotAllowed());
+
+        doThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED))
+                .doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN))
+                .doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND))
+                .doThrow(new MaxUploadSizeExceededException(1)).when(addresses).list(any());
+        for (int code : new int[]{401, 403, 404, 413}) {
+            mvc.perform(get(PATH + "/list").header("token", token)).andExpect(status().is(code));
+        }
     }
 }

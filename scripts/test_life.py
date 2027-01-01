@@ -273,3 +273,22 @@ class LauncherTest(unittest.TestCase):
         kill.side_effect = [None, ProcessLookupError()]
         life.stop({"review": MagicMock(pid=123)})
         self.assertEqual(kill.call_args_list, [call(123, life.signal.SIGTERM), call(123, 0)])
+
+    @patch.object(life, "check_backends")
+    @patch.object(life, "check_frontends")
+    @patch.object(life, "install_frontend")
+    @patch.object(life, "maven", return_value="mvn")
+    @patch.object(life, "run")
+    def test_check_maven_retry_and_failure_attribution(self, run, *_):
+        # 正常完整检查应给 Maven 传入非交互与 HTTP 传输重试参数。
+        life.build(check=True, action="check")
+        self.assertEqual(run.call_args_list[0], call(life.ROOT, "mvn", "-q", *life.MAVEN_RETRY_ARGS, "verify"))
+        # 并行检查中后端或前端任一失败时，错误信息必须明确标注归属。
+        run.reset_mock()
+        run.side_effect = life.sp.CalledProcessError(1, ("mvn", "-q", "verify"))
+        with self.assertRaisesRegex(RuntimeError, r"^\[backend\]"):
+            life.build(check=True, action="check")
+        run.side_effect = None
+        with patch.object(life, "check_frontends", side_effect=RuntimeError("vite failed")):
+            with self.assertRaisesRegex(RuntimeError, r"^\[frontend\]"):
+                life.build(check=True, action="check")

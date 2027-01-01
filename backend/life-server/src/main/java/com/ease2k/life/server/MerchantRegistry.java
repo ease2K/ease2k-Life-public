@@ -24,7 +24,7 @@ import com.ease2k.life.takeout.controller.admin.EmployeeController;
 import com.ease2k.life.review.service.MerchantDirectory;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -45,12 +45,23 @@ import java.util.concurrent.ConcurrentHashMap;
  * 管理端由员工身份决定门店，顾客端只允许选择已开通的商铺。
  */
 @Configuration(proxyBeanMethods = false)
-@RequiredArgsConstructor
 public class MerchantRegistry implements WebMvcConfigurer, HandlerInterceptor, MerchantDirectory {
+    private static final long LEGACY_SHOP_ID = 25L;
     private final MerchantCatalogService catalog;
+    private final long defaultShopId;
     // 等待上一批结束的请求可合并。执行中的查询不再接纳新请求，避免复用停用前的状态。
     private final ConcurrentHashMap<Long, CompletableFuture<Optional<Set<String>>>> pending = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Long, CompletableFuture<Void>> running = new ConcurrentHashMap<>();
+
+    /**
+     * 未指定有效门店时沿用旧版 H5 入口的默认餐厅。
+     * @param catalog 商户目录
+     * @param shopId 点评配置的默认外卖门店
+     */
+    public MerchantRegistry(MerchantCatalogService catalog, @Value("${review.takeout.shop-id:0}") long shopId) {
+        this.catalog = catalog;
+        this.defaultShopId = shopId > 0 ? shopId : LEGACY_SHOP_ID;
+    }
 
     /**
      * 同一门店最多一次在查、一批在等。不同门店独立，不保留已完成的查询结果。
@@ -171,8 +182,8 @@ public class MerchantRegistry implements WebMvcConfigurer, HandlerInterceptor, M
             shop = assigned.getAsLong();
         } else if (ControllerPackages.CUSTOMER_ENDPOINTS.contains(type.getPackageName())) {
             String selected = request.getParameter("shopId");
-            // 未带参数的 H5 请求仍指向原餐厅。
-            shop = selected == null ? 25L : selected.matches("[1-9][0-9]{0,17}") ? Long.parseLong(selected) : -1;
+            // 仅无参请求使用默认门店，显式非法参数仍拒绝。
+            shop = selected == null ? defaultShopId : selected.matches("[1-9][0-9]{0,17}") ? Long.parseLong(selected) : -1;
         } else {
             return true;
         }

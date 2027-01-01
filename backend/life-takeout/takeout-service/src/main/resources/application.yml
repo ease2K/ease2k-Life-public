@@ -12,8 +12,6 @@ spring:
       max-request-size: 6MB
   profiles:
     active: dev
-  main:
-    allow-circular-references: true
   datasource:
     driver-class-name: ${ease2k.datasource.driver-class-name}
     url: jdbc:mysql://${ease2k.datasource.host}:${ease2k.datasource.port}/${ease2k.datasource.database}?serverTimezone=Asia/Shanghai&useUnicode=true&characterEncoding=utf-8&zeroDateTimeBehavior=convertToNull&useSSL=false&allowPublicKeyRetrieval=true

@@ -1882,6 +1882,11 @@ class LifeIntegrationTest {
         mvc.perform(get("/user/me").header("authorization", first)).andExpect(status().isOk());
         assertThat(redis.opsForValue().get(revisionKey)).isEqualTo("0");
         assertThat(redis.getExpire(revisionKey)).isBetween(1L, 30L);
+        // 每次变更都先用点餐凭据发请求，避免依赖点评接口预先刷新版本缓存。
+        String cart = "/user/shoppingCart/list";
+        Entry original = enter(first, true);
+        mvc.perform(get(cart).header("authentication", original.header).cookie(original.cookie))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(1));
         String ban = "{\"banned\":true,\"revision\":0,\"reason\":\"持续刷屏\"}";
         String release = "{\"banned\":false,\"revision\":1,\"reason\":\"申诉通过\"}";
         mvc.perform(put(path).header("token", employee("admin")).contentType(json).content(ban))
@@ -1894,6 +1899,9 @@ class LifeIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].id").value(id))
                 .andExpect(jsonPath("$.data.items[0].revision").value(1));
         assertThat(redis.hasKey(revisionKey)).isFalse();
+        assertThat(redis.hasKey("login:token:" + first)).isTrue();
+        mvc.perform(get(cart).header("authentication", original.header).cookie(original.cookie))
+                .andExpect(status().isUnauthorized());
         mvc.perform(get("/user/me").header("authorization", first)).andExpect(status().isUnauthorized());
         assertThat(redis.opsForValue().get(revisionKey)).isEqualTo("BANNED");
         redis.opsForValue().set(RedisConstants.EMAIL_CODE_KEY + emailHmac.digest(email), "123456",
@@ -1906,8 +1914,14 @@ class LifeIntegrationTest {
                 .andExpect(jsonPath("$.code").value(0));
         mvc.perform(get(path + "/history").header("token", platform))
                 .andExpect(jsonPath("$.data.length()").value(2)).andExpect(jsonPath("$.data[0].reason").value("申诉通过"));
+        // 解封不能复活旧点餐会话，重新登录后才可进入。
+        mvc.perform(get(cart).header("authentication", original.header).cookie(original.cookie))
+                .andExpect(status().isUnauthorized());
         mvc.perform(get("/user/me").header("authorization", second)).andExpect(status().isUnauthorized());
         String current = login(email);
+        Entry renewed = enter(current, true);
+        mvc.perform(get(cart).header("authentication", renewed.header).cookie(renewed.cookie))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(1));
         mvc.perform(get("/user/me").header("authorization", current)).andExpect(jsonPath("$.data.id").value(id));
 
         // 仅在测试 Redis 放入验证码，改密、令牌恢复、密码登录和限流均走实际服务。
@@ -1921,6 +1935,9 @@ class LifeIntegrationTest {
         assertThat(new JdbcTemplate(source).queryForObject("SELECT review_revision FROM tb_user WHERE id=?",
                 Long.class, id)).isEqualTo(3L);
         assertThat(redis.hasKey(revisionKey)).isFalse();
+        assertThat(redis.hasKey("login:token:" + current)).isTrue();
+        mvc.perform(get(cart).header("authentication", renewed.header).cookie(renewed.cookie))
+                .andExpect(status().isUnauthorized());
         mvc.perform(get("/user/me").header("authorization", current)).andExpect(status().isUnauthorized());
         assertThat(redis.opsForValue().get(revisionKey)).isEqualTo("3");
         String credentials = mapper.writeValueAsString(java.util.Map.of("email", email, "password", password));
