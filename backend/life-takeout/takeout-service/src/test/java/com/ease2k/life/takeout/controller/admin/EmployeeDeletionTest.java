@@ -62,7 +62,7 @@ class EmployeeDeletionTest {
     @BeforeEach
     void setUp() {
         jwtProperties.setAdminTokenName("token");
-        jwtProperties.setAdminSecretKey("employee-deletion-test-key");
+        jwtProperties.setAdminSecretKey("employee-deletion-test-key-local-only");
         jwtProperties.setAdminTtl(60_000);
 
         // 与运行时使用相同的构造器注入依赖。

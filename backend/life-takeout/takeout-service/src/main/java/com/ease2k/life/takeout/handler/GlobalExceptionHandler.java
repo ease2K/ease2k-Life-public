@@ -8,10 +8,14 @@ import com.ease2k.life.takeout.exception.BaseException;
 import com.ease2k.life.takeout.exception.EmployeeDeletionForbiddenException;
 import com.ease2k.life.takeout.result.Result;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.core.Ordered;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -88,6 +92,23 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(SQLIntegrityConstraintViolationException.class)
     public Result<Void> integrityViolation() {
+        return Result.error(MessageConstant.UNKNOWN_ERROR);
+    }
+
+    /**
+     * 保留 MVC 客户端错误的状态码和响应头，未知故障只记录类型。
+     * @param ex 未被专用处理器捕获的异常
+     * @return 不含内部信息的失败响应
+     * @throws Exception 交还框架处理的 HTTP 异常
+     */
+    @ExceptionHandler(Exception.class)
+    public Result<Void> unexpected(Exception ex) throws Exception {
+        if (ex instanceof HttpMessageNotReadableException || ex instanceof TypeMismatchException
+                || ex instanceof ErrorResponse error && error.getStatusCode().is4xxClientError()
+                || AnnotatedElementUtils.hasAnnotation(ex.getClass(), ResponseStatus.class)) {
+            throw ex;
+        }
+        log.error("外卖服务异常，类型：{}", ex.getClass().getSimpleName());
         return Result.error(MessageConstant.UNKNOWN_ERROR);
     }
 }
