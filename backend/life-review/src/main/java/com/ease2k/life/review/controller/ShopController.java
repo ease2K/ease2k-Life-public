@@ -1,7 +1,7 @@
 package com.ease2k.life.review.controller;
 
+import org.springframework.util.StringUtils;
 import com.ease2k.life.common.page.PageRequest;
-import cn.hutool.core.util.StrUtil;
 import com.ease2k.life.review.dto.Result;
 import com.ease2k.life.merchant.entity.Shop;
 import com.ease2k.life.merchant.MerchantLifeShopService;
@@ -152,7 +152,7 @@ public class ShopController {
      * @return 规范化后的城市名，空白时返回 null
      */
     private String normalizeCity(String city) {
-        String value = StrUtil.trimToNull(city);
+        String value = StringUtils.hasText(city) ? city.strip() : null;
         return value != null && value.length() > 2 && value.endsWith("市")
                 ? value.substring(0, value.length() - 1) : value;
     }
@@ -206,7 +206,7 @@ public class ShopController {
         log.debug("按名称查询商铺");
         String selectedCity = normalizeCity(city);
         // 仅无关键词的列表需要推荐店置顶，名称搜索不跨库查询外卖开通状态。
-        boolean hasName = StrUtil.isNotBlank(name);
+        boolean hasName = StringUtils.hasText(name);
         long featured = hasName ? 0 : takeoutService.featuredShopId();
         if (featured > 0) {
             return Result.ok(shopService.recommended(featured, selectedCity,

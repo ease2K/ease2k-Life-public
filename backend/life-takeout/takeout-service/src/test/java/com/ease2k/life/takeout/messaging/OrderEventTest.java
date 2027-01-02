@@ -7,7 +7,7 @@ import com.ease2k.life.takeout.mapper.OrderEventMapper;
 import com.ease2k.life.takeout.message.MessageEnvelope;
 import com.ease2k.life.takeout.service.OrderEventQueryService;
 import com.ease2k.life.takeout.service.OrderQueryService;
-import com.ease2k.life.takeout.service.impl.OrderServiceImpl;
+import com.ease2k.life.takeout.service.impl.OrderServiceFixture;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -86,8 +86,8 @@ class OrderEventTest {
         var stock = mock(OrderStock.class);
         var orders = mock(OrderMapper.class);
         var events = mock(OrderEventService.class);
-        var service = new OrderServiceImpl(orders, null, null, null, null, events, null, null, queries, null);
-        ReflectionTestUtils.setField(service, "stock", stock);
+        var service = OrderServiceFixture.create(orders, null, null, null, null, events, null, null, queries, null);
+        ReflectionTestUtils.setField(ReflectionTestUtils.getField(service, "fulfillmentService"), "stock", stock);
         var row = Orders.builder().id(8L).status(Orders.PENDING_PAYMENT).payStatus(Orders.UN_PAID).build();
         when(orders.findByIdForUpdate(8L)).thenReturn(row);
         service.adminCancelOrder(8L, "缺货");
@@ -117,7 +117,7 @@ class OrderEventTest {
             var orders = mock(OrderMapper.class);
             var events = mock(OrderEventService.class);
             when(events.enabled()).thenReturn(enabled);
-            var service = new OrderServiceImpl(orders, null, null, null, null, events, null, null, queries, null);
+            var service = OrderServiceFixture.create(orders, null, null, null, null, events, null, null, queries, null);
             ReflectionTestUtils.setField(service, "stock", stock);
             when(orders.findOverdueUnpaidOrders(any(), eq(100))).thenReturn(List.of(
                     Orders.builder().id(5L).build(), Orders.builder().id(6L).build()));
@@ -141,7 +141,7 @@ class OrderEventTest {
         var details = mock(com.ease2k.life.takeout.mapper.OrderDetailMapper.class);
         var carts = mock(com.ease2k.life.takeout.mapper.ShoppingCartMapper.class);
         var pricing = mock(com.ease2k.life.takeout.service.OrderPricingService.class);
-        var service = new OrderServiceImpl(null, details, null, carts, null, null, null, pricing, queries, null);
+        var service = OrderServiceFixture.create(null, details, null, carts, null, null, null, pricing, queries, null);
         when(queries.requireOrder(8L, 7L, false)).thenReturn(Orders.builder().id(8L).build());
         when(details.listByOrderIds(List.of(8L))).thenReturn(List.of(new com.ease2k.life.takeout.entity.OrderDetail()));
         var zone = java.time.ZoneId.of("Asia/Shanghai");
@@ -164,7 +164,7 @@ class OrderEventTest {
     void refund() {
         var events = mock(OrderEventService.class);
         var orders = mock(com.ease2k.life.takeout.mapper.OrderMapper.class);
-        var service = new OrderServiceImpl(orders, null, null, null, null, events, null, null, queries, null);
+        var service = OrderServiceFixture.create(orders, null, null, null, null, events, null, null, queries, null);
         var stock = mock(OrderStock.class);
         ReflectionTestUtils.setField(service, "stock", stock);
         var row = Orders.builder().id(8L).status(2).payStatus(1).payMethod(Orders.SIMULATED_PAYMENT).build();

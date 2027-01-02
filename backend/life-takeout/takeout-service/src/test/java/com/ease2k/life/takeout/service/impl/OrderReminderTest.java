@@ -71,7 +71,7 @@ class OrderReminderTest {
         tx.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
         ProxyFactory proxy = new ProxyFactory(reminders);
         proxy.addAdvice(tx);
-        orderService = new OrderServiceImpl(orderMapper, null, null, null, messages, org.mockito.Mockito.mock(com.ease2k.life.takeout.messaging.OrderEventService.class), notifications,
+        orderService = OrderServiceFixture.create(orderMapper, null, null, null, messages, org.mockito.Mockito.mock(com.ease2k.life.takeout.messaging.OrderEventService.class), notifications,
                 null, queries, (OrderReminderService) proxy.getProxy());
         BaseContext.setCurrentId(7L);
     }

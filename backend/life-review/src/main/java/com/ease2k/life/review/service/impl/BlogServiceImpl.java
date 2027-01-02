@@ -1,6 +1,5 @@
 package com.ease2k.life.review.service.impl;
 
-import cn.hutool.cache.impl.LRUCache;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.ease2k.life.review.dto.ScrollResult;
 import com.ease2k.life.user.dto.UserDTO;
@@ -39,7 +38,17 @@ import static com.ease2k.life.review.utils.RedisConstants.FEED_KEY;
 @RequiredArgsConstructor
 public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements BlogService {
     // 每个进程至多 512 篇，只复用公开正文，读取不延长一分钟的有效期。
-    private final LRUCache<Long, Body> bodies = new LRUCache<>(512, 60_000);
+    private final Map<Long, Body> bodies = Collections.synchronizedMap(new LinkedHashMap<>(512, 0.75f, true) {
+        /**
+         * 写入后淘汰最久未访问的正文。
+         * @param eldest 最久未访问的条目
+         * @return 是否已超过容量
+         */
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Body> eldest) {
+            return size() > 512;
+        }
+    });
 
     /**
      * 保留不可变文本，避免接口补充的用户信息和点赞状态被其他访客复用。
@@ -47,8 +56,9 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
      * @param images 图片
      * @param content 正文
      * @param updated 数据库更新时间
+     * @param created 本地写入时的单调时钟读数（纳秒）
      */
-    private record Body(String title, String images, String content, java.time.LocalDateTime updated) {}
+    private record Body(String title, String images, String content, java.time.LocalDateTime updated, long created) {}
 
     private final BlogLikeMapper likes;
     private final BlogLikeRanking ranking;
@@ -107,7 +117,12 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
     public Blog detail(Long id) {
         // 事务内不读写本地快照，避免回滚的内容泄露到其他请求。
         boolean cacheable = !TransactionSynchronizationManager.isActualTransactionActive();
-        Body body = cacheable ? bodies.get(id, false) : null;
+        Body body = cacheable ? bodies.get(id) : null;
+        if (body != null && System.nanoTime() - body.created() >= java.util.concurrent.TimeUnit.MINUTES.toNanos(1)) {
+            // 并发刷新后只移除本次读到的过期快照。
+            bodies.remove(id, body);
+            body = null;
+        }
         Blog blog = baseMapper.visibleState(id, body == null ? null : body.updated());
         if (blog == null) {
             if (cacheable) bodies.remove(id);
@@ -118,7 +133,7 @@ public class BlogServiceImpl extends ServiceImpl<BlogMapper, Blog> implements Bl
             return blog.setTitle(body.title()).setImages(body.images()).setContent(body.content());
         }
         if (cacheable) {
-            bodies.put(id, new Body(blog.getTitle(), blog.getImages(), blog.getContent(), blog.getUpdateTime()));
+            bodies.put(id, new Body(blog.getTitle(), blog.getImages(), blog.getContent(), blog.getUpdateTime(), System.nanoTime()));
         }
         return blog;
     }

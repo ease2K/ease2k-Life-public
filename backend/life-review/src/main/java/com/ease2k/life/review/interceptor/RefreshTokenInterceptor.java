@@ -1,7 +1,7 @@
 package com.ease2k.life.review.interceptor;
 
+import org.springframework.util.StringUtils;
 import com.ease2k.life.common.web.ControllerPackages;
-import cn.hutool.core.util.StrUtil;
 import com.ease2k.life.user.service.PlatformSessionService;
 import com.ease2k.life.user.utils.UserHolder;
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,7 +44,7 @@ public class RefreshTokenInterceptor implements HandlerInterceptor {
             return true;
         }
         String token = request.getHeader("authorization");
-        if (StrUtil.isBlank(token)) {
+        if (!StringUtils.hasText(token)) {
             return true;
         }
         try {

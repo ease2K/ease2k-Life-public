@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { History, MessageSquare, TrendingUp, ChartNoAxesCombined, ClipboardCheck, BookOpen, Flag, Ticket, Users, MessagesSquare, MapPinned, Tags, KeyRound, LogOut, Store } from 'lucide-react'
 import { api, message, platformTransport, readSession, routes, sessionKey, type Access, type Session } from './platform'
 import { ThemePicker, QuickNav, NavDrawer, ViewState } from '@life/admin-ui'
-import { setPlatformTransport } from '../../merchant-web/src/api/request'
+import { setPlatformTransport } from '@ease2k/merchant-web/platform-transport'
 import '@life/shared-theme'
 import './style.css'
 

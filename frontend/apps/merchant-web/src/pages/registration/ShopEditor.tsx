@@ -1,8 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { ShopFields, ShopPhotos, readProfile, empty, type Category, type Profile } from '../../../../review-web/src/components/merchant/ShopFields'
-import { prepareImage } from '../../../../review-web/src/utils/imageUpload'
-import { uploadPhotos } from '../../../../review-web/src/utils/postDraft'
-import '../../../../review-web/src/pages/user/merchant-form.css'
+import { ShopFields, ShopPhotos, readProfile, empty, type Category, type Profile } from '@ease2k/review-web/merchant-fields'
+import { prepareImage, uploadPhotos } from '@life/shared-utils/image-upload'
+import '@ease2k/review-web/merchant-form.css'
 import { ErrorNotice, useOperation, useResource } from '../../components/common/ui'
 import { merchantApi } from './merchantApi'
 

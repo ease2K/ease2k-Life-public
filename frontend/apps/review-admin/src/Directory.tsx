@@ -1,8 +1,8 @@
 import { DataTable, ShopFilters, LoadingRows, useViewState } from '@life/admin-ui'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { RefreshCw } from 'lucide-react'
-import { Pagination } from '../../merchant-web/src/components/common/ui'
-import { InitialPasswordDialog } from '../../merchant-web/src/pages/employee/EmployeesPage'
+import { Pagination } from '@ease2k/merchant-web/common-ui'
+import { InitialPasswordDialog } from '@ease2k/merchant-web/pages/employee'
 import {
   api, canApprove, decisionRequest, listPath, message, pageSize, serviceRequest, services, states,
   type Application, type Filters, type Page, type Shop,
