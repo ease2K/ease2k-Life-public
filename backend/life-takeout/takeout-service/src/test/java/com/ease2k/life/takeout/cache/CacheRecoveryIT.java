@@ -66,6 +66,20 @@ class CacheRecoveryIT {
         offline.afterPropertiesSet();
         online.afterPropertiesSet();
         try {
+            // 使用真实共享代次与独立数据库连接，验证提交返回后无需触发 retry 即可读取新代次。
+            var cluster = new CacheInvalidations(jdbc, guard, metrics);
+            var beans = new org.springframework.beans.factory.support.DefaultListableBeanFactory();
+            beans.registerSingleton("redis", new StringRedisTemplate(online));
+            cluster.configureCluster(beans.getBeanProvider(StringRedisTemplate.class), true);
+            cluster.register("dish", key -> true);
+            String previous = cluster.readKey("dish", "1");
+            assertNotNull(previous);
+            transaction.executeWithoutResult(status -> cluster.enqueue("dish", "1"));
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM cache_invalidation", Integer.class));
+            String next = cluster.readKey("dish", "1");
+            assertNotNull(next);
+            assertNotEquals(previous, next);
+
             var manager = config.cacheManager(offline, JsonMapper.builder().build(), guard, queue, local);
             manager.afterPropertiesSet();
             var cache = manager.getCache(DishCache.LIST);
@@ -113,6 +127,8 @@ class CacheRecoveryIT {
             live.put("fault", List.of());
             assertNotNull(live.get("fault"));
             transaction.executeWithoutResult(status -> live.evict("fault"));
+            // 新连接在定时补偿前就应看到任务已被独立提交删除。
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM cache_invalidation", Integer.class));
             assertNull(live.get("fault"));
             restored.retry();
             // 在旧查询返回前提交删除，旧结果不得重新进入 Redis 或本地缓存。

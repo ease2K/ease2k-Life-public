@@ -1100,8 +1100,12 @@ dialog.report-dialog {
 @media (prefers-reduced-motion: no-preference) {
   .uploads .sorting:not(.lifted) { transition: transform 180ms ease-out; }
   .uploads img { animation: photo-in 220ms ease-out; }
+  .like { transition: transform 120ms ease-out; }
+  .like:active:not(:disabled) { transform: scale(0.88); }
+  main.route-fade { animation: route-fade 160ms ease-out; }
 }
 @keyframes photo-in { from { opacity: .3; } }
+@keyframes route-fade { from { opacity: .65; } to { opacity: 1; } }
 
 /* 搜索页只保留可输入的搜索框，结果与筛选沿同一条左边线。 */
 .top .tabs { margin-left: auto; }

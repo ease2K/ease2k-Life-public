@@ -266,6 +266,15 @@ REVIEW_COLUMNS = {
         "tb_shop_favorite_group": "id user_id name",
         "tb_shop_favorite_member": "user_id shop_id group_id",
     },
+    "content-moderation.sql": {
+        "tb_blog": "hidden",
+        "review_moderation_log": "id kind target_id reviewer_id old_status new_status reason created_at",
+    },
+    "user-governance.sql": {
+        "tb_user": "review_banned review_revision",
+        "review_user_log": "id user_id revision banned actor_id reason created_at",
+        "review_report": "id kind target_id blog_id author_id reporter_id snapshot reason state created_at",
+    },
     "cache-invalidation.sql": {"review_cache_invalidation": "id cache_key token_key"},
     "voucher-trade.sql": {
         "tb_voucher": "valid_days",

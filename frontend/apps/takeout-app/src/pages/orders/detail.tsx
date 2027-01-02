@@ -18,6 +18,7 @@ import type { OrderEvent } from '../../api/customer'
 import RefundPanel from '../../components/RefundPanel'
 import OrderFeedback from '../../components/OrderFeedback'
 import CartLines from '../../components/CartLines'
+import ConfirmDialog from '../../components/ConfirmDialog'
 import { paymentTimeLeft } from '../../components/checkout-data'
 import { formatPrice } from '../../components/menu'
 import ReorderPanel from './ReorderPanel'
@@ -33,6 +34,7 @@ export default function OrderDetail() {
   useSignals()
 
   const id = Number(useContext(PageQuery).get('id'))
+  const cancelConfirmOpen = useSignal(false)
   const order = useSignal<CustomerOrder>()
   const delivery = useSignal<Awaited<ReturnType<typeof getDeliveryProgress>>>()
   const timeline = useSignal<OrderEvent[]>([])
@@ -176,7 +178,11 @@ export default function OrderDetail() {
   }
 
   function confirmCancel() {
-    if (!window.confirm('确定取消此订单？')) return
+    cancelConfirmOpen.value = true
+  }
+
+  function runCancel() {
+    cancelConfirmOpen.value = false
     void action('cancel', () => cancelOrder(id), '订单已取消。')
   }
 
@@ -325,6 +331,17 @@ export default function OrderDetail() {
             </>}
         </div>
       ) : null}
+      <ConfirmDialog
+        open={cancelConfirmOpen.value}
+        title="取消订单"
+        message="确定取消此订单？"
+        confirmLabel="确认取消"
+        busy={busy.value}
+        onConfirm={runCancel}
+        onCancel={() => {
+          cancelConfirmOpen.value = false
+        }}
+      />
     </div>
   )
 }

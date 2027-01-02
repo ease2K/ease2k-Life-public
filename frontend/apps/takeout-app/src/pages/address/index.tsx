@@ -16,6 +16,7 @@ import type { Address, AddressInput } from '../../api/customer'
 import { checkoutAddressId } from '../../components/checkout-data'
 import { provinces } from '../../components/regions'
 import Choice from '../../components/Choice'
+import ConfirmDialog from '../../components/ConfirmDialog'
 import { useCustomerChange } from '../../hooks/useCustomerChange'
 
 // 选择地址时返回结算页，普通入口可管理地址簿。
@@ -28,6 +29,7 @@ export default function AddressPage() {
   const processing = useSignal(false)
   const editing = useSignal(false)
   const editId = useSignal<number>()
+  const removingId = useSignal<number | null>(null)
   const error = useSignal('')
   const form = useSignal<AddressInput>({
     consignee: '',
@@ -167,7 +169,13 @@ export default function AddressPage() {
   }
 
   function confirmRemove(id: number) {
-    if (!window.confirm('确定删除这个收货地址？')) return
+    removingId.value = id
+  }
+
+  function runRemove() {
+    const id = removingId.value
+    removingId.value = null
+    if (id === null) return
     // 保留已选编号，结算页回查发现地址缺失时要求重新选择。
     void mutate(() => removeAddress(id))
   }
@@ -372,6 +380,17 @@ export default function AddressPage() {
           </button>
         </div>
       )}
+      <ConfirmDialog
+        open={removingId.value !== null}
+        title="删除收货地址"
+        message="确定删除这个收货地址？"
+        confirmLabel="确认删除"
+        busy={processing.value}
+        onConfirm={runRemove}
+        onCancel={() => {
+          removingId.value = null
+        }}
+      />
     </div>
   )
 }

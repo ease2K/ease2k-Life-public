@@ -109,10 +109,11 @@
 
     <!-- 只取有支付凭证的点评用户编号供内部去重 -->
     <!-- Connector/J 逐行读取，避免驱动在回调前缓存整批身份。 -->
-    <select id="buyers" resultType="string" resultSetType="FORWARD_ONLY" fetchSize="-2147483648">
-        SELECT DISTINCT CONCAT('life:',o.user_id) identityKey
+    <select id="buyers" resultType="long" resultSetType="FORWARD_ONLY" fetchSize="-2147483648">
+        SELECT DISTINCT o.user_id
         FROM tb_voucher_order_log l JOIN tb_voucher_order o ON o.id=l.order_id
         WHERE l.action='PAY' AND l.create_time >= #{r.start} AND l.create_time &lt; #{r.until}
+        ORDER BY o.user_id
     </select>
 
     <!-- 按城市及商圈分别聚合 -->

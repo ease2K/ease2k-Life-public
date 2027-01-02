@@ -1,6 +1,12 @@
 package com.ease2k.life.server;
 
 import com.ease2k.life.server.analytics.AnalyticsRange;
+import com.ease2k.life.server.analytics.PlatformAnalyticsService;
+import com.ease2k.life.server.mapper.OrderAnalyticsMapper;
+import com.ease2k.life.server.mapper.OrderAnalyticsMapper.Buyer;
+import com.ease2k.life.server.review.mapper.CommunityAnalyticsMapper;
+import org.apache.ibatis.executor.result.DefaultResultContext;
+import org.apache.ibatis.session.ResultHandler;
 import com.ease2k.life.server.exception.AnalyticsException;
 import com.ease2k.life.takeout.authorization.AdminPermission;
 import com.ease2k.life.takeout.entity.Employee;
@@ -23,6 +29,40 @@ import static org.assertj.core.api.Assertions.*;
  * 固定跨年时刻，避免统计窗口测试依赖机器日期。
  */
 class AnalyticsTest {
+    /**
+     * 模拟两个有序券买家与外卖交叉，核对大编号、独立身份、访客和空同期。
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void distinctBuyers() {
+        var range = AnalyticsRange.resolve("TODAY", null, null, now);
+        var orders = mock(OrderAnalyticsMapper.class);
+        var community = mock(CommunityAnalyticsMapper.class);
+        when(community.userCounts(range)).thenReturn(new java.util.HashMap<>(Map.of("initial", 0L)));
+        doAnswer(call -> {
+            ResultHandler<Long> handler = call.getArgument(1);
+            var context = new DefaultResultContext<Long>();
+            for (long id : new long[]{7, Long.MAX_VALUE}) {
+                context.nextResultObject(id);
+                handler.handleResult(context);
+            }
+            return null;
+        }).when(community).buyers(eq(range), any());
+        doAnswer(call -> {
+            ResultHandler<Buyer> handler = call.getArgument(1);
+            var context = new DefaultResultContext<Buyer>();
+            for (var buyer : java.util.List.of(new Buyer(Long.MAX_VALUE, 0), new Buyer(9L, 0),
+                    new Buyer(null, 0), new Buyer(null, 3))) {
+                context.nextResultObject(buyer);
+                handler.handleResult(context);
+            }
+            return null;
+        }).when(orders).buyers(eq(range), any());
+        var report = new PlatformAnalyticsService(orders, community).report("users", range);
+        assertThat((Map<String, Long>) report.get("metrics")).containsEntry("buyers", 4L).containsEntry("guests", 3L);
+        assertThat((Map<String, Long>) report.get("previous")).containsEntry("buyers", 0L).containsEntry("guests", 0L);
+    }
+
     private final LocalDateTime now = LocalDateTime.parse("2026-01-02T14:30");
 
     /**

@@ -7,21 +7,7 @@ import { ThemePicker, QuickNav, NavDrawer, ViewState } from '@life/admin-ui'
 import { orderStatus } from '@life/shared-types'
 import { changes } from './changes'
 import { Confirm, ErrorNotice, Modal, Status, useOperation, useResource } from './components/common/ui'
-import { Dispatch } from './pages/dispatch/DispatchPage'
-import Refunds from './pages/refund/RefundsPage'
-import Campaigns from './pages/marketing/CampaignsPage'
-import StoreSettings from './pages/merchant/StoreSettingsPage'
-import Dashboard from './pages/dashboard/DashboardPage'
-import { Employees, EmployeeEditor, PasswordEditor } from './pages/employee/EmployeesPage'
-import Categories from './pages/category/CategoriesPage'
-import { Catalog, ProductEditor } from './pages/catalog/CatalogPage'
 import { orderSource } from './pages/order/order-links'
-import OrderReviews from './pages/order/OrderReviewsPage'
-import { Orders } from './pages/order/OrdersPage'
-import VoucherOrders from './pages/VoucherOrders'
-import Reports from './pages/report/ReportsPage'
-import Audit from './pages/audit/AuditPage'
-import Notifications from './pages/notification/NotificationsPage'
 import { Brand } from './components/common/Brand'
 import { Login } from './pages/auth/LoginPage'
 import { useOrderSocket } from './hooks/useOrderSocket'
@@ -30,8 +16,25 @@ import {
   replaceRoute, subscribeLocation, type CurrentAccess,
 } from './router/navigation'
 
-// 开店表单含离线区划，外卖后台无需加载。
+// 业务路由与开店表单按需加载，缩小首屏主包体积。
 const MerchantPortal = lazy(() => import('./pages/registration/MerchantPortal'))
+const Dispatch = lazy(() => import('./pages/dispatch/DispatchPage').then(m => ({ default: m.Dispatch })))
+const Refunds = lazy(() => import('./pages/refund/RefundsPage'))
+const Campaigns = lazy(() => import('./pages/marketing/CampaignsPage'))
+const StoreSettings = lazy(() => import('./pages/merchant/StoreSettingsPage'))
+const Dashboard = lazy(() => import('./pages/dashboard/DashboardPage'))
+const Employees = lazy(() => import('./pages/employee/EmployeesPage').then(m => ({ default: m.Employees })))
+const EmployeeEditor = lazy(() => import('./pages/employee/EmployeesPage').then(m => ({ default: m.EmployeeEditor })))
+const PasswordEditor = lazy(() => import('./pages/employee/EmployeesPage').then(m => ({ default: m.PasswordEditor })))
+const Categories = lazy(() => import('./pages/category/CategoriesPage'))
+const Catalog = lazy(() => import('./pages/catalog/CatalogPage').then(m => ({ default: m.Catalog })))
+const ProductEditor = lazy(() => import('./pages/catalog/CatalogPage').then(m => ({ default: m.ProductEditor })))
+const OrderReviews = lazy(() => import('./pages/order/OrderReviewsPage'))
+const Orders = lazy(() => import('./pages/order/OrdersPage').then(m => ({ default: m.Orders })))
+const VoucherOrders = lazy(() => import('./pages/VoucherOrders'))
+const Reports = lazy(() => import('./pages/report/ReportsPage'))
+const Audit = lazy(() => import('./pages/audit/AuditPage'))
+const Notifications = lazy(() => import('./pages/notification/NotificationsPage'))
 
 const loadMerchant = (signal: AbortSignal) => api<{ name: string }>('/merchant/current', { signal })
 const loadStore = (signal: AbortSignal) => api<number>('/shop/status', { signal })
@@ -185,7 +188,9 @@ function SignedIn({ session, path, search, onLogout }: {
     </section>
   </main>
   // 首次登录只挂载改密表单，关闭弹窗即退出受限会话。
-  if (access.mustChange) return <PasswordEditor requiredChange id={session.id} onClose={onLogout} onDone={onLogout} />
+  if (access.mustChange) return <Suspense fallback={<p role="status">正在加载…</p>}>
+    <PasswordEditor requiredChange id={session.id} onClose={onLogout} onDone={onLogout} />
+  </Suspense>
   if (entry) return null
   return <Admin session={session} access={access} home={home} path={path} search={search} onLogout={onLogout} />
 }
@@ -327,7 +332,7 @@ function Admin({ session, access, home, path, search, onLogout }: {
             </details>
           </div>
         </header>
-        <main className="main-content"><ViewState>{page()}</ViewState></main>
+        <main className="main-content"><ViewState><Suspense fallback={<p role="status">正在加载页面…</p>}>{page()}</Suspense></ViewState></main>
       </div>
       {/* 日志随管理端构建，查看时保留当前业务页和筛选条件。 */}
       {dialog === 'changes' && (
@@ -346,7 +351,7 @@ function Admin({ session, access, home, path, search, onLogout }: {
           </div>
         </Modal>
       )}
-      {!session.linked && dialog === 'password' && <PasswordEditor id={session.id} onClose={() => setDialog(undefined)} onDone={signOut} />}
+      {!session.linked && dialog === 'password' && <Suspense fallback={null}><PasswordEditor id={session.id} onClose={() => setDialog(undefined)} onDone={signOut} /></Suspense>}
       {dialog === 'store' && canChangeShop && <Confirm
         title={shop.data === 1 ? '设置打烊' : '开始营业'}
         detail={shop.data === 1 ? '确认将店铺切换为打烊状态？' : '确认开启营业开关？仅在配置的营业时段内接单。'}

@@ -55,12 +55,21 @@
                (SELECT COUNT(*) FROM life_order_refund WHERE state='APPEALED') appeals
     </select>
 
-    <!-- 区分绑定点评账号和外卖独立顾客 -->
-    <!-- Connector/J 逐行读取，避免驱动在回调前缓存整批身份。 -->
-    <select id="buyers" resultType="string" resultSetType="FORWARD_ONLY" fetchSize="-2147483648">
-        SELECT DISTINCT IF(u.openid REGEXP '^life:[0-9]+$',u.openid,CONCAT('guest:',o.user_id)) identityKey
-        FROM life_orders o LEFT JOIN user u ON u.id=o.user_id
-        WHERE o.order_time >= #{r.start} AND o.order_time &lt; #{r.until} AND o.status=5
+    <!-- 同一快照内按原始身份分组，保留前导零的独立身份。先按长度和字典序排除溢出，再转数值。 -->
+    <select id="buyers" resultType="com.ease2k.life.server.mapper.OrderAnalyticsMapper$Buyer"
+            resultSetType="FORWARD_ONLY" fetchSize="-2147483648">
+        SELECT CASE WHEN binding NOT LIKE '0%' THEN CAST(binding AS SIGNED) END AS userId,
+               COUNT(DISTINCT IF(binding IS NULL, user_id, NULL)) AS guests
+        FROM (
+            SELECT o.user_id,
+                   CASE WHEN u.openid REGEXP '^life:[0-9]+$'
+                         AND (CHAR_LENGTH(u.openid) &lt; 24 OR
+                              (CHAR_LENGTH(u.openid) = 24 AND u.openid &lt;= 'life:9223372036854775807'))
+                        THEN SUBSTRING(u.openid, 6) END AS binding
+            FROM life_orders o LEFT JOIN user u ON u.id=o.user_id
+            WHERE o.order_time >= #{r.start} AND o.order_time &lt; #{r.until} AND o.status=5
+        ) identities
+        GROUP BY binding
     </select>
 
     <!-- 当前已开通及停用门店 -->

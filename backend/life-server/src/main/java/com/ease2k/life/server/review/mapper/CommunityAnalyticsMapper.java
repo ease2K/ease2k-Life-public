@@ -57,7 +57,7 @@ public interface CommunityAnalyticsMapper {
      * @param r 统计窗口
      * @param handler 逐行消费库内已去重的身份
      */
-    void buyers(@Param("r") AnalyticsRange r, ResultHandler<String> handler);
+    void buyers(@Param("r") AnalyticsRange r, ResultHandler<Long> handler);
 
     /**
      * 按城市及商圈分别聚合。

@@ -202,13 +202,15 @@ public class PlatformAnalyticsService {
      * @param totals 只写入人数，身份不进入响应及缓存
      */
     private void countBuyers(AnalyticsRange range, Map<String, Long> totals) {
-        Set<String> vouchers = new HashSet<>();
-        community.buyers(range, row -> vouchers.add(row.getResultObject()));
-        long[] counts = {vouchers.size(), 0};
+        // 点评按编号升序输出，原始数组只在本次窗口内用于二分查重。
+        var builder = java.util.stream.LongStream.builder();
+        community.buyers(range, row -> builder.add(row.getResultObject()));
+        long[] vouchers = builder.build().toArray();
+        long[] counts = {vouchers.length, 0};
         orders.buyers(range, row -> {
-            String id = row.getResultObject();
-            if (id.startsWith("guest:")) counts[1]++;
-            else if (!vouchers.contains(id)) counts[0]++;
+            var buyer = row.getResultObject();
+            if (buyer.guests() > 0) counts[1] += buyer.guests();
+            else if (buyer.userId() == null || Arrays.binarySearch(vouchers, buyer.userId()) < 0) counts[0]++;
         });
         totals.put("buyers", counts[0]);
         totals.put("guests", counts[1]);

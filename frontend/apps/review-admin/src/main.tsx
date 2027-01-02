@@ -4,19 +4,21 @@ import { History, MessageSquare, TrendingUp, ChartNoAxesCombined, ClipboardCheck
 import { api, message, platformTransport, readSession, routes, sessionKey, type Access, type Session } from './platform'
 import { ThemePicker, QuickNav, NavDrawer, ViewState } from '@life/admin-ui'
 import { setPlatformTransport } from '../../merchant-web/src/api/request'
-import Directory from './Directory'
-import Vouchers from './Vouchers'
-import Reports from './Reports'
-import ReviewUsers from './ReviewUsers'
-import Moderation from './Moderation'
-import { Categories, Regions } from './Catalog'
 import '@life/shared-theme'
 import './style.css'
 
 // 页面只复用展示和交互，所有请求持有当前平台会话。
 setPlatformTransport(platformTransport)
+// 管理端业务模块按导航按需加载，减轻首屏加载开销。
 const Business = lazy(() => import('./Business'))
 const Analytics = lazy(() => import('./analytics/Analytics'))
+const Directory = lazy(() => import('./Directory'))
+const Vouchers = lazy(() => import('./Vouchers'))
+const Reports = lazy(() => import('./Reports'))
+const ReviewUsers = lazy(() => import('./ReviewUsers'))
+const Moderation = lazy(() => import('./Moderation'))
+const Categories = lazy(() => import('./Catalog').then(m => ({ default: m.Categories })))
+const Regions = lazy(() => import('./Catalog').then(m => ({ default: m.Regions })))
 const analysis = [
   { id: 'overview', title: '运营概览', icon: ChartNoAxesCombined },
   { id: 'audience', title: '用户分析', icon: Users },
@@ -163,21 +165,23 @@ function App() {
     </aside>
     <main>
       <header className="life-entry-head"><div><small>平台管理</small><h1>{current.title}</h1></div><ThemePicker /></header>
-      {analysis.some(item => item.id === current.id)
-        ? <Suspense fallback={<p>正在加载数据中心…</p>}><Analytics section={current.id} voucher={query === 'voucher'} /></Suspense>
-        : current.id === 'appeals' || current.id === 'performance' || current.id === 'audit'
-        ? <Suspense fallback={<p role="status">正在加载…</p>}><Business section={current.id} /></Suspense>
-        : current.id === 'password'
-        ? <Password session={session} required={!!access.mustChange} done={() => logout('密码已更新，请重新登录')} />
-        : current.id === 'categories' ? <Categories />
-        : current.id === 'regions' ? <Regions />
-        : current.id === 'vouchers' ? <Vouchers key={hash} compensation={query === 'compensation'} />
-        : current.id === 'reports' ? <Reports key={hash} author={new URLSearchParams(query).get('author') || ''} />
-        : current.id === 'users' ? <ReviewUsers />
-        : current.id === 'submissions' ? <Moderation key={hash} kind="shops" reported={false} />
-        : current.id === 'blogs' || current.id === 'comments' ? <Moderation key={hash} kind={current.id}
-          reported={current.id === 'comments' && query === 'reported'} />
-        : <Directory key={current.id} resource={current.id === 'shops' ? 'shops' : 'applications'} />}
+      <Suspense fallback={<p role="status">{analysis.some(item => item.id === current.id) ? '正在加载数据中心…' : '正在加载…'}</p>}>
+        {analysis.some(item => item.id === current.id)
+          ? <Analytics section={current.id} voucher={query === 'voucher'} />
+          : current.id === 'appeals' || current.id === 'performance' || current.id === 'audit'
+          ? <Business section={current.id} />
+          : current.id === 'password'
+          ? <Password session={session} required={!!access.mustChange} done={() => logout('密码已更新，请重新登录')} />
+          : current.id === 'categories' ? <Categories />
+          : current.id === 'regions' ? <Regions />
+          : current.id === 'vouchers' ? <Vouchers key={hash} compensation={query === 'compensation'} />
+          : current.id === 'reports' ? <Reports key={hash} author={new URLSearchParams(query).get('author') || ''} />
+          : current.id === 'users' ? <ReviewUsers />
+          : current.id === 'submissions' ? <Moderation key={hash} kind="shops" reported={false} />
+          : current.id === 'blogs' || current.id === 'comments' ? <Moderation key={hash} kind={current.id}
+            reported={current.id === 'comments' && query === 'reported'} />
+          : <Directory key={current.id} resource={current.id === 'shops' ? 'shops' : 'applications'} />}
+      </Suspense>
     </main>
   </div></ViewState>
 }

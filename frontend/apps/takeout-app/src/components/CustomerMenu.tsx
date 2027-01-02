@@ -9,6 +9,7 @@ import { returnToLife } from '../api/platform'
 import logo from '../assets/e-code.png'
 import kitchen from '../assets/customer-kitchen.webp'
 import CartLines from './CartLines'
+import ConfirmDialog from './ConfirmDialog'
 import {
   addItem,
   adjustQuantity,
@@ -45,6 +46,7 @@ export default function CustomerMenu() {
   const selectedItem = useSignal<MenuItem | null>(null)
   const missingImages = useSignal(new Set<string>())
   const bagOpen = useSignal(false)
+  const clearConfirmOpen = useSignal(false)
   const selectedOptions = useSignal<string[]>([])
   const selectedDrinks = useSignal<string[]>([])
   const missingOption = useComputed(
@@ -163,8 +165,52 @@ export default function CustomerMenu() {
   }
 
   function confirmClearCart() {
-    if (!window.confirm('将清空当前账号的购物袋。')) return
+    clearConfirmOpen.value = true
+  }
+
+  function runClearCart() {
+    clearConfirmOpen.value = false
     void clearCart()
+  }
+
+  // 桌面端侧栏与移动端弹层共用同一份购物袋主体，避免交互与状态提示漂移。
+  function renderBagBody() {
+    return (
+      <>
+        {cartCount.value ? (
+          <CartLines editable lines={cart.value}></CartLines>
+        ) : (
+          <div className="bag-empty ui-p">选几道菜，加入购物袋。</div>
+        )}
+        {customerSession.value && guestCart.value.length ? (
+          <div className="order-note ui-p">有本机选品，可在结算时导入。</div>
+        ) : null}
+        {cartError.value ? (
+          <div className="life-error" role="alert">
+            <span className="life-message">{cartError.value}</span>
+            <button className="life-action control" onClick={() => reloadCart(true)}>
+              重新加载
+            </button>
+          </div>
+        ) : null}
+        <div className="bag-total" aria-live="polite">
+          <span>菜品小计</span>
+          <span className="price ui-strong">¥{formatPrice(cartSubtotal.value)}</span>
+        </div>
+        <button
+          className="primary control"
+          disabled={!canCheckout.value || cartBusy.value || checkingCheckout.value}
+          onClick={checkout}
+        >
+          去结算
+        </button>
+        {customerSession.value && cartCount.value ? (
+          <button className="quiet control" disabled={cartBusy.value} onClick={confirmClearCart}>
+            清空购物袋
+          </button>
+        ) : null}
+      </>
+    )
   }
 
   function backToMenu() {
@@ -179,7 +225,7 @@ export default function CustomerMenu() {
       if (!(event.target as Element)?.closest?.('.account-menu')) moreOpen.value = false
     }
     function escape(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !preview.current?.open) {
+      if (event.key === 'Escape' && !preview.current?.open && !clearConfirmOpen.value) {
         moreOpen.value = false
         selectedItem.value = null
         bagOpen.value = false
@@ -426,38 +472,7 @@ export default function CustomerMenu() {
                 <div className="ui-h2">购物袋</div>
                 <span className="item-count">{cartCount.value} 件</span>
               </div>
-              {cartCount.value ? (
-                <CartLines editable lines={cart.value}></CartLines>
-              ) : (
-                <div className="bag-empty ui-p">选几道菜，加入购物袋。</div>
-              )}
-              {customerSession.value && guestCart.value.length ? (
-                <div className="order-note ui-p">有本机选品，可在结算时导入。</div>
-              ) : null}
-              {cartError.value ? (
-                <div className="life-error" role="alert">
-                  <span className="life-message">{cartError.value}</span>
-                  <button className="life-action control" onClick={() => reloadCart(true)}>
-                    重新加载
-                  </button>
-                </div>
-              ) : null}
-              <div className="bag-total" aria-live="polite">
-                <span>菜品小计</span>
-                <span className="price ui-strong">¥{formatPrice(cartSubtotal.value)}</span>
-              </div>
-              <button
-                className="primary control"
-                disabled={!canCheckout.value || cartBusy.value || checkingCheckout.value}
-                onClick={checkout}
-              >
-                去结算
-              </button>
-              {customerSession.value && cartCount.value ? (
-                <button className="quiet control" disabled={cartBusy.value} onClick={confirmClearCart}>
-                  清空购物袋
-                </button>
-              ) : null}
+              {renderBagBody()}
             </div>
           </div>
         )}
@@ -497,7 +512,13 @@ export default function CustomerMenu() {
             selectedItem.value = null
           }}
         >
-          <div className="ui-dialog" onClick={(event) => event.stopPropagation()}>
+          <div
+            className="ui-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="dish-name"
+            onClick={(event) => event.stopPropagation()}
+          >
             <div className="dialog-head">
               <div className="ui-h2" id="dish-name">
                 {selectedItem.value.name}
@@ -605,7 +626,13 @@ export default function CustomerMenu() {
             bagOpen.value = false
           }}
         >
-          <div className="ui-dialog" onClick={(event) => event.stopPropagation()}>
+          <div
+            className="ui-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cart-title"
+            onClick={(event) => event.stopPropagation()}
+          >
             <div className="dialog-head">
               <div className="ui-h2" id="cart-title">
                 购物袋
@@ -620,41 +647,21 @@ export default function CustomerMenu() {
                 ×
               </button>
             </div>
-            {cartCount.value ? (
-              <CartLines editable lines={cart.value}></CartLines>
-            ) : (
-              <div className="bag-empty ui-p">选几道菜，加入购物袋。</div>
-            )}
-            {customerSession.value && guestCart.value.length ? (
-              <div className="order-note ui-p">有本机选品，可在结算时导入。</div>
-            ) : null}
-            {cartError.value ? (
-              <div className="life-error" role="alert">
-                <span className="life-message">{cartError.value}</span>
-                <button className="life-action control" onClick={() => reloadCart(true)}>
-                  重新加载
-                </button>
-              </div>
-            ) : null}
-            <div className="bag-total" aria-live="polite">
-              <span>菜品小计</span>
-              <span className="price ui-strong">¥{formatPrice(cartSubtotal.value)}</span>
-            </div>
-            <button
-              className="primary control"
-              disabled={!canCheckout.value || cartBusy.value || checkingCheckout.value}
-              onClick={checkout}
-            >
-              去结算
-            </button>
-            {customerSession.value && cartCount.value ? (
-              <button className="quiet control" disabled={cartBusy.value} onClick={confirmClearCart}>
-                清空购物袋
-              </button>
-            ) : null}
+            {renderBagBody()}
           </div>
         </div>
       ) : null}
+      <ConfirmDialog
+        open={clearConfirmOpen.value}
+        title="清空购物袋"
+        message="将清空当前账号的购物袋。"
+        confirmLabel="确认清空"
+        busy={cartBusy.value}
+        onConfirm={runClearCart}
+        onCancel={() => {
+          clearConfirmOpen.value = false
+        }}
+      />
     </div>
   )
 }

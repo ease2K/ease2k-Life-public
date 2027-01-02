@@ -39,11 +39,18 @@ public interface OrderAnalyticsMapper {
     Map<String, Object> todos();
 
     /**
+     * 每个绑定身份一行，未绑定顾客合并成一行。
+     * @param userId 可与点评匹配的编号，非标准数字串及访客为空
+     * @param guests 访客去重数，绑定身份为零
+     */
+    record Buyer(Long userId, long guests) {}
+
+    /**
      * 区分绑定点评账号和外卖独立顾客。
      * @param r 统计窗口
      * @param handler 逐行消费库内已去重的身份
      */
-    void buyers(@Param("r") AnalyticsRange r, ResultHandler<String> handler);
+    void buyers(@Param("r") AnalyticsRange r, ResultHandler<Buyer> handler);
 
     /**
      * 当前已开通及停用门店。

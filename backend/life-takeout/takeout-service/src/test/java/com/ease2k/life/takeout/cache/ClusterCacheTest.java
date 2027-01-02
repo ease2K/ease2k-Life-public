@@ -7,6 +7,9 @@ import org.springframework.dao.QueryTimeoutException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.mockito.ArgumentCaptor;
 
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
@@ -58,6 +61,118 @@ class ClusterCacheTest {
         assertNull(queue.readKey("dish:list", "2:all"));
         assertEquals("2:all:v:after", queue.readKey("dish:list", "2:all"));
         assertNull(queue.readKey("dish:list", "2:all"));
+    }
+
+    /**
+     * 手动触发提交回调，验证旧代次先失效、任务随后确认，下一次读取无需等待定时器。
+     */
+    @Test
+    void immediateConfirmation() {
+        enableCluster();
+        queue.register("dish", key -> true);
+        ValueOperations<String, String> values = mock();
+        when(redis.opsForValue()).thenReturn(values);
+        when(values.get("life:epoch:dish::1")).thenReturn("before", "after");
+        when(redis.delete("life:epoch:dish::1")).thenReturn(true);
+        assertEquals("1:v:before", queue.readKey("dish", "1"));
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            queue.enqueue("dish", "1");
+            verify(db, never()).update(startsWith("DELETE"), anyString());
+            TransactionSynchronizationManager.getSynchronizations().getFirst()
+                    .afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+        var order = inOrder(db, redis);
+        var id = ArgumentCaptor.forClass(String.class);
+        order.verify(db).update(startsWith("INSERT"), id.capture(), eq("dish"), eq("1"));
+        order.verify(redis).delete("life:epoch:dish::1");
+        order.verify(db).update(startsWith("DELETE"), eq(id.getValue()));
+        assertEquals("1:v:after", queue.readKey("dish", "1"));
+    }
+
+    /**
+     * 数据库确认失败不影响已提交业务，下一轮按原任务编号幂等清理。
+     */
+    @Test
+    void retryFailedConfirmation() {
+        enableCluster();
+        queue.register("dish", key -> true);
+        when(db.update(startsWith("DELETE"), anyString())).thenThrow(new QueryTimeoutException("模拟超时"))
+                .thenReturn(1);
+        assertDoesNotThrow(() -> queue.enqueue("dish", "1"));
+        var id = ArgumentCaptor.forClass(String.class);
+        verify(db).update(startsWith("DELETE"), id.capture());
+        when(db.queryForList(anyString())).thenReturn(List.of(Map.of(
+                "id", id.getValue(), "cache_name", "dish", "cache_key", "1")));
+        queue.retry();
+        verify(db, times(2)).update(startsWith("DELETE"), eq(id.getValue()));
+    }
+
+    /**
+     * 模拟唯一连接仍被提交回调占用，验证不等待第二条连接，释放后定时器可以确认。
+     */
+    @Test
+    void fullPoolDefersConfirmation() {
+        var pool = mock(com.zaxxer.hikari.HikariDataSource.class);
+        var stats = mock(com.zaxxer.hikari.HikariPoolMXBean.class);
+        when(db.getDataSource()).thenReturn(pool);
+        when(pool.getHikariPoolMXBean()).thenReturn(stats);
+        when(pool.getMaximumPoolSize()).thenReturn(1);
+        when(stats.getActiveConnections()).thenReturn(1);
+        queue.register("dish", key -> true);
+        TransactionSynchronizationManager.bindResource(pool, new Object());
+        try {
+            queue.enqueue("dish", "1");
+            verify(db, never()).update(startsWith("DELETE"), anyString());
+            verify(stats).getActiveConnections();
+        } finally {
+            TransactionSynchronizationManager.unbindResource(pool);
+        }
+        var id = ArgumentCaptor.forClass(String.class);
+        verify(db).update(startsWith("INSERT"), id.capture(), eq("dish"), eq("1"));
+        when(db.queryForList(anyString())).thenReturn(List.of(Map.of(
+                "id", id.getValue(), "cache_name", "dish", "cache_key", "1")));
+        queue.retry();
+        verify(db).update(startsWith("DELETE"), eq(id.getValue()));
+    }
+
+    /**
+     * 原键删除未确认或代次失效超时均须保留任务。
+     */
+    @Test
+    void failedEvictionKeepsTask() {
+        enableCluster();
+        queue.register("dish", key -> false);
+        queue.enqueue("dish", "1");
+        queue.register("dish", key -> { throw new QueryTimeoutException("模拟删除异常"); });
+        queue.enqueue("dish", "1");
+        verifyNoInteractions(redis);
+        queue.register("dish", key -> true);
+        when(redis.delete(anyString())).thenThrow(new QueryTimeoutException("模拟超时"));
+        queue.enqueue("dish", "1");
+        verify(db, never()).update(startsWith("DELETE"), anyString());
+    }
+
+    /**
+     * 同键多任务的回滚与成功均不能解除未知结果任务的保护。
+     */
+    @Test
+    void unknownCompletionStaysBlocked() {
+        queue.register("dish", key -> true);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            for (int i = 0; i < 3; i++) queue.enqueue("dish", "1");
+            var callbacks = TransactionSynchronizationManager.getSynchronizations();
+            callbacks.get(0).afterCompletion(TransactionSynchronization.STATUS_UNKNOWN);
+            callbacks.get(1).afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
+            callbacks.get(2).afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
+            assertTrue(queue.blocked("dish", "1"));
+            verify(db).update(startsWith("DELETE"), anyString());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     /**
