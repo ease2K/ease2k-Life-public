@@ -21,6 +21,8 @@ Customers use the review site to find nearby shops, read local recommendations, 
 
 **Shop listings and delivery have separate approval steps.** Once a listing is approved, the merchant can manage its public details. Merchants who want to accept delivery orders can apply later with the same account.
 
+> **Maintenance mode.** Major feature development has concluded. This repository is now in maintenance mode, with future updates limited to bug fixes, security patches, and documentation maintenance.
+
 ## Apps
 
 Each web app has its own development port. All five connect to the same backend.
