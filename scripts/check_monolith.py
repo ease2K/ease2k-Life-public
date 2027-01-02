@@ -2,6 +2,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack
+import json
 import os
 from pathlib import Path
 import socket
@@ -299,30 +300,15 @@ def main():
             time.sleep(0.1)
         subprocess.run(client + ["-e", "CREATE DATABASE review_sale_test CHARACTER SET utf8mb4; "
                                       "CREATE DATABASE p3_test CHARACTER SET utf8mb4"], check=True)
+        # 从单一迁移清单加载建库与增量脚本，避免与镜像和初始化脚本漂移。
+        manifest = json.loads((ROOT / "database/migrations.json").read_text(encoding="utf-8"))
+        base_scripts = (
+            [("review_sale_test", f"database/review/{name}") for name in manifest["review"]["base"]]
+            + [("p3_test", f"database/takeout/{name}") for name in manifest["takeout"]["base"]]
+            + [("p3_test", f"database/life/{name}") for name in manifest["life"]["base"]]
+        )
         # 先建外卖基础表，再安装依赖这些表的 Life 视图与触发器。
-        for name, sql in [("review_sale_test", "database/review/ease2k_review.sql"),
-                          ("review_sale_test", "database/review/shop-owners.sql"),
-                          ("review_sale_test", "database/review/shop-submissions.sql"),
-                          ("review_sale_test", "database/review/merchant-registration.sql"),
-                          ("review_sale_test", "database/review/shop-names.sql"),
-                          ("review_sale_test", "database/review/shop-library.sql"),
-                          ("review_sale_test", "database/review/content-moderation.sql"),
-                          ("review_sale_test", "database/review/user-governance.sql"),
-                          ("review_sale_test", "database/review/blog-likes.sql"),
-                          ("review_sale_test", "database/review/blog-feed.sql"),
-                          ("review_sale_test", "database/review/cache-invalidation.sql"),
-                          ("review_sale_test", "database/review/blog-list-indexes.sql"),
-                          ("review_sale_test", "database/review/voucher-trade.sql"),
-                          ("p3_test", "database/takeout/schema.sql"), ("p3_test", "database/takeout/seed.sql"),
-                          ("p3_test", "database/life/merchants.sql"),
-                          ("p3_test", "database/life/demo.sql"),
-                          ("p3_test", "database/life/coupons.sql"),
-                          ("p3_test", "database/life/account-security.sql"),
-                          ("p3_test", "database/life/order-reviews.sql"),
-                          ("p3_test", "database/life/campaigns.sql"),
-                          ("p3_test", "database/life/order-refunds.sql"),
-                          ("p3_test", "database/life/merchant-applications.sql"),
-                          ("p3_test", "database/life/rider-dispatch.sql")]:
+        for name, sql in base_scripts:
             # 查询压测先测旧结构的点赞写入，再在同一实例执行索引迁移。
             if args.query_load and sql.endswith("/blog-list-indexes.sql"):
                 continue
@@ -335,9 +321,8 @@ def main():
 
         # 普通集成测试使用最新结构。压测先导入相同数据，再模拟已有库升级。
         def apply_indexes():
-            for name, folder, extra in (("review_sale_test", "review", "query-indexes.sql"),
-                                        ("p3_test", "life", "refund-appeal-index.sql")):
-                for script in ("analytics-indexes.sql", extra):
+            for name, folder in (("review_sale_test", "review"), ("p3_test", "life")):
+                for script in manifest[folder]["indexes"]:
                     with (ROOT / "database" / folder / script).open("rb") as source:
                         subprocess.run(client + [name], stdin=source, check=True)
 

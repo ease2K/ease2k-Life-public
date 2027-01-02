@@ -2,8 +2,6 @@ import { spotlight } from "@life/shared-theme/spotlight";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, ImageOff, Star, Heart, UserRound } from "lucide-react";
-import { motion } from "motion/react";
-import NumberFlow from "@number-flow/react";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { blogAction, changeFollow, changeLike } from "../../api/blogActions";
 import {
@@ -277,9 +275,9 @@ export function Like({ post }: { post: Post }) {
     onError: (error) => notify(error.message),
   });
   return (
-    <motion.button
+    <button
+      type="button"
       className={"like " + (post.isLike ? "accent" : "")}
-      whileTap={{ scale: 0.88 }}
       aria-label={post.isLike ? "取消点赞" : "点赞"}
       aria-pressed={post.isLike}
       disabled={busy}
@@ -290,8 +288,8 @@ export function Like({ post }: { post: Post }) {
       }
     >
       <Heart size={17} fill={post.isLike ? "currentColor" : "none"} />
-      <NumberFlow value={post.liked || 0} format={{ useGrouping: false }} />
-    </motion.button>
+      <span>{post.liked || 0}</span>
+    </button>
   );
 }
 export function Author({ post: p }: { post: Post }) {

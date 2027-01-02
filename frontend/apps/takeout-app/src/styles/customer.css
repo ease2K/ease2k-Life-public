@@ -621,6 +621,24 @@ body {
   overscroll-behavior: contain;
 }
 
+.confirm-dialog {
+  width: min(400px, calc(100% - 36px));
+}
+
+.confirm-message {
+  margin: 0 0 20px;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.confirm-actions .control {
+  min-width: 96px;
+}
+
 .modal-layer {
   position: fixed;
   inset: 0;

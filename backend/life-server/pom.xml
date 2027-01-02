@@ -13,6 +13,11 @@
         <test.agent>${mockito.agent}</test.agent>
     </properties>
     <dependencies>
+        <!-- 使用现有运行时驱动的会话身份，版本仍由父工程管理。 -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.ease2k</groupId>
             <artifactId>life-common</artifactId>

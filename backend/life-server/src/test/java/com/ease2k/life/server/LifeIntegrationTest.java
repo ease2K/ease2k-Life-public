@@ -143,6 +143,11 @@ class LifeIntegrationTest {
             Long connection = jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class);
             MerchantScope.within(2, () -> {
                 assertThat(jdbc.queryForObject(state, String.class)).isEqualTo(connection + ":2:0:0");
+                // 同门店重复借用同一物理连接，直接核对 MySQL 会话的 SET 次数。
+                String sets = "SHOW SESSION STATUS LIKE 'Com_set_option'";
+                var before = jdbc.queryForMap(sets);
+                assertThat(jdbc.queryForObject(state, String.class)).isEqualTo(connection + ":2:0:0");
+                assertThat(jdbc.queryForMap(sets)).isEqualTo(before);
                 jdbc.execute("SET @life_actor=42, @life_stock_edit=1");
                 assertThat(MerchantScope.within(25, () -> jdbc.queryForObject(state, String.class)))
                         .isEqualTo(connection + ":25:0:0");
@@ -2112,14 +2117,23 @@ class LifeIntegrationTest {
                     FROM user u CROSS JOIN (SELECT 1 n UNION ALL SELECT 2) d
                     WHERE u.openid IN (?,'p383-guest','life:3830001')
                     """, "life:" + buyer);
+            // 空串、非法和越界值均为访客，缺少用户行时 LEFT JOIN 产生 NULL。
+            takeout.update("INSERT INTO user(openid) VALUES (''),('life:x'),('life:9223372036854775808'),"
+                    + "('life:9223372036854775807'),('life:0003830001')");
+            takeout.update("""
+                    INSERT INTO orders(number,status,user_id,address_book_id,order_time,amount,pay_status)
+                    SELECT CONCAT('edge-',id),5,id,1,'2020-02-28 10:00:00',10,1 FROM user
+                    WHERE openid IN ('','life:x','life:9223372036854775808','life:9223372036854775807','life:0003830001')
+                    UNION ALL SELECT 'edge-null',5,999999999,1,'2020-02-28 10:00:00',10,1
+                    """);
             var yesterday = com.ease2k.life.server.analytics.AnalyticsRange.resolve("YESTERDAY", null, null, noon);
             var users = analyticsService.report("users", yesterday);
             var metrics = (java.util.Map<?, ?>) users.get("metrics");
-            assertThat(metrics.get("buyers")).isEqualTo(2L);
-            assertThat(metrics.get("guests")).isEqualTo(1L);
+            assertThat(metrics.get("buyers")).isEqualTo(4L);
+            assertThat(metrics.get("guests")).isEqualTo(5L);
             var prior = (java.util.Map<?, ?>) analyticsService.report("users", today).get("previous");
-            assertThat(prior.get("buyers")).isEqualTo(2L);
-            assertThat(prior.get("guests")).isEqualTo(1L);
+            assertThat(prior.get("buyers")).isEqualTo(4L);
+            assertThat(prior.get("guests")).isEqualTo(5L);
             return true;
         }));
     }

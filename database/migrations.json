@@ -1,0 +1,46 @@
+{
+  "review": {
+    "base": [
+      "ease2k_review.sql",
+      "shop-owners.sql",
+      "shop-submissions.sql",
+      "merchant-registration.sql",
+      "shop-names.sql",
+      "shop-library.sql",
+      "content-moderation.sql",
+      "user-governance.sql",
+      "blog-likes.sql",
+      "blog-feed.sql",
+      "cache-invalidation.sql",
+      "blog-list-indexes.sql",
+      "voucher-trade.sql"
+    ],
+    "indexes": [
+      "analytics-indexes.sql",
+      "query-indexes.sql"
+    ]
+  },
+  "takeout": {
+    "base": [
+      "schema.sql",
+      "seed.sql"
+    ]
+  },
+  "life": {
+    "base": [
+      "merchants.sql",
+      "demo.sql",
+      "coupons.sql",
+      "account-security.sql",
+      "order-reviews.sql",
+      "campaigns.sql",
+      "order-refunds.sql",
+      "merchant-applications.sql",
+      "rider-dispatch.sql"
+    ],
+    "indexes": [
+      "analytics-indexes.sql",
+      "refund-appeal-index.sql"
+    ]
+  }
+}

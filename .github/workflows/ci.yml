@@ -81,7 +81,7 @@ jobs:
         if: steps.scope.outputs.mode == 'full'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends mysql-server redis-server apache2-utils
+          sudo apt-get install -y --no-install-recommends mysql-server redis-server redis-tools apache2-utils
           echo /usr/sbin >> "$GITHUB_PATH"
       - name: 构建、测试和前端检查
         if: steps.scope.outputs.mode == 'full'
@@ -99,6 +99,6 @@ jobs:
       - name: 安装本地模块以支持并行隔离集成测试
         if: steps.scope.outputs.mode == 'full'
         run: mvn -q -B -ntp -DskipTests install
-      - name: 并行验证单体双库与到店券隔离测试
+      - name: 并行验证单体双库、秒杀、到店券、点赞与商铺搜索隔离测试
         if: steps.scope.outputs.mode == 'full'
-        run: python3 scripts/check_monolith.py --compiled --batch default voucher-trade --workers 2
+        run: python3 scripts/check_monolith.py --compiled --batch default seckill voucher-trade blog-likes shop-search --workers 2

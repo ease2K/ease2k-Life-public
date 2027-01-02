@@ -1,5 +1,6 @@
 package com.ease2k.life.takeout.cache;
 
+import com.zaxxer.hikari.HikariDataSource;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -7,6 +8,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -29,6 +33,7 @@ public final class CacheInvalidations {
     // 同一门店同一键最多一批正在检查、一批等待。已开始的检查不能供后来的请求复用。
     private final Map<String, CompletableFuture<String>> waiting = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<Void>> running = new ConcurrentHashMap<>();
+    private static final String DELETE_TASK = "DELETE FROM cache_invalidation WHERE id = ?";
     private final JdbcTemplate jdbc;
     private final CacheProtection protection;
     // 同键的多次更新独立确认，避免先完成的旧任务解除新任务的保护。
@@ -219,6 +224,7 @@ public final class CacheInvalidations {
                 // 旧任务重复执行最多引起一次冷读，不会重新发布旧代次。
                 if (versions != null) versions.delete("life:epoch:" + name + "::" + key);
                 unmark(name, key, id);
+                acknowledge(id);
                 return true;
             }
         } catch (RuntimeException failure) {
@@ -226,6 +232,32 @@ public final class CacheInvalidations {
         }
         protection.count(name, "eviction_failed");
         return false;
+    }
+
+    /**
+     * 业务已提交，确认失败只保留持久化任务供定时器重试。
+     * @param id 本次完成的失效任务
+     */
+    private void acknowledge(String id) {
+        try {
+            var source = jdbc.getDataSource();
+            if (source != null && TransactionSynchronizationManager.hasResource(source)) {
+                // afterCompletion 时原连接尚未归还，挂起它，避免确认依赖连接池重置时的隐式提交。
+                // 池已满时不能让所有提交回调持有旧连接互等，保留任务交给定时器。
+                if (source instanceof HikariDataSource pool
+                        && pool.getHikariPoolMXBean().getActiveConnections() >= pool.getMaximumPoolSize()) {
+                    log.warn("连接池已满，缓存任务确认待重试");
+                    return;
+                }
+                var cleanup = new TransactionTemplate(new JdbcTransactionManager(source));
+                cleanup.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                cleanup.executeWithoutResult(status -> jdbc.update(DELETE_TASK, id));
+            } else {
+                jdbc.update(DELETE_TASK, id);
+            }
+        } catch (RuntimeException failure) {
+            log.warn("缓存任务确认待重试，异常={}", failure.getClass().getSimpleName());
+        }
     }
 
     /**
@@ -241,9 +273,9 @@ public final class CacheInvalidations {
             String key = (String) row.get("cache_key");
             // 集群中其他节点没有本机标记，必须实际失效成功才能确认。
             boolean doneHere = versions == null && !pending.getOrDefault(name + "::" + key, Set.of()).contains(id);
-            if (doneHere || attempt(name, key, id)) {
-                jdbc.update("DELETE FROM cache_invalidation WHERE id = ?", id);
-            } else {
+            if (doneHere) {
+                acknowledge(id);
+            } else if (!attempt(name, key, id)) {
                 jdbc.update("UPDATE cache_invalidation SET retry_at = TIMESTAMPADD(SECOND, "
                         + "1 << LEAST(attempts, 6), NOW(3)), attempts = attempts + 1 WHERE id = ?", id);
             }

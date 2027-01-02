@@ -11,7 +11,6 @@ import {
   useLocation,
 } from "react-router-dom";
 import { Compass, Store, Plus, UserRound, Search, History } from "lucide-react";
-import { motion } from "motion/react";
 import { Toaster } from "sonner";
 import { CityPicker } from "../components/shop/CityPicker";
 import { Home } from "../pages/home/HomePage";
@@ -87,13 +86,7 @@ function Shell() {
           <button {...themeButton(mode)} />
         </div>
       </header>
-      <motion.main
-        key={pathname}
-        initial={{ opacity: 0.65 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.16 }}
-        className="wrap"
-      >
+      <main key={pathname} className="wrap route-fade">
         <Suspense
           fallback={
             <div role="status" className="life-loading">
@@ -103,7 +96,7 @@ function Shell() {
         >
           <Outlet />
         </Suspense>
-      </motion.main>
+      </main>
       <Toaster theme={scheme} position="bottom-center" offset={92} closeButton={false} />
       <footer className="wrap">
         <Visitors />
