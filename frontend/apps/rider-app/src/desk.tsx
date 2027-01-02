@@ -12,6 +12,8 @@ export function RiderDesk({ session, logout }: { session: Session; logout: (mess
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [confirming, setConfirming] = useState<{ task: Task; action: Action }>()
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const pending = useRef<AbortController | undefined>(undefined)
   const writing = useRef(false)
   const token = session.token
@@ -96,13 +98,28 @@ export function RiderDesk({ session, logout }: { session: Session; logout: (mess
     }
   }
 
-  function act(task: Task, action: Action) {
-    if (action !== 'ACCEPT' && !window.confirm('订单 ' + task.number + '，确定' + labels[action] + '？')) return
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (confirming && !dialog.open) dialog.showModal()
+    else if (!confirming && dialog.open) dialog.close()
+  }, [confirming])
+
+  function runAction(task: Task, action: Action) {
     if (desk && task.state === 'OFFERED' && remaining(task.seconds, desk.received, Date.now()) === 0) {
       setNotice('接单时间已到，正在重新核对派单。')
       return void refresh()
     }
     void write(taskPath(task, action), '订单 ' + task.number + ' 已' + labels[action].replace('确认', '') + '。')
+  }
+
+  function act(task: Task, action: Action) {
+    // 拒单、取餐、送达均不可逆，改用应用内弹窗二次确认，避免移动端容器拦截原生 confirm。
+    if (action !== 'ACCEPT') {
+      setConfirming({ task, action })
+      return
+    }
+    runAction(task, action)
   }
 
   const profile = desk?.profile
@@ -136,6 +153,33 @@ export function RiderDesk({ session, logout }: { session: Session; logout: (mess
       <h2>{desk.profile.online ? '等待本店派单' : '当前已下线'}</h2>
       <p>{desk.profile.online ? '页面可见时每 10 秒刷新，结束配送请先下线。' : '上线后可接收店长分配的配送任务。'}</p>
     </section>)}
+    <dialog
+      ref={dialogRef}
+      className="confirm-dialog"
+      onCancel={event => {
+        event.preventDefault()
+        if (!busy) setConfirming(undefined)
+      }}
+    >
+      {confirming && <>
+        <h3>{labels[confirming.action]}</h3>
+        <p>订单 {confirming.task.number}，确定{labels[confirming.action]}？</p>
+        <div className="actions">
+          <button className="secondary" disabled={busy} onClick={() => setConfirming(undefined)}>取消</button>
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() => {
+              const target = confirming
+              setConfirming(undefined)
+              runAction(target.task, target.action)
+            }}
+          >
+            {labels[confirming.action]}
+          </button>
+        </div>
+      </>}
+    </dialog>
   </>
 }
 

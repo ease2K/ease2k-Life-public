@@ -260,6 +260,8 @@ export interface CustomerOrder {
   consignee?: string
   phone?: string
   remark?: string
+  cancelReason?: string
+  rejectionReason?: string
   estimatedDeliveryTime?: string
   deliveryStatus?: number
   packAmount: number

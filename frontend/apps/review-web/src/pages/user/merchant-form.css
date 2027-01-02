@@ -7,7 +7,7 @@
 .shop-form label:has(:required) small { color: var(--blue); }
 .shop-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .shop-fields.districts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.shop-fields select { display: block; width: 100%; min-width: 0; font-size: 16px; height: 50px; padding: 0 12px; background: var(--soft); border-radius: var(--control-radius); margin-top: 8px; }
+.shop-fields select { display: block; width: 100%; min-width: 0; font-size: 16px; height: 50px; padding: 0 12px; background-color: var(--soft); border-radius: var(--control-radius); margin-top: 8px; }
 .shop-fields select:disabled { opacity: .6; }
 .shop-form .muted { margin: 5px 0 0; line-height: 1.6; }
 .shop-location, .shop-photos { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }

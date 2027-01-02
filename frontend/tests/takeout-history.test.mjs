@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createPageHistory } from '../apps/takeout-app/src/page-history.ts'
+import { linkedShop } from '../apps/takeout-app/src/api/platform.ts'
 
 // 模拟同标签页历史，浏览器回退时会先后触发两种事件，不能重复挂载。
 function setup(hash = '') {
@@ -89,4 +90,14 @@ test('异步结算只在导航未变时有效，前进后退和原地替换使�
   navigate('/pages/checkout/index', 'replace')
   assert.equal(retry(), false)
   assert.equal(captureNavigation()(), true)
+})
+
+// 模拟直链切店与 Hash 路由并存场景，验证 ?shopId= 可覆盖旧缓存且 Hash 参数优先级更高。
+test('点餐门店解析同时支持 Hash 参数与普通查询参数', () => {
+  assert.equal(linkedShop({ hash: '#/?shopId=28', search: '' }), '28')
+  assert.equal(linkedShop({ hash: '', search: '?shopId=28' }), '28')
+  assert.equal(linkedShop({ hash: '#/pages/index/index?shopId=25', search: '?shopId=28' }), '25')
+  assert.equal(linkedShop({ hash: '#/pages/checkout/index', search: '?shopId=28' }), '28')
+  assert.equal(linkedShop({ hash: '', search: '?life=1.abc' }), '25')
+  assert.equal(linkedShop({ hash: '#/pages/orders/detail?id=26', search: '' }), null)
 })

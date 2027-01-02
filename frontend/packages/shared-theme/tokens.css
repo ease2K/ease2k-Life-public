@@ -235,6 +235,7 @@ button.life-theme:focus-visible { outline: 2px solid var(--life-primary); outlin
 /* 单选下拉箭头跟随文字颜色并留出右侧间距，强制颜色模式保留原生控件。 */
 @media (forced-colors: none) {
   :root select:not([multiple]):not([size]) {
+    -webkit-appearance: none;
     appearance: none;
     padding-right: 38px;
     text-overflow: ellipsis;

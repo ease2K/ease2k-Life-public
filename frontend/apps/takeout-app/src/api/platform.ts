@@ -1,13 +1,17 @@
 const shopKey = 'life.shop'
 const validShop = /^[1-9][0-9]{0,17}$/
 
-function routeQuery() {
-  return new URLSearchParams(window.location.hash.split('?')[1])
+export function linkedShop(location: Pick<Location, 'hash' | 'search'> = window.location) {
+  const hashQuery = new URLSearchParams(location.hash.split('?')[1])
+  const searchQuery = new URLSearchParams(location.search)
+  // 优先读取 Hash 路由参数，兼容直接通过 ?shopId= 切店的外部链接；旧版 ?life 固定进入原门店。
+  return hashQuery.get('shopId')
+    ?? searchQuery.get('shopId')
+    ?? (hashQuery.has('life') || searchQuery.has('life') ? '25' : null)
 }
 
-function linkedShop(query = routeQuery()) {
-  // 旧版 Life 链接没有门店参数，仅这种单点登录链接固定进入原门店。
-  return query.get('shopId') ?? (query.has('life') ? '25' : null)
+function routeQuery() {
+  return new URLSearchParams(window.location.hash.split('?')[1])
 }
 
 function selectedShop() {
@@ -30,7 +34,7 @@ if (typeof window !== 'undefined') {
   // 路由切店时连同购物袋、订单草稿和身份一起初始化，禁止旧页面抢先请求新路由。
   function checkShop(event: Event) {
     const query = routeQuery()
-    const target = linkedShop(query) ?? window.history.state?.lifeShop ?? shopId
+    const target = linkedShop() ?? window.history.state?.lifeShop ?? shopId
     if (target !== shopId || query.has('life') || !shopId) {
       event.stopImmediatePropagation()
       window.location.reload()

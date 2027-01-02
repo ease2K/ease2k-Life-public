@@ -17,7 +17,7 @@ button, input, select, textarea {
   font: inherit;
   border: 1px solid var(--life-control-line);
   border-radius: var(--life-control-radius);
-  background: var(--life-surface);
+  background-color: var(--life-surface);
   padding: 9px 13px;
   min-width: 0;
 }

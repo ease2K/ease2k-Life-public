@@ -1362,6 +1362,7 @@ dialog.sign-calendar { max-height: 90dvh; overflow-y: auto; padding: clamp(14px,
 /* 单选框统一预留文字和箭头的间距，箭头跟随主题、悬停和禁用文字颜色。 */
 @media (forced-colors: none) {
   :root select:not([multiple]):not([size]) {
+    -webkit-appearance: none;
     appearance: none;
     padding-right: 38px;
     text-overflow: ellipsis;
