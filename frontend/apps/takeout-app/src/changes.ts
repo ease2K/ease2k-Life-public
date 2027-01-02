@@ -1,6 +1,36 @@
 // 由 scripts/generate_changelog.py 生成，请修改 scripts/changes.txt。
 export const changes = [
   {
+    "date": "2027-01-02",
+    "items": [
+      {
+        "kind": "修复",
+        "tone": "fixed",
+        "text": "支持通过非 Hash 查询参数切换门店，修复订单详情直链冷加载竞态，补齐刷新按钮与拒单、取消原因展示。"
+      },
+      {
+        "kind": "修复",
+        "tone": "fixed",
+        "text": "修复下拉框双箭头与窄屏挤压问题。"
+      }
+    ]
+  },
+  {
+    "date": "2027-01-01",
+    "items": [
+      {
+        "kind": "优化",
+        "tone": "improved",
+        "text": "取消订单与删除地址改用应用内无障碍确认弹窗，启动前初始化主题消除暗色模式闪屏，管理端拆分路由懒加载。"
+      },
+      {
+        "kind": "修复",
+        "tone": "fixed",
+        "text": "修复多端隐私模式存储访问异常、派单与订单状态轮询竞态及结算页重复提交问题。"
+      }
+    ]
+  },
+  {
     "date": "2026-12-30",
     "items": [
       {
