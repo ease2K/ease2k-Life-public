@@ -102,8 +102,11 @@ export default function OrderDetail() {
       loadSeq.current++
     }
   })
-  useCustomerChange(() => {
+  useCustomerChange((current, previous) => {
+    // 忽略直链冷加载时访客会话从空到建立的首次初始化，避免中止正在进行的订单请求并卡在加载态。
+    if (previous === undefined || current === previous) return
     loadSeq.current++
+    loading.value = false
     delivery.value = undefined
     timeline.value = []
     order.value = undefined
@@ -193,6 +196,9 @@ export default function OrderDetail() {
           返回
         </button>
         <div className="ui-h1">订单详情</div>
+        <button className="quiet control" disabled={loading.value || busy.value} onClick={() => void load()}>
+          {loading.value ? '刷新中…' : '刷新'}
+        </button>
       </div>
       {loading.value ? (
         <div className="life-loading" role="status">
@@ -222,6 +228,11 @@ export default function OrderDetail() {
             {delivery.value && <div className="order-note ui-p">
               {deliveryLabels[delivery.value.state]}{delivery.value.name ? ' · ' + delivery.value.name : ''}
             </div>}
+            {order.value.rejectionReason ? (
+              <div className="order-note ui-p">拒单原因：{order.value.rejectionReason}</div>
+            ) : order.value.cancelReason ? (
+              <div className="order-note ui-p">取消原因：{order.value.cancelReason}</div>
+            ) : null}
             {timeline.value.length ? <div className="order-fees">
               <div className="ui-h2">订单进度</div>
               {timeline.value.map((event) => (

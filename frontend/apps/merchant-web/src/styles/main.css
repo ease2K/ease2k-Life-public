@@ -35,7 +35,7 @@ button:disabled { cursor: default; opacity: .56; }
 a { color: var(--primary-hover); text-decoration: none; }
 a:hover, .text-button:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
-input, select, textarea { background: var(--surface); border: 1px solid var(--control-border); color: inherit; border-radius: var(--control-radius); padding: 9px 11px; min-height: 40px; }
+input, select, textarea { background-color: var(--surface); border: 1px solid var(--control-border); color: inherit; border-radius: var(--control-radius); padding: 9px 11px; min-height: 40px; }
 input::placeholder, textarea::placeholder { color: var(--life-muted); }
 input[type="checkbox"] { accent-color: var(--primary); min-height: 0; margin: 0; width: 16px; height: 16px; vertical-align: middle; }
 input[type="file"] { min-height: 0; }

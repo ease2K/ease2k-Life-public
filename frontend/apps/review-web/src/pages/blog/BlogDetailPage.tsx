@@ -97,14 +97,14 @@ export function PostDetail() {
                 <p className="whitespace-pre-line leading-8">
                   {p.content.replace(/<br\s*\/?>/gi, "\n")}
                 </p>
-                <ReportButton key={id} blog={id} author={p.userId} />
+                <ReportButton key={`report-${id}`} blog={id} author={p.userId} />
                 <LikeRanking id={id} />
                 {shop.data && (
                   <div className="related">
                     <ShopCard shop={shop.data} />
                   </div>
                 )}
-                <Comments key={id} blog={id} />
+                <Comments key={`comments-${id}`} blog={id} />
               </article>
             </div>
           )}

@@ -806,7 +806,7 @@ body {
   border: 1px solid var(--life-control-line);
   border-radius: var(--corner-small);
   padding: 11px 13px;
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--ink);
   font: inherit;
   font-size: 16px;
@@ -984,12 +984,19 @@ body {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+@media (max-width: 560px) {
+  /* 窄屏单列排布省市区选择框，避免右侧下拉箭头挤压选项文字。 */
+  .region-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .address-panel .order-field {
   margin: 0;
   min-width: 0;
 }
 
-.order-panel .order-input {
+.order-panel .order-input:not(select) {
   appearance: auto;
 }
 
