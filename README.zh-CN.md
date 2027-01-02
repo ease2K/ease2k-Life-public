@@ -13,7 +13,7 @@
 ![Vite](https://img.shields.io/badge/Vite-646CFF)
 [![许可证：MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE.md)
 
-[五端入口](#五端入口) · [本地启动](#本地启动) · [工程结构](#工程结构) · [开发与验证](#开发与验证) · [更新日志](CHANGELOG.md)
+[五端入口](#五端入口) · [本地启动](#本地启动) · [工程结构](#工程结构) · [开发与验证](#开发与验证) · [更新日志](CHANGELOG.zh-CN.md)
 
 </div>
 
@@ -234,7 +234,7 @@ flowchart TB
 隔离测试需要本机提供 `mysqld`、`mysql`、`redis-server` 和 `htpasswd`。更多测试场景见[维护和验证](GUIDE.md#维护和验证)与[公开版 CI](.github/workflows/ci.yml)。
 
 - **接口文档** · [点评](backend/life-review/api/ease2k-review.openapi.yaml) · [顾客外卖](backend/life-takeout/api/user.openapi.yaml) · [商家外卖](backend/life-takeout/api/admin.openapi.yaml)
-- **项目文档** · [开发指南](GUIDE.md) · [更新日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.zh-CN.md) · [行为准则](CODE_OF_CONDUCT.zh-CN.md) · [安全政策](SECURITY.zh-CN.md) · [无障碍说明](ACCESSIBILITY.zh-CN.md)
+- **项目文档** · [开发指南](GUIDE.md) · [更新日志](CHANGELOG.zh-CN.md) · [贡献指南](CONTRIBUTING.zh-CN.md) · [行为准则](CODE_OF_CONDUCT.zh-CN.md) · [安全政策](SECURITY.zh-CN.md) · [无障碍说明](ACCESSIBILITY.zh-CN.md)
 
 ## 许可证
 

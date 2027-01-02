@@ -27,8 +27,9 @@ class CiScopeTest(unittest.TestCase):
         self.assertEqual(classify(paths), ("docs", "skip"))
 
     def test_frontend_only_and_root_changelog(self):
-        # 根 CHANGELOG.md 被 review-web 读取，应归入前端构建范围，而非纯文档。
+        # 根双语更新日志被 review-web 构建与单测读取，应归入前端构建范围，而非纯文档。
         self.assertEqual(classify(["CHANGELOG.md"]), ("frontend", "skip"))
+        self.assertEqual(classify(["CHANGELOG.zh-CN.md"]), ("frontend", "skip"))
         self.assertEqual(
             classify([
                 "frontend/src/view.tsx",
