@@ -38,8 +38,9 @@
 <path d="M520 185v25" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
 <rect x="28" y="213" width="984" height="65" rx="12" fill="#10254b" stroke="none" stroke-width="1.6"/>
 <path transform="translate(48 233)" d="M8 6l-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18" fill="none" stroke="#80ddff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<text x="86" y="252" font-size="23" font-weight="750" text-anchor="start" fill="white">life-server</text>
-<text x="289" y="251" font-size="18" font-weight="600" text-anchor="start" fill="#c3e2ff">Spring Boot  ·  one process</text>
+<text x="86" y="241" font-size="22" font-weight="750" text-anchor="start" fill="white">life-server</text>
+<text x="224" y="240" font-size="16" font-weight="600" text-anchor="start" fill="#c3e2ff">Spring Boot  ·  one process</text>
+<text x="86" y="264" font-size="15" font-weight="550" text-anchor="start" fill="#a8cdf5">Wiring, dispatch, refunds and platform analytics</text>
 <text x="987" y="251" font-size="18" font-weight="650" text-anchor="end" fill="white">API 8080   /   Optional local port 8081</text>
 <path d="M520 278v22" fill="none" stroke="#647c98" stroke-width="2.2" marker-end="url(#arrow)"/>
 <rect x="28" y="305" width="984" height="193" rx="12" fill="#e9f2ff" stroke="#a3bfe9" stroke-width="1.6"/>

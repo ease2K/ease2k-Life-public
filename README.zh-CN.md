@@ -53,8 +53,50 @@ cd ease2k-Life-public
 **只想检查代码**时，运行 `./start.command check` 即可，无需创建业务库。要体验完整流程，请继续以下步骤。
 
 1. 启动 MySQL 8（`3306`）和 Redis（`6379`），为本地项目预留 Redis 9 号库。
-2. 首次配置时复制 `.env.example` 为 `.env`，填写 `MYSQL_USER`、`MYSQL_PASSWORD` 和 `REDIS_PASSWORD`。如需邮箱验证码登录，另按[本地配置说明](GUIDE.md#本地启动)设置邮件服务。
-3. 按[首次建库指南](GUIDE.md#首次准备本地库)依次初始化 `ease2k_life_review` 和 `ease2k_life_takeout`，再创建平台管理员。创建账号需要 `mysql` 和 `htpasswd`，初始登录资料保存在本机 `.life/platform-admin.txt`。
+2. 首次配置时复制 `.env.example` 为 `.env`，填写 `MYSQL_USER`、`MYSQL_PASSWORD` 和 `REDIS_PASSWORD`。不配置邮件服务仍可浏览公开店铺；如需顾客注册与邮箱验证码登录，另按[本地配置说明](GUIDE.md#本地启动)设置 `MAIL_HOST`、`MAIL_PORT`、`MAIL_USERNAME`、`MAIL_PASSWORD` 和 `MAIL_FROM`。
+3. 按 `database/migrations.json` 或[首次建库指南](GUIDE.md#首次准备本地库)依次初始化 `ease2k_life_review` 和 `ease2k_life_takeout`，再运行 `python3 scripts/init_platform.py` 创建平台管理员。创建账号需要 `mysql` 和 `htpasswd`，初始登录资料保存在本机 `.life/platform-admin.txt`。
+
+<details>
+<summary>空库初始化命令</summary>
+
+以下命令在仓库根目录执行，仅适用于全新空库。任一步报错请先停止并检查。
+
+```sh
+mysql -u root -p -e 'CREATE DATABASE ease2k_life_review CHARACTER SET utf8mb4; CREATE DATABASE ease2k_life_takeout CHARACTER SET utf8mb4'
+mysql -u root -p ease2k_life_review < database/review/ease2k_review.sql
+mysql -u root -p ease2k_life_review < database/review/shop-owners.sql
+mysql -u root -p ease2k_life_review < database/review/shop-submissions.sql
+mysql -u root -p ease2k_life_review < database/review/merchant-registration.sql
+mysql -u root -p ease2k_life_review < database/review/shop-names.sql
+mysql -u root -p ease2k_life_review < database/review/shop-library.sql
+mysql -u root -p ease2k_life_review < database/review/content-moderation.sql
+mysql -u root -p ease2k_life_review < database/review/user-governance.sql
+mysql -u root -p ease2k_life_review < database/review/blog-likes.sql
+mysql -u root -p ease2k_life_review < database/review/blog-feed.sql
+mysql -u root -p ease2k_life_review < database/review/voucher-trade.sql
+mysql -u root -p ease2k_life_review < database/review/analytics-indexes.sql
+mysql -u root -p ease2k_life_review < database/review/query-indexes.sql
+mysql -u root -p ease2k_life_review < database/review/cache-invalidation.sql
+mysql -u root -p ease2k_life_review < database/review/blog-list-indexes.sql
+mysql -u root -p ease2k_life_takeout < database/takeout/schema.sql
+mysql -u root -p ease2k_life_takeout < database/takeout/seed.sql
+mysql -u root -p ease2k_life_takeout < database/life/merchants.sql
+mysql -u root -p ease2k_life_takeout < database/life/demo.sql
+mysql -u root -p ease2k_life_takeout < database/life/coupons.sql
+mysql -u root -p ease2k_life_takeout < database/life/account-security.sql
+mysql -u root -p ease2k_life_takeout < database/life/order-reviews.sql
+mysql -u root -p ease2k_life_takeout < database/life/campaigns.sql
+mysql -u root -p ease2k_life_takeout < database/life/order-refunds.sql
+mysql -u root -p ease2k_life_takeout < database/life/merchant-applications.sql
+mysql -u root -p ease2k_life_takeout < database/life/rider-dispatch.sql
+mysql -u root -p ease2k_life_takeout < database/life/analytics-indexes.sql
+mysql -u root -p ease2k_life_takeout < database/life/refund-appeal-index.sql
+python3 scripts/init_platform.py
+```
+
+默认 `seed.sql` 禁用了两个示例店长账号。如需直接启用 25 号店，请在导入 `seed.sql` 前按[首次建库指南](GUIDE.md#首次准备本地库)设置 `@admin_hash`，或直接注册新商家账号并通过平台管理后台审核。
+
+</details>
 4. 在仓库根目录执行以下命令。第一条检查端口与配置项，第二条启动后端和五个前端。
 
 ```sh
@@ -174,7 +216,7 @@ flowchart TB
 | [life-review](backend/life-review/) · [life-takeout](backend/life-takeout/) | 店铺目录与社区内容、外卖菜单与订单履约 |
 | [life-user](backend/life-user/) · [life-merchant](backend/life-merchant/) · [life-marketing](backend/life-marketing/) | 用户身份、商家与门店关系、优惠券与营销活动 |
 | [life-common](backend/life-common/) | 后端共享类型和通用组件 |
-| [frontend/apps](frontend/apps/) · [frontend/packages](frontend/packages/) | 五个 npm 工作区应用及共享主题、接口、类型和工具 |
+| [frontend/apps](frontend/apps/) · [frontend/packages](frontend/packages/) | 五个 npm 工作区应用及共享后台组件、主题、接口、类型和工具 |
 | [database/review](database/review/) · [database/takeout](database/takeout/) · [database/life](database/life/) | 点评库、外卖库的基础脚本，以及在外卖库执行的 Life 业务扩展 |
 | [scripts](scripts/) | 本地启动、账号初始化、集成测试与对账工具 |
 
@@ -192,8 +234,8 @@ flowchart TB
 隔离测试需要本机提供 `mysqld`、`mysql`、`redis-server` 和 `htpasswd`。更多测试场景见[维护和验证](GUIDE.md#维护和验证)与[公开版 CI](.github/workflows/ci.yml)。
 
 - **接口文档** · [点评](backend/life-review/api/ease2k-review.openapi.yaml) · [顾客外卖](backend/life-takeout/api/user.openapi.yaml) · [商家外卖](backend/life-takeout/api/admin.openapi.yaml)
-- **项目文档** · [开发指南](GUIDE.md) · [更新日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.zh-CN.md) · [行为准则](CODE_OF_CONDUCT.zh-CN.md) · [安全政策](SECURITY.zh-CN.md)
+- **项目文档** · [开发指南](GUIDE.md) · [更新日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.zh-CN.md) · [行为准则](CODE_OF_CONDUCT.zh-CN.md) · [安全政策](SECURITY.zh-CN.md) · [无障碍说明](ACCESSIBILITY.zh-CN.md)
 
 ## 许可证
 
-本仓库中 ease2k 有权授权的原创软件和技术文档采用 [MITNC-1.0](LICENSE.md)，即 MIT 与 NO CLAUDE License。第三方代码、依赖、贡献和素材遵循各自许可。个人文章、日常、图片、证书及其他保留权利的内容不在此许可范围内。
+本仓库中 ease2k 有权授权的原创软件和技术文档采用 [MITNC-1.0](LICENSE.md)（[中文参考译本](docs/zh-CN/LICENSE.md)，条款以英文原文为准），即 MIT 与 NO CLAUDE License。第三方代码、依赖、贡献和素材遵循各自许可。个人文章、日常、图片、证书及其他保留权利的内容不在此许可范围内。
