@@ -1,174 +1,176 @@
-# ease2k-Life 更新日志
+# ease2k-Life Changelog
 
-按代码变更日期倒序记录，实际可用时间以各站点部署为准。
+**English** | [简体中文](CHANGELOG.zh-CN.md)
+
+Recorded in reverse chronological order by code change date. Actual availability depends on site deployment.
 
 ## 2027-01-02
 
-- **修复** · 顾客 · 修复笔记详情列表渲染、点餐页非 Hash 链接切店及订单详情直链冷加载竞态；订单详情补齐手动刷新与商家拒单、取消原因展示。
-- **修复** · 商家 · 骑手端接单、取餐与送达确认改用应用内弹窗，并修复多端下拉框双箭头与窄屏挤压问题。
-- **重构** · 开发者 · 统一五端前端至 React 19 与 Vite 8、下沉共享区划和图片工具并补齐共享包类型检查；清理后端遗留云存储、Hutool 与多余密码实现并拆分订单结算与履约服务。
-- **优化** · 开发者 · 切换容器至 Oracle JDK 21 分层镜像、收敛数据库迁移清单，完善中英文首页本地启动说明、系统架构图职责标注及公开版 CI 与接口文档。
+- **Fixed** · Customer · Fixed post detail list rendering, non-hash shop switching on mobile ordering, and cold-load race conditions on direct order detail links; added manual refresh and merchant rejection/cancellation reasons to order details.
+- **Fixed** · Merchant · Switched rider order acceptance, pickup, and delivery confirmations to in-app dialogs, and fixed double select arrows and narrow-screen crowding across apps.
+- **Refactored** · Developer · Standardized all five web apps on React 19 and Vite 8, extracted shared region and image utilities, and added shared package type checking; removed legacy cloud storage, Hutool, and redundant password implementations on the backend and split checkout and fulfillment services.
+- **Improved** · Developer · Switched containers to layered Oracle JDK 21 images, consolidated the database migration manifest, and expanded bilingual local startup docs, architecture responsibility labels, public CI, and API docs.
 
 ## 2027-01-01
 
-- **修复** · 顾客 · 修复隐私模式下存储访问崩溃、点餐页和商铺列表轮询与切换竞态，以及改密或封禁后旧点评与点餐会话未立即失效的问题。
-- **优化** · 顾客 · 点餐端删除地址与取消订单改用应用内无障碍确认弹窗，五端启动前应用主题消除暗色模式首屏闪屏。
-- **优化** · 平台 · 管理端图表改用增量更新并拆分路由懒加载，补齐数据库查询索引、账号版本缓存与跨库去重，缩短报表与高并发查询开销。
-- **修复** · 开发者 · 补齐登录限流、探店图片内容校验与取消订单库存加锁顺序，加固双层反代 IP 透传、容器内存与 WebSocket 保活，升级 JJWT 与 Jackson 3 并优化 GitHub Actions 分流并行构建。
+- **Fixed** · Customer · Fixed storage access crashes in private browsing mode, polling and switching race conditions on mobile ordering and shop lists, and stale review/ordering sessions remaining active after password changes or account bans.
+- **Improved** · Customer · Switched address deletion and order cancellation in mobile ordering to accessible in-app confirmation dialogs, and applied themes before startup across all five apps to eliminate dark-mode flash on load.
+- **Improved** · Platform · Switched admin charts to incremental updates with lazy-loaded routes, and added database query indexes, account version caching, and cross-database deduplication to reduce analytics and high-concurrency query overhead.
+- **Fixed** · Developer · Added login rate limiting, review image content validation, and consistent stock lock ordering during order cancellation; hardened dual-proxy IP forwarding, container memory limits, and WebSocket keepalive; upgraded JJWT and Jackson 3 and optimized parallel scoped GitHub Actions builds.
 
 ## 2026-12-31
 
-- **修复** · 顾客 · 防止旧查询覆盖关注与点赞状态并恢复在途分页，串行化同一关注关系写入，修复商铺位置变更后的 GEO 索引缺失与坐标过期。
-- **优化** · 开发者 · 关注动态改为按审核时的粉丝快照异步持久化投递并支持失败批次重试，新增投递任务表与启动迁移检查。
+- **Fixed** · Customer · Prevented stale queries from overwriting follow and like states while preserving in-flight pagination, serialized writes for the same follow relationship, and fixed missing GEO index entries and stale coordinates after shop location updates.
+- **Improved** · Developer · Changed follow-feed delivery to persist asynchronously from a follower snapshot taken at moderation time with retry support for failed batches, adding a delivery task table and startup migration checks.
 
 ## 2026-12-30
 
-- **优化** · 顾客 · 从「商家入驻」直接进入商家注册，保留历史店铺管理入口。
-- **新增** · 商家 · 外卖开通后可用原商家账号直接进入经营。门店骑手可在独立骑手端接单、取餐和确认送达。
-- **优化** · 平台 · 新店和外卖分开审核，店长管理、门店业绩、退款申诉和审计记录集中到平台后台。
-- **新增** · 商家 · 从顾客端进入商家后台，自设账号密码并提交开店申请。可查看进度、修改被驳回的资料，审核通过后可单独申请外卖。
-- **新增** · 平台 · 新店审核展示商家账号与联系电话。待审及已公开店铺共用名称查重，改名也会检查。
+- **Improved** · Customer · Linked "Merchant Onboarding" directly to merchant registration while keeping the legacy store management entry available.
+- **Added** · Merchant · Merchants approved for delivery can sign in directly to store operations with their existing merchant account, and store riders can accept, pick up, and complete deliveries in the standalone rider app.
+- **Improved** · Platform · Separated shop listing approval from delivery approval, and centralized store manager management, store performance, refund appeals, and audit logs in the platform console.
+- **Added** · Merchant · Merchants can enter the merchant console from the review site, set their own credentials, submit shop applications, track review progress, revise rejected details, and apply for delivery separately after approval.
+- **Added** · Platform · New shop reviews now show the merchant account and contact phone; duplicate shop name checks span pending and published listings as well as renames.
 
 ## 2026-12-29
 
-- **新增** · 顾客 · 账户设置可更换头像、预览裁剪效果并修改昵称，页面宽度与个人中心一致。
-- **新增** · 顾客 · 个人中心可打开签到日历，按月查看签到日期和当月签到天数。
-- **优化** · 顾客 · 发现与商户统一分类名称和顺序，亲子游玩和运动健身可直接选择。
-- **优化** · 顾客 · 上传前自动压缩图片，头像最多 50 KB，笔记图片每张最多 300 KB。
+- **Added** · Customer · Account settings now support uploading and cropping avatars and editing nicknames, with page width aligned to the profile page.
+- **Added** · Customer · Added a check-in calendar in the profile page to view monthly check-in dates and totals.
+- **Improved** · Customer · Unified category names and order across Discover and Shop pages, making Family and Fitness directly selectable.
+- **Improved** · Customer · Automatically compress images before upload, capping avatars at 50 KB and post images at 300 KB each.
 
-- **优化** · 顾客 · 网站、登录页和验证码邮件统一使用 ease2k Life 品牌。设置或重置密码时可查看新密码，并需再次输入确认。
-- **优化** · 平台 · 管理端登录页、导航和浏览器标题统一使用 ease2k Life 品牌。
+- **Improved** · Customer · Unified ease2k Life branding across the website, sign-in pages, and verification emails; password setup and reset now support visibility toggles and require confirmation.
+- **Improved** · Platform · Unified ease2k Life branding across the admin sign-in page, navigation, and browser titles.
 
 ## 2026-12-28
 
-- **新增** · 平台 · 运营报表可独立选择对比日期，在指标卡和 CSV 中查看两期数值、差额与变化率。
-- **新增** · 顾客 · 订单详情可按时间线查看退款申请、商家审核、申诉及平台裁决的时间与说明。
-- **新增** · 商家 · 工作台和菜单可查看售罄与低库存商品，调整提醒阈值，按 5、10、20 份或自定义数量快捷补货。
-- **优化** · 顾客 · 再来一单可预览价格变化及停售、规格失效或缺货原因，确认后将可用商品追加到原购物袋。
-- **新增** · 顾客 · 可在浏览历史中暂停或恢复当前浏览器的商铺浏览记录，已有历史和收藏保留。
-- **新增** · 顾客 · 点评收藏商铺可按账号创建、重命名和删除分类，支持跨设备查看、筛选和移动。删除分类后保留收藏。
-- **修复** · 商家 · 操作日志正确显示到店券核销权限的授予和撤销，无法识别的权限不再显示为无权限。
-- **新增** · 顾客 · 点评搜索可单独删除关键词，也可暂停和恢复本机最近搜索记录。
-- **新增** · 平台 · 到店券交易订单可按状态筛选，也可直接输入订单号查看流水。
-- **优化** · 平台 · 从举报处理或被举报评论返回用户管理时，保留本次登录界面已查询的条件和页码，重新加载举报数量。
-- **新增** · 顾客 · 从商铺详情写探店笔记可自动选中门店，有未完成的草稿时可选择是否换店。
-- **优化** · 平台 · 批量调整商铺归属时预览目标店数和合计，更换目标后需重新核对。
-- **修复** · 顾客 · 切换评论排序或收起回复后可继续编辑，发送中的回复不会重复提交。
-- **新增** · 平台 · 运营报表支持导出本期与上期指标、差额和变化率，金额以分记录。
-- **优化** · 商家 · 到店券核销请求失败时自动核对订单状态，可只读刷新，关闭后清空旧核销码。
-- **新增** · 商家 · 菜品和套餐支持按份补货，提交前显示补货后的库存，库存变化时可核对后重试。
-- **修复** · 顾客 · 从商铺详情返回或刷新个人中心时，仍可查看刚才打开的浏览历史。
-- **优化** · 商家 · 指派弹窗可刷新骑手与任务，配送进度变化后须重新核对，取餐后不再提供转派。
-- **优化** · 商家 · 从通知、评价或退款审核查单后可返回原列表，保留页码、每页条数和通知已读状态。
+- **Added** · Platform · Operations analytics now support choosing an independent comparison date range, displaying both periods, deltas, and change rates in metric cards and CSV exports.
+- **Added** · Customer · Order details now display a timeline with timestamps and notes for refund requests, merchant reviews, appeals, and platform decisions.
+- **Added** · Merchant · Dashboard and menu views now highlight sold-out and low-stock items, let managers adjust alert thresholds, and support quick restocking by 5, 10, 20, or custom quantities.
+- **Improved** · Customer · Reorder now previews price changes and unavailable, invalid-spec, or out-of-stock reasons, appending available items to the existing cart upon confirmation.
+- **Added** · Customer · Customers can pause or resume shop browsing history for the current browser while keeping existing history and favorites intact.
+- **Added** · Customer · Favorite shops can be organized into account-level folders with create, rename, delete, cross-device viewing, filtering, and moving; deleting a folder keeps its saved shops.
+- **Fixed** · Merchant · Audit logs now accurately display grants and revocations of in-store voucher redemption permissions instead of showing unrecognized permissions as none.
+- **Added** · Customer · Review search now supports deleting individual keywords as well as pausing and resuming local recent search history.
+- **Added** · Platform · In-store voucher orders can now be filtered by status or looked up directly by order number.
+- **Improved** · Platform · Returning to user management from report handling or reported comments preserves current search filters and pagination while refreshing report counts.
+- **Added** · Customer · Starting a review post from a shop detail page preselects that shop, and prompts whether to switch shops if an unfinished draft exists.
+- **Improved** · Platform · Bulk shop reassignment now previews target shop counts and totals, requiring re-confirmation if the target changes.
+- **Fixed** · Customer · Editing comments now persists after changing sort order or collapsing replies, and in-flight replies no longer submit duplicates.
+- **Added** · Platform · Operations reports can now export current-period and prior-period metrics, deltas, and change rates, with monetary amounts recorded in cents.
+- **Improved** · Merchant · Failed in-store voucher redemption requests automatically verify order status with read-only refresh, and closing the dialog clears the previous code.
+- **Added** · Merchant · Dishes and combos support per-portion restocking with a projected stock preview before submission and conflict verification on concurrent stock changes.
+- **Fixed** · Customer · Returning from a shop detail page or refreshing the profile page now preserves the browsing history tab when it was open.
+- **Improved** · Merchant · The dispatch dialog supports refreshing riders and tasks, requires re-confirmation when delivery progress changes, and disables reassignment after pickup.
+- **Improved** · Merchant · Returning to notifications, reviews, or refund audits after inspecting an order preserves pagination, page size, and notification read states.
 
 ## 2026-12-27
 
-- **重构** · 顾客 · 点餐端改用 React DOM 和 Vite，保留现有链接、登录状态和返回时的结算备注。
-- **修复** · 顾客 · 修复历史订单详情加载评价或填写退款、申诉理由时可能卡住、无法返回的问题。
-- **优化** · 平台 · 自定义报表日期有误时就地提示并保留当前报表，切换预设后可重新使用上次应用的日期。
-- **修复** · 顾客 · 到店券和外卖券分别提示加载失败，个人中心会提示暂无外卖券。
-- **修复** · 顾客 · 外卖订单等页面的背景铺满窗口，搜索框文字垂直居中。
-- **优化** · 顾客 · 调整商户详情、个人中心、点餐菜单和购物袋布局。
-- **优化** · 平台 · 统一商铺筛选和登录面板，改善窄屏导航与报表显示。
-- **优化** · 开发者 · 本地启动时检查点评库的优惠券、点赞和关注等迁移，提示缺失的字段与索引。
+- **Refactored** · Customer · Migrated mobile ordering to React DOM and Vite while preserving existing links, sign-in sessions, and checkout notes on return.
+- **Fixed** · Customer · Fixed an issue where loading reviews or entering refund/appeal reasons on historical order details could freeze and block navigation back.
+- **Improved** · Platform · Invalid custom report dates now show inline errors while keeping the current report intact, and switching presets lets you reuse the last applied dates.
+- **Fixed** · Customer · In-store vouchers and delivery coupons now report load failures separately, and the profile page shows an empty state when no delivery coupons are available.
+- **Fixed** · Customer · Full-viewport backgrounds now cover delivery order and related pages, and search input text is vertically centered.
+- **Improved** · Customer · Refined layouts for shop details, profile, ordering menu, and shopping cart.
+- **Improved** · Platform · Unified shop filters and sign-in panels, and improved narrow-screen navigation and report displays.
+- **Improved** · Developer · Local startup now checks review database migrations for vouchers, likes, and follows, reporting missing columns and indexes.
 
-- **修复** · 平台 · 镜像上传后校验摘要，短暂查不到新标签时自动重试，连续发布时排队预拉取。
-- **优化** · 平台 · 多实例同时请求相同报表时复用查询结果，交易用户统计独立限制并发。
-- **修复** · 平台 · 运营报表遇到损坏的缓存值时重新加载，等待同一报表的请求可以独立中断。
-- **优化** · 顾客 · 关注动态按批次投递，大量粉丝发布场景不再一次性加载全部收件人。
-- **修复** · 商家 · 调整菜品或套餐库存时，若库存已变化，可在弹窗中核对最新库存后重试，无需重新输入数量。
+- **Fixed** · Platform · Verified image digests after upload, added automatic retries when new tags are briefly unavailable, and queued prefetching for consecutive releases.
+- **Improved** · Platform · Reused query results when multiple instances request the same report concurrently, with independent concurrency limits for transacting user counts.
+- **Fixed** · Platform · Operations reports now reload on corrupted cache entries, and requests waiting on the same report can be interrupted independently.
+- **Improved** · Customer · Batched follow-feed delivery so publishing to large follower counts no longer loads all recipients into memory at once.
+- **Fixed** · Merchant · When updating dish or combo stock after a concurrent change, managers can review the latest stock in the dialog and retry without re-entering the quantity.
 
 ## 2026-12-26
 
-- **优化** · 平台 · 合并运营报表的本期和上期查询，降低跨库统计交易人数时的内存分配。
-- **优化** · 平台 · 为运营统计和入驻审核统计增加数据库索引。
-- **优化** · 顾客 · 为笔记评论查询增加数据库索引。
-- **新增** · 平台 · 运营概览、用户与商户增长、外卖和到店券交易、内容治理分析支持同期比较、排行和 CSV 导出。
-- **新增** · 顾客 · 普通到店券和秒杀订单支持模拟支付、取消、退款及动态核销码。可筛选订单状态并查看有效期。
-- **新增** · 商家 · 店长可授权员工预览并核销本店到店券，查看订单及核销记录。
-- **新增** · 平台 · 发布到店券时可设置使用期限，支持查询交易流水、退款、核销和库存补偿记录。
+- **Improved** · Platform · Combined current-period and prior-period queries in operations analytics and reduced memory allocation when counting cross-database transacting users.
+- **Improved** · Platform · Added database indexes for operations analytics and onboarding review statistics.
+- **Improved** · Customer · Added database indexes for post comment queries.
+- **Added** · Platform · Operations overview, user and merchant growth, delivery and in-store voucher transactions, and content moderation analytics now support period comparisons, rankings, and CSV export.
+- **Added** · Customer · Standard in-store vouchers and flash-sale orders now support simulated payment, cancellation, refunds, dynamic redemption codes, status filtering, and validity display.
+- **Added** · Merchant · Store managers can authorize staff to preview and redeem their store's in-store vouchers and view orders and redemption logs.
+- **Added** · Platform · Publishing in-store vouchers now supports setting validity periods and querying transaction logs, refunds, redemptions, and stock compensation records.
 
 ## 2026-12-24
 
-- **优化** · 顾客 · 登录验证码改为便于逐位输入和粘贴的六格样式；探店图片可拖动或用按钮调整顺序，商铺和探店图片支持轮播浏览，点赞数平滑变化，操作提示统一展示。
-- **新增** · 平台 · 点评管理端可发布普通到店券和秒杀活动、调整普通券上下架，并查看订单和核销记录。
-- **新增** · 平台 · 可查询点评用户、核查举报、隐藏违规内容、封禁或解封账号并查看处理记录。
-- **新增** · 顾客 · 登录后可举报他人的探店笔记、评论和回复。
-- **新增** · 平台 · 可检索、隐藏和恢复探店笔记或评论，处理已举报评论并查看审核记录。
-- **新增** · 平台 · 可编辑点评商铺资料、维护分类和排序，按城市或商圈批量调整商铺归属。
-- **新增** · 顾客 · 选择城市时可以搜索已有商铺的新城市，定位仍使用本地城市中心点。
-- **新增** · 平台 · 点评管理端支持平台账号独立登录、筛选商铺、开通或停用及恢复外卖服务、审核入驻申请和修改密码。
-- **重构** · 开发者 · 商家端和点餐端目录改为 merchant-web 和 takeout-app，保留原构建命令。后端按模块统一 Java 包名，单体入口迁至 com.ease2k.life.server.LifeApplication。
+- **Improved** · Customer · Changed login verification codes to a six-box input supporting digit-by-digit entry and paste; added drag-and-drop and button reordering for post images, carousel browsing for shop and post photos, smooth like-count transitions, and unified action toasts.
+- **Added** · Platform · The platform console can publish standard in-store vouchers and flash-sale campaigns, toggle standard voucher availability, and view orders and redemption logs.
+- **Added** · Platform · Added review user lookup, report inspection, content hiding, account ban/unban, and moderation logs.
+- **Added** · Customer · Signed-in users can report other users' review posts, comments, and replies.
+- **Added** · Platform · Added searching, hiding, and restoring review posts or comments, handling reported comments, and viewing moderation records.
+- **Added** · Platform · Added editing review shop profiles, managing categories and ordering, and bulk reassigning shops by city or district.
+- **Added** · Customer · City selection now supports searching newly added cities that have shops, while geolocation continues to fall back to local city centers.
+- **Added** · Platform · The platform console now supports independent platform sign-in, shop filtering, enabling/suspending/restoring delivery services, reviewing onboarding applications, and changing passwords.
+- **Refactored** · Developer · Renamed merchant and ordering app directories to `merchant-web` and `takeout-app` while keeping build commands intact; unified backend Java package names by module and moved the monolith entry point to `com.ease2k.life.server.LifeApplication`.
 
 ## 2026-12-23
 
-- **新增** · 商家 · 店长可配置骑手、查看自动派单和手动转派。骑手在工作台接单、取餐和确认送达。
-- **新增** · 顾客 · 外卖订单详情可查看配送进度和已接单骑手姓名。
-- **新增** · 顾客 · 搜索支持组合店名、商圈、地址、城市和分类关键词，可按分类与人均预算筛选，按相关度、评分、销量或价格排序。
-- **新增** · 顾客 · 登录后首页根据本人收藏和近期浏览推荐商铺并显示理由，可切回综合口碑或按距离找店。
+- **Added** · Merchant · Store managers can configure riders, view auto-dispatch assignments, and manually reassign orders; riders can accept, pick up, and confirm delivery from their workspace.
+- **Added** · Customer · Delivery order details now show delivery progress and the assigned rider's name.
+- **Added** · Customer · Search now supports combining shop name, district, address, city, and category keywords, filtering by category and average budget, and sorting by relevance, rating, sales, or price.
+- **Added** · Customer · The home page now recommends shops based on signed-in users' favorites and recent views with explanation tags, with options to switch back to overall rating or distance.
 
-- **新增** · 商家 · 登录点评后可从已有商铺申请开通外卖，在「我的」跟踪进度、查看审核意见，驳回后可重新申请。
-- **新增** · 平台 · 「入驻审核」支持筛选申请、驳回或核验后开通外卖。审核通过时创建店长账号，初始密码仅展示一次。
+- **Added** · Merchant · Signed-in review users can apply for delivery from existing shops, track progress and review comments under "Me", and resubmit if rejected.
+- **Added** · Platform · "Onboarding Review" now supports filtering applications, rejecting requests, or enabling delivery after verification; approval creates a store manager account with a one-time initial password.
 
-- **新增** · 开发者 · 支持在本机核对订单支付、退款、库存预占、优惠券和消息投递记录，按门店和原消息编号重新排队单条失败消息。
+- **Added** · Developer · Added local reconciliation for order payments, refunds, stock reservations, coupons, and message delivery logs, with per-store requeuing of individual failed messages by original message ID.
 
-- **修复** · 顾客 · 独立外卖部署也能使用结算试算，按原配送和打包费用显示确认金额。
+- **Fixed** · Customer · Standalone delivery deployments now also support checkout price previews showing confirmation totals with original delivery and packaging fees.
 
-- **新增** · 顾客 · 已完成的模拟支付订单可申请全额或部分退款，查看审核说明，商家拒绝后可申请平台介入。
-- **新增** · 商家 · 店长可审核本店退款，营业额按下单日扣除已批准的退款。
-- **新增** · 平台 · 可查看顾客申诉与商家处理记录，裁决退款并查询审核日志。
+- **Added** · Customer · Completed simulated-payment orders now support full or partial refund requests, review notes, and platform appeals if rejected by the merchant.
+- **Added** · Merchant · Store managers can review store refunds, with revenue deducting approved refunds by order date.
+- **Added** · Platform · Platform staff can review customer appeals and merchant handling records, resolve refunds, and inspect audit logs.
 
-- **新增** · 顾客 · 登录后可收藏商铺，在「我的」查看收藏和最近浏览的 100 家商铺，支持移除单条记录或清空历史。首页新增附近商家，可按直线距离和范围找店。
+- **Added** · Customer · Signed-in users can favorite shops and view favorites alongside up to 100 recently viewed shops under "Me", with single-item removal and clear-history actions; added nearby shops by straight-line distance and radius on the home page.
 
-- **新增** · 商家 · 店长可新建、编辑和发布限量外卖满减券，设置预算和有效期，暂停、恢复或停止发放，并查看领取进度、核销率和优惠成本。
-- **新增** · 顾客 · 商铺、个人券包和结算页展示活动名称。暂停或停止发放后，已领券仍可在原有效期内使用。
+- **Added** · Merchant · Store managers can create, edit, and publish limited delivery threshold coupons with budgets and validity windows, pause/resume/stop issuance, and monitor claim progress, redemption rates, and discount cost.
+- **Added** · Customer · Campaign names are now displayed on shop pages, personal coupon wallets, and checkout; already-claimed coupons remain usable within their validity window after issuance is paused or stopped.
 
-- **新增** · 顾客 · 可在已支付、已完成的订单详情评价并查看商家回复，点评商铺页单独展示外卖已购评分与匿名评价。
-- **新增** · 商家 · 订单评价页支持分页查阅、关联订单详情和公开回复，按门店和员工权限控制访问。
+- **Added** · Customer · Paid and completed orders can now be rated and reviewed with merchant replies visible in order details, and shop pages display verified delivery ratings and anonymous reviews separately.
+- **Added** · Merchant · Order reviews page now supports paginated browsing, linked order details, and public replies with per-store and staff permission controls.
 
-- **新增** · 商家 · 店长可在「经营配置」设置起送价、配送费、每份打包费、营业时段和配送区县，调整记录可在操作日志查看。
-- **新增** · 顾客 · 选择地址、预约时间或优惠券后自动试算，提交时重新核价。调整费用后，历史订单仍按下单时的规则展示。
+- **Added** · Merchant · Store managers can configure minimum order amount, delivery fee, per-item packaging fee, business hours, and delivery districts in Store Settings, with changes recorded in audit logs.
+- **Added** · Customer · Checkout automatically recalculates totals when changing address, scheduled time, or coupon, and re-verifies pricing on submission; historical orders preserve the fee rules from when they were placed.
 
 ## 2026-12-22
 
-- **新增** · 开发者 · 支持在本地隔离环境中监测服务状态、演练故障告警，并对比菜单、缓存、加购、秒杀和下单的并发表现。
-- **修复** · 顾客 · 多人同时首次加购时，遇到数据库锁冲突会自动重试，减少加购失败。
-- **新增** · 开发者 · 私库主线验收后按提交发布前后端镜像，支持单机停写备份、版本复核与故障回退，可在临时容器中演练。
+- **Added** · Developer · Added an isolated local environment for monitoring service health, rehearsing failure alerts, and benchmarking concurrency across menus, caches, cart updates, flash sales, and order placement.
+- **Fixed** · Customer · Concurrent first-time cart additions now automatically retry on database lock conflicts to reduce add-to-cart failures.
+- **Added** · Developer · Added commit-based frontend and backend image publishing after private mainline verification, with single-host write-paused backups, version checks, rollback, and temporary container drills.
 
-- **修复** · 顾客 · 访客可直接查看商家上传的商品图片，无需先登录点评。
-- **新增** · 开发者 · 容器验收覆盖领券、下单、拒单返券、履约和跨店对账，并在独立 MySQL 实例中验证双库恢复。
-- **新增** · 开发者 · 运维模式为同步请求生成编号，方便关联响应和处理日志。
-- **新增** · 平台 · 经营看板支持查看今天、近 7 天和近 30 天的门店营业额排行、占比和订单完成情况。
-- **新增** · 商家 · 数据统计新增本店经营概览，可按所选日期查看营业额、客单价和订单完成率。
+- **Fixed** · Customer · Guest users can now view merchant-uploaded product images directly without signing in to the review site first.
+- **Added** · Developer · Container verification now covers coupon claiming, ordering, rejection coupon return, fulfillment, and cross-store reconciliation, plus dual-database recovery on an isolated MySQL instance.
+- **Added** · Developer · Operations mode now generates request IDs for synchronous requests to correlate responses with processing logs.
+- **Added** · Platform · Operations dashboard now supports viewing store revenue rankings, shares, and order completion for today, the past 7 days, and the past 30 days.
+- **Added** · Merchant · Analytics now includes a store overview showing revenue, average order value, and completion rate for the selected date.
 
 ## 2026-12-21
 
-- **优化** · 顾客 · 同店并发浏览菜单时合并门店状态和售罄查询。大购物袋按商品类型批量核对库存，合计同款不同口味的需求，库存不足时更快提示并保留购物袋。
-- **优化** · 开发者 · 商铺详情缓存未命中时，同一实例内按商铺合并取锁请求，减少 Redis 锁竞争。新增隔离缓存并发测试及双店菜单、秒杀、限量下单和重复提交的 HTTP 压测，支持定位慢请求、连接池排队和库存行锁等待。
-- **优化** · 开发者 · 单体可按需启用 RabbitMQ 和 Kafka。订单通知、超时补偿、历史和实时统计按门店隔离，新增临时中间件联调。
-- **优化** · 顾客 · 商户搜索和订单筛选没有结果时可一键清除条件。加载更多订单失败时，可在列表底部重试。领券、支付和取消订单时会显示处理进度。
-- **优化** · 商家 · 订单处理成功后显示订单号和操作结果，筛选无结果时可直接查看全部订单。
-- **修复** · 顾客 · 预约配送必须选择未来的送达时间，时间已过时可重新选择，购物袋和优惠券会保留。修复快速重复提交同一购物袋时偶发的下单报错。
-- **重构** · 开发者 · 后端模块统一迁入 backend，建库脚本按点评、外卖和平台分到 database 下，原有数据库无需重建。
+- **Improved** · Customer · Coalesced store status and sold-out checks during concurrent menu browsing; large carts now verify stock in batches by item type, aggregating quantities across flavors of the same item to report shortages faster while preserving the cart.
+- **Improved** · Developer · Coalesced lock requests per shop within an instance on shop detail cache misses to reduce Redis lock contention; added isolated cache concurrency tests and dual-store HTTP load tests for menus, flash sales, limited-stock orders, and duplicate submissions to pinpoint slow requests, pool queuing, and stock row-lock waits.
+- **Improved** · Developer · The monolith can enable RabbitMQ and Kafka on demand; order notifications, timeout compensation, status history, and real-time stats are isolated per store, with temporary middleware integration checks.
+- **Improved** · Customer · Added one-click filter reset when shop search or order filters return no results, bottom-of-list retry when loading more orders fails, and progress feedback during coupon claiming, payment, and cancellation.
+- **Improved** · Merchant · Order actions now display the order number and result on success, and empty filtered lists offer a shortcut to view all orders.
+- **Fixed** · Customer · Scheduled delivery now requires a future delivery time and lets users pick a new slot without losing their cart or coupon if the time passes; fixed intermittent checkout errors on rapid duplicate submissions of the same cart.
+- **Refactored** · Developer · Moved backend modules under `backend/` and split database scripts into review, takeout, and platform directories under `database/` without requiring existing databases to be rebuilt.
 
 ## 2026-12-20
 
-- **重构** · 开发者 · 点评、点餐 H5 和管理后台迁入 frontend/apps，统一安装依赖，复用订单状态码、优惠券接口、金额换算和主题变量。
-- **重构** · 开发者 · 提取 life-marketing 营销中心，集中管理到店券、秒杀与外卖满减券，沿用现有领券、核销和返券规则。
-- **重构** · 开发者 · 商铺查询和分类服务归入商户中心，关注与笔记通过用户中心访问用户数据，外卖持久化模型与对应 Mapper、服务一同打包。
-- **重构** · 开发者 · 提取 life-merchant 商户中心，统一管理商铺目录、服务开停、账号、审计和订单通知范围，沿用现有接口与数据库结构。
-- **重构** · 开发者 · 提取 life-user 用户中心，集中管理平台登录、用户资料、外卖顾客映射和点餐会话，保留原有接口和数据库结构。
-- **重构** · 顾客 · 点餐统一使用 H5，保留 Life 登录和访客下单，移除微信小程序及网页配对入口。
-- **重构** · 开发者 · 点评、外卖和统一启动模块共用 Maven 父工程和 life-common，复用异常基类、分页、缓存有效期与线程上下文逻辑。单独构建点评时使用 `mvn -pl review/backend -am verify`。
-- **新增** · 顾客 · 在点评店铺页免费领外卖满减券，点餐结算时选券抵扣商品金额。取消、拒单或未支付超时后自动返券，可在个人中心查看状态。
-- **新增** · 顾客 · 从商铺页直接点餐。登录点评后无需再次登录，在「我的外卖订单」里可以按店查单。
-- **修复** · 顾客 · 切换门店后，菜单和订单随当前门店刷新。打开无效的门店链接时，页面会提示如何返回。
-- **新增** · 商家 · 各门店独立管理菜单和库存。商品售罄后停止接单，取消订单时自动回补已扣库存。
-- **新增** · 商家 · 店长可套用收银员、后厨或只读模板，再单独调整调价、接单和退款等权限。
-- **新增** · 平台 · 在商铺管理中开通或暂停外卖，查看账号、调价和退款等操作记录。仍有未完成订单时会阻止停用。
-- **优化** · 平台 · 新建和重置的账号在首次登录时需修改密码。禁用账号或强制下线后，原会话立即失效。
-- **新增** · 开发者 · 公开版提供独立源码、建库示例和自动化检查。网站与仓库共用这份更新日志。
+- **Refactored** · Developer · Moved review, mobile ordering, and admin apps into `frontend/apps/` with unified dependency installation and shared order status codes, coupon contracts, currency formatting, and theme tokens.
+- **Refactored** · Developer · Extracted `life-marketing` to centralize in-store vouchers, flash sales, and delivery threshold coupons while preserving existing claim, redemption, and return rules.
+- **Refactored** · Developer · Moved shop query and category services into the merchant center, routed follow and post user lookups through the user center, and co-located takeout persistence models with their mappers and services.
+- **Refactored** · Developer · Extracted `life-merchant` to centralize shop directories, service toggles, accounts, audit logs, and order notification scopes while keeping existing APIs and database schemas intact.
+- **Refactored** · Developer · Extracted `life-user` to centralize platform sign-in, user profiles, takeout customer mapping, and ordering sessions while keeping existing APIs and database schemas intact.
+- **Refactored** · Customer · Standardized ordering on mobile web (H5) with Life sign-in and guest checkout, removing WeChat Mini Program and web pairing entries.
+- **Refactored** · Developer · Shared a Maven parent POM and `life-common` across review, takeout, and monolith modules for base exceptions, pagination, cache TTLs, and thread context; standalone review builds use `mvn -pl review/backend -am verify`.
+- **Added** · Customer · Claim free delivery threshold coupons on review shop pages and apply them at checkout to discount item totals; coupons return automatically on cancellation, rejection, or unpaid timeout and can be tracked in the profile page.
+- **Added** · Customer · Order directly from shop pages without signing in again after logging into the review site, and filter delivery orders by store under "My Delivery Orders".
+- **Fixed** · Customer · Switching stores now refreshes the menu and orders for the selected store, and invalid store links show guidance to return.
+- **Added** · Merchant · Each store independently manages its menu and stock; sold-out items stop accepting orders, and cancellations automatically restore deducted stock.
+- **Added** · Merchant · Store managers can apply cashier, kitchen, or read-only role templates and fine-tune individual permissions for pricing, order acceptance, and refunds.
+- **Added** · Platform · Enable or pause delivery in shop management and inspect account, pricing, and refund audit logs; disabling delivery is blocked while unfinished orders remain.
+- **Improved** · Platform · Newly created and reset accounts must change their password on first sign-in; disabling an account or forcing sign-out immediately invalidates existing sessions.
+- **Added** · Developer · Public release provides standalone source code, sample database scripts, and automated checks; the website and repository share this changelog.
 
 ## 2026-12-19
 
-- **新增** · 开发者 · 点评和外卖纳入同一个工作区，可以用一条命令启动本地开发环境。
+- **Added** · Developer · Combined review and takeout into a single workspace so local development can be started with one command.

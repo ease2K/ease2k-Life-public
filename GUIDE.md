@@ -33,7 +33,7 @@ cp .env.example .env
 | 应用 | 本地地址 | 源码 |
 | --- | --- | --- |
 | Review 网站 | http://127.0.0.1:5173 | frontend/apps/review-web |
-| 更新日志 | http://127.0.0.1:5173/changelog | [CHANGELOG.md](CHANGELOG.md) |
+| 更新日志 | http://127.0.0.1:5173/changelog | [CHANGELOG.md](CHANGELOG.md) / [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) |
 | 顾客点餐 H5 | http://127.0.0.1:5174 | frontend/apps/takeout-app |
 | 商家后台 | http://127.0.0.1:5175 | frontend/apps/merchant-web |
 | 平台管理后台 | http://127.0.0.1:5176 | frontend/apps/review-admin |
@@ -421,7 +421,13 @@ Life 登录态接口 `GET /merchant/shops` 列出当前用户持有的店铺，`
 
 ### 更新日志
 
-修改根目录 [CHANGELOG.md](CHANGELOG.md)，按代码变更日期倒序排列。同日条目放在同一个日期下，每条写在一行。用纯文本说明操作变化，避免填写内部地址、账号和密钥。
+同步维护根目录英文默认日志 [CHANGELOG.md](CHANGELOG.md) 与中文日志 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)，按代码变更日期倒序排列。同日条目放在同一个日期下，每条写在一行，并保持中英文日期、条数与分类一致。用纯文本说明操作变化，避免填写内部地址、账号和密钥。
+
+```md
+## YYYY-MM-DD
+
+- **Added** · Customer · View delivery orders by store in the profile page.
+```
 
 ```md
 ## YYYY-MM-DD
@@ -429,7 +435,7 @@ Life 登录态接口 `GET /merchant/shops` 列出当前用户持有的店铺，`
 - **新增** · 顾客 · 在个人中心按门店查看外卖订单。
 ```
 
-类型可选「新增、优化、修复、重构」，角色可选「顾客、商家、平台、开发者」。主站构建时读取这份文件，日期错误、重复条目和未知分类会中止构建。运行 `cd frontend/apps/review-web && npm run build` 即可验证。外卖顾客端和管理端的专属日志仍按 [Takeout 规范](backend/life-takeout/AGENTS.md) 维护。
+英文类型可选 `Added`、`Improved`、`Fixed`、`Refactored`，角色可选 `Customer`、`Merchant`、`Platform`、`Developer`；中文对应「新增、优化、修复、重构」与「顾客、商家、平台、开发者」。主站构建时读取 `CHANGELOG.zh-CN.md`，单测同时校验中英文格式与日期条数一致性，日期错误、重复条目、未知分类或中英文失配会中止检查。运行 `cd frontend/apps/review-web && npm run build` 与 `node --test frontend/apps/review-web/changelog.test.ts` 即可验证。外卖顾客端和管理端的专属日志仍按 [Takeout 规范](backend/life-takeout/AGENTS.md) 维护。
 
 ### 常用检查
 

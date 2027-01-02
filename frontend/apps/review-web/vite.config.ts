@@ -28,9 +28,14 @@ export default defineConfig({
       },
       load(id) {
         if (id !== "\0virtual:life-changelog") return;
-        const file = fileURLToPath(new URL("../../../CHANGELOG.md", import.meta.url));
+        const file = fileURLToPath(
+          new URL("../../../CHANGELOG.zh-CN.md", import.meta.url),
+        );
         this.addWatchFile(file);
-        return "export default " + JSON.stringify(parseChangelog(readFileSync(file, "utf8")));
+        return (
+          "export default " +
+          JSON.stringify(parseChangelog(readFileSync(file, "utf8")))
+        );
       },
     },
     {

@@ -21,8 +21,8 @@ DOC_ASSET_EXTENSIONS = {".md", ".svg", ".png", ".webp"}
 ISSUE_TEMPLATE_PREFIX = ".github/ISSUE_TEMPLATE/"
 ISSUE_TEMPLATE_EXTENSIONS = {".md", ".yml", ".yaml"}
 
-# 根目录 CHANGELOG.md 被 review-web 构建与单测直接解析，归入前端范围而非纯文档。
-FRONTEND_DOCS = {"CHANGELOG.md"}
+# 根目录双语更新日志被 review-web 构建与单测直接解析，归入前端范围而非纯文档。
+FRONTEND_DOCS = {"CHANGELOG.md", "CHANGELOG.zh-CN.md"}
 
 # 仅影响文档、对外导出审核清单或外卖变更日志的路径，走秒级轻量校验即可。
 DOC_EXACT_FILES = {
