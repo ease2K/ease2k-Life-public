@@ -1,7 +1,5 @@
 package com.ease2k.life.user.utils;
 
-import cn.hutool.core.util.StrUtil;
-
 /**
  * 邮箱和验证码格式校验工具
  */
@@ -32,7 +30,7 @@ public class RegexUtils {
      * @return 为空或不匹配时返回 true
      */
     private static boolean mismatch(String str, String regex){
-        if (StrUtil.isBlank(str)) {
+        if (str == null || str.isBlank()) {
             return true;
         }
         return !str.matches(regex);

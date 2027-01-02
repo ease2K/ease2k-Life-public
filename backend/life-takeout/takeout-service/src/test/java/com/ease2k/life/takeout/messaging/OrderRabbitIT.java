@@ -10,7 +10,7 @@ import com.ease2k.life.takeout.service.OrderPricingService;
 import com.ease2k.life.takeout.service.OrderQueryService;
 import com.ease2k.life.takeout.service.OrderReminderService;
 import com.ease2k.life.takeout.service.impl.NotificationServiceImpl;
-import com.ease2k.life.takeout.service.impl.OrderServiceImpl;
+import com.ease2k.life.takeout.service.impl.OrderServiceFixture;
 import com.ease2k.life.takeout.websocket.OrderNotice;
 import com.ease2k.life.takeout.websocket.WebSocketServer;
 import org.junit.jupiter.api.*;
@@ -228,7 +228,7 @@ class OrderRabbitIT {
         when(redis.opsForValue()).thenReturn(values);
         when(values.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
         var reminders = new OrderReminderService(queries, redis, messages, notifications);
-        var service = new OrderServiceImpl(orders, mock(OrderDetailMapper.class), addresses, carts, messages,
+        var service = OrderServiceFixture.create(orders, mock(OrderDetailMapper.class), addresses, carts, messages,
                 mock(OrderEventService.class), notifications, price, queries, reminders);
         BaseContext.setCurrentId(7L);
         try {

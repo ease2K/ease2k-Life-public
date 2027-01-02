@@ -53,8 +53,50 @@ cd ease2k-Life-public
 **To check the code**, run `./start.command check`. This does not require application databases. To run the full platform, follow these steps.
 
 1. Start MySQL 8 on port `3306` and Redis on port `6379`. Reserve Redis database 9 for this project.
-2. For a new setup, copy `.env.example` to `.env` and set `MYSQL_USER`, `MYSQL_PASSWORD` and `REDIS_PASSWORD`. For email verification codes, configure a mail service as described in the [local setup guide](GUIDE.md#本地启动) (Chinese).
-3. Follow the [database setup guide](GUIDE.md#首次准备本地库) to initialize `ease2k_life_review` and `ease2k_life_takeout` in order, then create the platform administrator. The account creation script requires `mysql` and `htpasswd` and saves the initial credentials locally in `.life/platform-admin.txt`.
+2. For a new setup, copy `.env.example` to `.env` and set `MYSQL_USER`, `MYSQL_PASSWORD` and `REDIS_PASSWORD`. Without a mail service you can still browse public shops, while customer registration and email-code sign-in require configuring `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` and `MAIL_FROM` (see the [local setup guide](GUIDE.md#本地启动), Chinese).
+3. Initialize `ease2k_life_review` and `ease2k_life_takeout` in order (following `database/migrations.json` or the [database setup guide](GUIDE.md#首次准备本地库), Chinese), then create the platform administrator with `python3 scripts/init_platform.py`. The account creation script requires `mysql` and `htpasswd` and saves the initial credentials locally in `.life/platform-admin.txt`.
+
+<details>
+<summary>Empty database initialization commands</summary>
+
+Run these commands from the repository root against fresh, empty databases only. Stop if any command fails.
+
+```sh
+mysql -u root -p -e 'CREATE DATABASE ease2k_life_review CHARACTER SET utf8mb4; CREATE DATABASE ease2k_life_takeout CHARACTER SET utf8mb4'
+mysql -u root -p ease2k_life_review < database/review/ease2k_review.sql
+mysql -u root -p ease2k_life_review < database/review/shop-owners.sql
+mysql -u root -p ease2k_life_review < database/review/shop-submissions.sql
+mysql -u root -p ease2k_life_review < database/review/merchant-registration.sql
+mysql -u root -p ease2k_life_review < database/review/shop-names.sql
+mysql -u root -p ease2k_life_review < database/review/shop-library.sql
+mysql -u root -p ease2k_life_review < database/review/content-moderation.sql
+mysql -u root -p ease2k_life_review < database/review/user-governance.sql
+mysql -u root -p ease2k_life_review < database/review/blog-likes.sql
+mysql -u root -p ease2k_life_review < database/review/blog-feed.sql
+mysql -u root -p ease2k_life_review < database/review/voucher-trade.sql
+mysql -u root -p ease2k_life_review < database/review/analytics-indexes.sql
+mysql -u root -p ease2k_life_review < database/review/query-indexes.sql
+mysql -u root -p ease2k_life_review < database/review/cache-invalidation.sql
+mysql -u root -p ease2k_life_review < database/review/blog-list-indexes.sql
+mysql -u root -p ease2k_life_takeout < database/takeout/schema.sql
+mysql -u root -p ease2k_life_takeout < database/takeout/seed.sql
+mysql -u root -p ease2k_life_takeout < database/life/merchants.sql
+mysql -u root -p ease2k_life_takeout < database/life/demo.sql
+mysql -u root -p ease2k_life_takeout < database/life/coupons.sql
+mysql -u root -p ease2k_life_takeout < database/life/account-security.sql
+mysql -u root -p ease2k_life_takeout < database/life/order-reviews.sql
+mysql -u root -p ease2k_life_takeout < database/life/campaigns.sql
+mysql -u root -p ease2k_life_takeout < database/life/order-refunds.sql
+mysql -u root -p ease2k_life_takeout < database/life/merchant-applications.sql
+mysql -u root -p ease2k_life_takeout < database/life/rider-dispatch.sql
+mysql -u root -p ease2k_life_takeout < database/life/analytics-indexes.sql
+mysql -u root -p ease2k_life_takeout < database/life/refund-appeal-index.sql
+python3 scripts/init_platform.py
+```
+
+The default `seed.sql` disables the two sample store manager accounts. To enable shop 25 directly, set `@admin_hash` before sourcing `database/takeout/seed.sql` as described in the [database setup guide](GUIDE.md#首次准备本地库) (Chinese), or register a new merchant account and approve it from the platform console.
+
+</details>
 4. Run the following commands from the repository root. The first checks ports and configuration. The second starts the backend and all five web apps.
 
 ```sh
@@ -161,7 +203,7 @@ flowchart TB
 ```
 
 - **Transaction boundaries.** [PersistenceConfig](backend/life-server/src/main/java/com/ease2k/life/server/PersistenceConfig.java) binds each session factory to its data source and configures the Takeout transaction manager. [MybatisConfig](backend/life-review/src/main/java/com/ease2k/life/review/config/MybatisConfig.java) configures the Review transaction manager. Each data source appears alongside the transaction manager that uses it. The two databases commit independently, so cross-database writes are not atomic.
-- **Dashed arrows show asynchronous work.** Review uses `blog_like_outbox` to rebuild like rankings and `blog_feed_outbox` to deliver posts to users who followed the author at approval time. Both run independently of the Takeout messaging settings. Local development uses in-process order notifications by default. With messaging enabled, the order transaction writes outbox records to Takeout. [OutboxDispatcher](backend/life-takeout/takeout-service/src/main/java/com/ease2k/life/takeout/messaging/OutboxDispatcher.java) then publishes them to the enabled channels. RabbitMQ and Kafka can be [configured independently](GUIDE.md#多商户订单消息与补偿).
+- **Dashed arrows show asynchronous work.** Review uses `blog_like_outbox` to rebuild like rankings and `blog_feed_outbox` to deliver posts to users who followed the author at approval time. Both run independently of the Takeout messaging settings. Local development uses in-process order notifications by default. With messaging enabled, the order transaction writes outbox records to Takeout. [OutboxDispatcher](backend/life-takeout/takeout-service/src/main/java/com/ease2k/life/takeout/messaging/OutboxDispatcher.java) then publishes them to the enabled channels. RabbitMQ and Kafka can be [configured independently](GUIDE.md#多商户订单消息与补偿) (Chinese).
 - **Shared Redis.** The diagram shows a subset of Redis connections. `life-user` manages sessions, `life-merchant` maintains shop geo indexes, and `life-marketing` uses Redis Streams for voucher flash sales. `life-server` caches platform analytics and relays order notifications via Pub/Sub in cluster mode. Redis also provides distributed locks. Menu lookups check the in-process Caffeine cache before Redis.
 
 </details>
@@ -174,7 +216,7 @@ flowchart TB
 | [life-review](backend/life-review/) · [life-takeout](backend/life-takeout/) | Shop listings and community content, menus and order fulfillment |
 | [life-user](backend/life-user/) · [life-merchant](backend/life-merchant/) · [life-marketing](backend/life-marketing/) | User identity, merchant and shop relationships, vouchers and campaigns |
 | [life-common](backend/life-common/) | Shared backend types and utilities |
-| [frontend/apps](frontend/apps/) · [frontend/packages](frontend/packages/) | Five apps in npm workspaces and shared themes, API clients, types and utilities |
+| [frontend/apps](frontend/apps/) · [frontend/packages](frontend/packages/) | Five apps in npm workspaces and shared admin UI, themes, API clients, types and utilities |
 | [database/review](database/review/) · [database/takeout](database/takeout/) · [database/life](database/life/) | Base schemas for Review and Takeout, plus Life extensions applied to the Takeout database |
 | [scripts](scripts/) | Local launcher, account setup, integration tests and reconciliation tools |
 
@@ -189,10 +231,10 @@ flowchart TB
 | `python3 scripts/check_monolith.py` | Test merchant onboarding, access control, orders and inventory with temporary MySQL and Redis instances |
 | `python3 scripts/check_monolith.py --voucher-trade` | Test in-store voucher purchases, redemption and stock recovery |
 
-The isolated tests require `mysqld`, `mysql`, `redis-server` and `htpasswd` on your path. See the [verification guide](GUIDE.md#维护和验证) and the [public CI workflow](.github/workflows/ci.yml) for more scenarios.
+The isolated tests require `mysqld`, `mysql`, `redis-server` and `htpasswd` on your path. See the [verification guide](GUIDE.md#维护和验证) (Chinese) and the [public CI workflow](.github/workflows/ci.yml) for more scenarios.
 
 - **API specifications** · [Review](backend/life-review/api/ease2k-review.openapi.yaml) · [Customer ordering](backend/life-takeout/api/user.openapi.yaml) · [Merchant operations](backend/life-takeout/api/admin.openapi.yaml)
-- **Project resources** · [Developer guide (Chinese)](GUIDE.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security policy](SECURITY.md)
+- **Project resources** · [Developer guide (Chinese)](GUIDE.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security policy](SECURITY.md) · [Accessibility](ACCESSIBILITY.md)
 
 ## License
 

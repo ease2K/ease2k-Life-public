@@ -1,10 +1,10 @@
 package com.ease2k.life.user.service;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import org.springframework.util.StringUtils;
 import com.ease2k.life.user.constant.LoginMessageConstant;
 import com.ease2k.life.user.exception.LoginException;
 import com.ease2k.life.user.mapper.UserMapper;
-import cn.hutool.core.util.StrUtil;
-import cn.hutool.json.JSONUtil;
 import com.ease2k.life.user.dto.UserDTO;
 import com.ease2k.life.user.entity.User;
 import com.ease2k.life.user.utils.LoginKeys;
@@ -35,7 +35,9 @@ public class PlatformSessionService {
     private final StringRedisTemplate stringRedisTemplate;
     private final UserMapper users;
     // 点餐鉴权严格解析父登录，避免重复字段或尾随数据产生歧义。
-    private static final JsonMapper PARENT_JSON = JsonMapper.builder()
+    private static final JsonMapper SESSION_JSON = JsonMapper.builder()
+            .changeDefaultPropertyInclusion(v -> v.withValueInclusion(JsonInclude.Include.NON_NULL))
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY, DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
     // 仅占位者可回填，提交后删除版本键同时撤销尚在查库的旧读者资格。
@@ -128,8 +130,10 @@ public class PlatformSessionService {
         userDTO.setNickName(user.getNickName());
         userDTO.setIcon(user.getIcon());
         String token = UUID.randomUUID().toString().replace("-", "");
+        var payload = SESSION_JSON.valueToTree(userDTO).asObject();
+        payload.put("reviewRevision", revision);
         stringRedisTemplate.opsForValue().set(
-                LoginKeys.LOGIN_USER_KEY + token, JSONUtil.parseObj(userDTO).set("reviewRevision", revision).toString(),
+                LoginKeys.LOGIN_USER_KEY + token, SESSION_JSON.writeValueAsString(payload),
                 LoginKeys.LOGIN_USER_TTL);
         return token;
     }
@@ -145,10 +149,10 @@ public class PlatformSessionService {
             return false;
         }
         String json = stringRedisTemplate.opsForValue().get(parentKey);
-        if (StrUtil.isBlank(json)) return false;
+        if (!StringUtils.hasText(json)) return false;
         JsonNode payload;
         try {
-            payload = PARENT_JSON.readTree(json);
+            payload = SESSION_JSON.readTree(json);
         } catch (JacksonException invalidPayload) {
             return false;
         }
@@ -169,11 +173,22 @@ public class PlatformSessionService {
     public void restore(String token) {
         String key = LoginKeys.LOGIN_USER_KEY + token;
         String json = stringRedisTemplate.opsForValue().get(key);
-        if (StrUtil.isNotBlank(json)) {
-            var payload = JSONUtil.parseObj(json);
-            UserDTO user = payload.toBean(UserDTO.class);
+        if (StringUtils.hasText(json)) {
+            JsonNode payload;
+            UserDTO user;
+            try {
+                payload = SESSION_JSON.readTree(json);
+                if (!payload.isObject()) return;
+                user = SESSION_JSON.treeToValue(payload, UserDTO.class);
+            } catch (JacksonException invalidPayload) {
+                return;
+            }
+            // 旧令牌没有版本字段时按初始版本处理，损坏的版本不得降级为零。
+            JsonNode version = payload.path("reviewRevision");
+            if (!version.isMissingNode() && (!version.isIntegralNumber() || !version.canConvertToLong()
+                    || version.longValue() < 0)) return;
             // 封禁、解封与改密均递增版本。旧的点评令牌不再续期，不删除点餐会话依赖的父键。
-            if (user.getId() == null || !payload.getLong("reviewRevision", 0L).equals(revision(user.getId()))) {
+            if (user.getId() == null || !Long.valueOf(version.asLong(0L)).equals(revision(user.getId()))) {
                 return;
             }
             // 按登录时的有效期续期，令牌已过期或注销时不恢复用户。

@@ -1,5 +1,5 @@
-// 复用外卖地址选择器的离线区划表，商铺目录仍用不带“市”的城市名。
-import { provinces } from "../../../takeout-app/src/components/regions";
+// 复用共享包的离线区划表，商铺目录仍用不带“市”的城市名。
+import { provinces } from "@life/shared-utils/regions";
 
 type District = [string, string];
 type City = [string, string, District[]];

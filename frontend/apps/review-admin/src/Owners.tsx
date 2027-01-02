@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
-import { Confirm, dateText, ErrorNotice, Modal, useResource } from '../../merchant-web/src/components/common/ui'
-import { ResetPassword } from '../../merchant-web/src/pages/employee/EmployeesPage'
+import { Confirm, dateText, ErrorNotice, Modal, useResource } from '@ease2k/merchant-web/common-ui'
+import { ResetPassword } from '@ease2k/merchant-web/pages/employee'
 import { api, type Shop } from './platform'
 
 type Owner = {

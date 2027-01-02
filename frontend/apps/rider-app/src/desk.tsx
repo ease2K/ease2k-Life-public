@@ -12,7 +12,7 @@ export function RiderDesk({ session, logout }: { session: Session; logout: (mess
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const pending = useRef<AbortController>()
+  const pending = useRef<AbortController | undefined>(undefined)
   const writing = useRef(false)
   const token = session.token
 

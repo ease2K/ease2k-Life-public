@@ -1,6 +1,5 @@
 package com.ease2k.life.review.controller;
 
-import cn.hutool.core.util.StrUtil;
 import com.ease2k.life.review.constant.FileUploadMessageConstant;
 import com.ease2k.life.review.constant.SystemMessageConstant;
 import com.ease2k.life.review.dto.Result;
@@ -74,9 +73,9 @@ public class UploadController {
         // 取哈希值的低 8 位，每 4 位对应一级目录。
         int d1 = hash & 0xF;
         int d2 = (hash >> 4) & 0xF;
-        File dir = new File(imageUploadDir, StrUtil.format("/blogs/{}/{}", d1, d2));
+        File dir = new File(imageUploadDir, "/blogs/%s/%s".formatted(d1, d2));
         // 允许并发创建同一目录，失败时沿用上传异常处理。
         Files.createDirectories(dir.toPath());
-        return StrUtil.format("/blogs/{}/{}/{}.{}", d1, d2, name, suffix);
+        return "/blogs/%s/%s/%s.%s".formatted(d1, d2, name, suffix);
     }
 }

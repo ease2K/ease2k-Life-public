@@ -93,6 +93,7 @@ class LoginTest {
     @MockitoBean StringRedisTemplate redis;
     @MockitoBean JavaMailSender mail;
     @Autowired PlatformSessionService sessions;
+    @Autowired EmailHmacUtils emailHmac;
     @Autowired UserService service;
     @Autowired WebApplicationContext context;
 
@@ -115,6 +116,14 @@ class LoginTest {
         form = new LoginFormDTO();
         form.setEmail(" Test@Example.com ");
         form.setCode("012345");
+    }
+
+    /**
+     * 固定密钥和邮箱须命中旧验证码及限流键。
+     */
+    @Test
+    void legacyEmailDigest() {
+        assertThat(emailHmac.digest(EMAIL)).isEqualTo(EMAIL_DIGEST);
     }
 
     /**
@@ -330,7 +339,7 @@ class LoginTest {
                                 {"email":"Test@Example.com","code":"012345","password":"First-123"}
                                 """))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
-        assertThat(account.getPassword()).startsWith("$2");
+        assertThat(account.getPassword()).startsWith("$2a$10$");
         form.setPassword("Second-123");
         assertThatThrownBy(() -> service.setPassword(form)).isInstanceOf(VerificationCodeException.class)
                 .hasMessage("验证码错误或已过期");
@@ -419,12 +428,22 @@ class LoginTest {
      */
     @Test
     void legacyPasswordLogin() {
-        String hash = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode("old-password");
-        when(mapper.selectOne(ArgumentMatchers.<Wrapper<User>>any(), eq(true)))
-                .thenReturn(new User().setId(21L).setPassword(hash));
+        // 旧版 Spring 编码器生成的固定测试向量，避免新实现自证兼容。
+        String hash = "$2a$10$Kd2gG9m/Sk5vDxq6ABIlB.tpQrKmLtZoSRDFWrM0FAmRupuyjyk.O";
+        User account = new User().setId(21L);
+        when(mapper.selectOne(ArgumentMatchers.<Wrapper<User>>any(), eq(true))).thenReturn(account);
         form.setCode(null);
         form.setPassword("old-password");
-        assertThat(service.login(form).getSuccess()).isTrue();
+        for (String prefix : List.of("$2a$", "$2b$", "$2y$")) {
+            account.setPassword(prefix + hash.substring(4));
+            assertThat(service.login(form).getSuccess()).isTrue();
+        }
+        account.setPassword("$2x$" + hash.substring(4));
+        assertThatThrownBy(() -> service.login(form)).isInstanceOf(PasswordException.class);
+        account.setPassword(hash);
+        form.setPassword("Aa1！" + "密".repeat(22) + "x");
+        assertThatThrownBy(() -> service.login(form)).isInstanceOf(PasswordException.class);
+        assertThatThrownBy(() -> service.setPassword(form)).isInstanceOf(PasswordException.class);
     }
 
     /**

@@ -1,7 +1,6 @@
 package com.ease2k.life.user.service.impl;
 
-import cn.hutool.core.util.RandomUtil;
-import cn.hutool.core.util.StrUtil;
+import org.springframework.util.StringUtils;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.ease2k.life.user.constant.EmailMessageConstant;
 import com.ease2k.life.user.constant.LoginMessageConstant;
@@ -31,7 +30,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import at.favre.lib.crypto.bcrypt.BCrypt;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,7 +55,9 @@ public class AuthService {
     @Resource
     private PlatformSessionService sessions;
 
-    private static final BCryptPasswordEncoder PASSWORDS = new BCryptPasswordEncoder();
+    // 平台账号沿用旧工作因子与哈希格式，登录兼容三种历史前缀。
+    private static final int BCRYPT_COST = 10;
+    private static final Pattern PASSWORD_HASH = Pattern.compile("[$]2[aby][$](0[4-9]|[12][0-9]|3[01])[$][./A-Za-z0-9]{53}");
     // 新密码必须包含四类字符，空白和汉字不算特殊符号。
     private static final Pattern PASSWORD_TYPES = Pattern.compile(
             "(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[\\p{P}\\p{S}]).*", Pattern.DOTALL);
@@ -120,15 +121,15 @@ public class AuthService {
      * @throws VerificationCodeException 发送过于频繁
      */
     public void sendCode(String email, String remoteIp) {
-        email = StrUtil.trim(email).toLowerCase(Locale.ROOT);
+        email = normalizeEmail(email);
         if (RegexUtils.isEmailInvalid(email)) {
             throw new EmailException(EmailMessageConstant.EMAIL_INVALID);
         }
-        if (StrUtil.isBlank(mailFrom)) {
+        if (!StringUtils.hasText(mailFrom)) {
             throw new EmailException(EmailMessageConstant.MAIL_NOT_CONFIGURED);
         }
 
-        if (StrUtil.isNotBlank(remoteIp) && exceeded(LoginKeys.CODE_IP + remoteIp, 15)) {
+        if (StringUtils.hasText(remoteIp) && exceeded(LoginKeys.CODE_IP + remoteIp, 15)) {
             throw new VerificationCodeException(VerificationCodeMessageConstant.CODE_SEND_TOO_FREQUENT);
         }
         // 限频和验证码复用同一摘要，两个 Redis 键都避免暴露邮箱。
@@ -168,7 +169,7 @@ public class AuthService {
                 StandardCharsets.UTF_8.name());
         helper.setFrom(mailFrom);
         helper.setTo(email);
-        if (StrUtil.isNotBlank(mailReplyTo)) {
+        if (StringUtils.hasText(mailReplyTo)) {
             helper.setReplyTo(mailReplyTo);
         }
         helper.setSubject("【" + EMAIL_BRAND + "】您的邮箱验证码");
@@ -212,13 +213,13 @@ public class AuthService {
      * @throws LoginException 登录方式无效或尝试过于频繁
      */
     public String login(LoginFormDTO form, String remoteIp) {
-        String email = StrUtil.trimToEmpty(form.getEmail()).toLowerCase(Locale.ROOT);
+        String email = normalizeEmail(form.getEmail());
         if (RegexUtils.isEmailInvalid(email) || (form.getCode() == null) == (form.getPassword() == null)) {
             throw new LoginException(LoginMessageConstant.LOGIN_FORM_INVALID);
         }
         User user;
         if (form.getPassword() != null) {
-            if ((StrUtil.isNotBlank(remoteIp) && exceeded(LoginKeys.PASSWORD_IP + remoteIp, 60))
+            if ((StringUtils.hasText(remoteIp) && exceeded(LoginKeys.PASSWORD_IP + remoteIp, 60))
                     || exceeded(LoginKeys.PASSWORD_ACCOUNT + emailHmacUtils.digest(email), 8)) {
                 throw new LoginException(LoginMessageConstant.TOO_FREQUENT);
             }
@@ -227,8 +228,9 @@ public class AuthService {
             }
             user = users.selectOne(new QueryWrapper<User>().select("id", "nick_name", "icon", "password")
                     .eq("email", email), true);
-            if (user == null || StrUtil.isBlank(user.getPassword())
-                    || !PASSWORDS.matches(form.getPassword(), user.getPassword())) {
+            if (user == null || !StringUtils.hasText(user.getPassword())
+                    || !PASSWORD_HASH.matcher(user.getPassword()).matches()
+                    || !BCrypt.verifyer().verify(form.getPassword().toCharArray(), user.getPassword()).verified) {
                 throw new PasswordException(PasswordMessageConstant.PASSWORD_ERROR);
             }
         } else {
@@ -249,7 +251,7 @@ public class AuthService {
      */
     @Transactional("reviewTransactionManager")
     public void setPassword(LoginFormDTO form) {
-        String email = StrUtil.trimToEmpty(form.getEmail()).toLowerCase(Locale.ROOT);
+        String email = normalizeEmail(form.getEmail());
         if (RegexUtils.isEmailInvalid(email)) {
             throw new EmailException(EmailMessageConstant.EMAIL_INVALID);
         }
@@ -260,7 +262,8 @@ public class AuthService {
         if (!consumeCode(email, form.getCode())) {
             throw new VerificationCodeException(VerificationCodeMessageConstant.CODE_INVALID);
         }
-        int rows = users.updatePassword(email, PASSWORDS.encode(form.getPassword()));
+        int rows = users.updatePassword(email,
+                BCrypt.with(BCrypt.Version.VERSION_2A).hashToString(BCRYPT_COST, form.getPassword().toCharArray()));
         // 未匹配到唯一账号时，保留原有的注册提示。
         if (rows != 1) {
             throw new UserException(UserMessageConstant.USER_NOT_REGISTERED);
@@ -275,7 +278,7 @@ public class AuthService {
      * @return 密码长度是否符合要求
      */
     private boolean validPasswordLength(String password) {
-        return StrUtil.isNotBlank(password) && password.codePointCount(0, password.length()) >= 8
+        return StringUtils.hasText(password) && password.codePointCount(0, password.length()) >= 8
                 && password.getBytes(StandardCharsets.UTF_8).length <= 72;
     }
 
@@ -291,6 +294,28 @@ public class AuthService {
     }
 
     /**
+     * 发码、登录和改密使用同一邮箱摘要输入。
+     * @param email 原始邮箱
+     * @return 去除首尾空白的小写邮箱，缺失时返回空串
+     */
+    private static String normalizeEmail(String email) {
+        return email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * 与验证码共用安全随机源，保持原有昵称字符集和长度。
+     * @return 十位小写字母或数字
+     */
+    private static String nicknameSuffix() {
+        String alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+        StringBuilder suffix = new StringBuilder(10);
+        for (int i = 0; i < 10; i++) {
+            suffix.append(alphabet.charAt(RANDOM.nextInt(alphabet.length())));
+        }
+        return suffix.toString();
+    }
+
+    /**
      * 按规范化邮箱查找用户，依靠唯一索引避免重复注册
      * @param email 规范化后的邮箱
      * @return 已有或新注册的用户，保存失败时可能为 null
@@ -302,7 +327,7 @@ public class AuthService {
             return existing;
         }
         User user = new User().setEmail(email)
-                .setNickName(LoginKeys.USER_NICK_NAME_PREFIX + RandomUtil.randomString(10));
+                .setNickName(LoginKeys.USER_NICK_NAME_PREFIX + nicknameSuffix());
         try {
             return users.insert(user) > 0 ? user : null;
         } catch (DuplicateKeyException e) {

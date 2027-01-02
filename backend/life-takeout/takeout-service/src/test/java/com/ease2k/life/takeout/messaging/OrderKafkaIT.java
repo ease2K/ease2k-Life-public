@@ -2,7 +2,7 @@ package com.ease2k.life.takeout.messaging;
 
 import com.ease2k.life.takeout.entity.Orders;
 import com.ease2k.life.takeout.mapper.*;
-import com.ease2k.life.takeout.service.impl.OrderServiceImpl;
+import com.ease2k.life.takeout.service.impl.OrderServiceFixture;
 import org.junit.jupiter.api.Test;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.TopicPartition;
@@ -85,7 +85,7 @@ class OrderKafkaIT {
             var stats = context.getBean(RealtimeStatsService.class);
             var before = stats.today();
             var history = context.getBean(OrderEventMapper.class);
-            var service = new OrderServiceImpl(orders, null, null, null, null, events, null, null, null, null);
+            var service = OrderServiceFixture.create(orders, null, null, null, null, events, null, null, null, null);
             var now = LocalDateTime.now(ZoneId.of("Asia/Shanghai"));
             var row = Orders.builder().number(UUID.randomUUID().toString()).userId(7L).addressBookId(1L)
                     .amount(new BigDecimal("12.34")).status(4).payStatus(1).deliveryStatus(1)
