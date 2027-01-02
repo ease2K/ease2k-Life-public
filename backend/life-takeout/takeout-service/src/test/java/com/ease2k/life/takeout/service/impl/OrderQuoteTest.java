@@ -58,7 +58,7 @@ class OrderQuoteTest {
     void prepare() {
         var orderMapper = mock(OrderMapper.class);
         var detailMapper = mock(OrderDetailMapper.class);
-        orders = new OrderServiceImpl(orderMapper, detailMapper, addresses, carts,
+        orders = OrderServiceFixture.create(orderMapper, detailMapper, addresses, carts,
                 new OrderMessages(event -> {}), mock(OrderEventService.class),
                 null, new OrderPricingService(menu), new OrderQueryService(orderMapper, detailMapper), null);
         BaseContext.setCurrentId(USER_ID);

@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./platform-transport": "./src/api/request.ts",
+    "./common-ui": "./src/components/common/ui.tsx",
+    "./pages/employee": "./src/pages/employee/EmployeesPage.tsx",
+    "./pages/audit": "./src/pages/audit/AuditPage.tsx",
+    "./pages/refund": "./src/pages/refund/RefundsPage.tsx",
+    "./pages/performance": "./src/pages/platform/PerformancePage.tsx"
+  },
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
   },
@@ -17,7 +25,8 @@
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "@life/shared-types": "*",
-    "@life/shared-theme": "*"
+    "@life/shared-theme": "*",
+    "@life/shared-utils": "*"
   },
   "devDependencies": {
     "@types/react": "19.2.14",

@@ -45,6 +45,19 @@ class RevisionCacheTest {
     }
 
     /**
+     * 未记录版本的旧点评令牌只匹配初始版本，不能用作点餐父登录。
+     */
+    @Test
+    void legacySession() {
+        when(values.get(TOKEN)).thenReturn("{\"id\":7,\"nickName\":\"旧用户\",\"icon\":null}");
+        when(values.get(KEY)).thenReturn("0");
+        assertThat(sessions.isParentActive(TOKEN)).isFalse();
+        sessions.restore("demo");
+        assertThat(UserHolder.getUser().getNickName()).isEqualTo("旧用户");
+        verify(redis).expire(TOKEN, LoginKeys.LOGIN_USER_TTL);
+    }
+
+    /**
      * 正常、封禁与过期版本命中均不查库，仅有效版本续期。
      */
     @Test

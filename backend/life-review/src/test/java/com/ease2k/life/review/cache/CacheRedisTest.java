@@ -203,7 +203,7 @@ class CacheRedisTest {
         CompletableFuture<Void> acquired = new CompletableFuture<>();
         try (var pool = Executors.newSingleThreadExecutor()) {
             try {
-                assertThatThrownBy(() -> client.query(policy, key, Shop.class, ignored -> {
+                Shop result = client.query(policy, key, Shop.class, ignored -> {
                     lock.forceUnlock();
                     pool.submit(() -> {
                         lock.lock();
@@ -216,7 +216,11 @@ class CacheRedisTest {
                     });
                     acquired.orTimeout(5, TimeUnit.SECONDS).join();
                     return new Shop().setName("旧店名");
-                })).isInstanceOf(IllegalMonitorStateException.class);
+                });
+                // 查询隔离失锁异常，旧持有者主动解锁仍必须被 Redis 拒绝。
+                assertThat(result.getName()).isEqualTo("旧店名");
+                assertThat(lock.isHeldByCurrentThread()).isFalse();
+                assertThatThrownBy(lock::unlock).isInstanceOf(IllegalMonitorStateException.class);
                 assertThat(lock.isLocked()).isTrue();
                 assertThat(redis.hasKey(policy.key(key))).isFalse();
             } finally {
@@ -246,7 +250,7 @@ class CacheRedisTest {
      */
     private String staleBlog() {
         String key = UUID.randomUUID().toString();
-        redis.opsForValue().set(BLOG.key(key), cn.hutool.json.JSONUtil.toJsonStr(new Blog().setTitle("旧标题")), Duration.ofMinutes(1));
+        redis.opsForValue().set(BLOG.key(key), "{\"title\":\"旧标题\"}", Duration.ofMinutes(1));
         return key;
     }
 

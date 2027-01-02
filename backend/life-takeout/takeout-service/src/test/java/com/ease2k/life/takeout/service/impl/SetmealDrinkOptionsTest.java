@@ -71,7 +71,7 @@ class SetmealDrinkOptionsTest {
      */
     @BeforeEach
     void prepareOrderService() {
-        orderService = new OrderServiceImpl(orderMapper, orderDetailMapper, addressBookMapper, shoppingCartMapper,
+        orderService = OrderServiceFixture.create(orderMapper, orderDetailMapper, addressBookMapper, shoppingCartMapper,
                 new OrderMessages(event -> {}), org.mockito.Mockito.mock(com.ease2k.life.takeout.messaging.OrderEventService.class), null, new OrderPricingService(checkoutMapper),
                 new OrderQueryService(orderMapper, orderDetailMapper), null);
     }

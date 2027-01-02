@@ -1,6 +1,5 @@
 package com.ease2k.life.review.cache;
 
-import cn.hutool.json.JSONUtil;
 import com.ease2k.life.merchant.entity.Shop;
 import com.ease2k.life.merchant.entity.ShopType;
 import com.ease2k.life.merchant.service.ShopCache;
@@ -191,7 +190,7 @@ public class CacheClient implements ShopCache {
         }
         Duration ttl = value == null ? RedisConstants.CACHE_NULL_TTL : policy.nextTtl();
         redis.execute(FINISH, List.of(tokenKey, policy.key(id)), token,
-                value == null ? "" : JSONUtil.toJsonStr(value), Long.toString(ttl.toMillis()));
+                value == null ? "" : CacheJson.MAPPER.writeValueAsString(value), Long.toString(ttl.toMillis()));
         return value;
     }
 
@@ -225,7 +224,7 @@ public class CacheClient implements ShopCache {
     private <T> T decode(String json, Class<T> type) {
         if (json.isEmpty()) return null;
         // 分类列表的根节点为数组，不能按单个 JSON 对象解析。
-        return type.isArray() ? JSONUtil.parseArray(json).toBean(type) : JSONUtil.toBean(json, type);
+        return CacheJson.MAPPER.readValue(json, type);
     }
 
     /**

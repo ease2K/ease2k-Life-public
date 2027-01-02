@@ -31,6 +31,22 @@ class CacheClientTest {
     private final CacheClient client = new CacheClient(redis, locks, tasks);
 
     /**
+     * 旧分类数组包含 HTTP 忽略的时间字段，回写保留毫秒精度且省略空值。
+     */
+    @Test
+    void legacyCacheJson() {
+        String json = """
+                [{"id":7,"createTime":1767196800123,"name":null,"legacy":true}]
+                """;
+        var types = CacheJson.MAPPER.readValue(json, com.ease2k.life.merchant.entity.ShopType[].class);
+        assertThat(types[0].getCreateTime()).isEqualTo(java.time.LocalDateTime.ofInstant(
+                java.time.Instant.ofEpochMilli(1767196800123L), java.time.ZoneId.systemDefault()));
+        var value = CacheJson.MAPPER.readTree(CacheJson.MAPPER.writeValueAsString(types)).get(0);
+        assertThat(value.get("createTime").longValue()).isEqualTo(1767196800123L);
+        assertThat(value.has("name")).isFalse();
+    }
+
+    /**
      * 提交时断开 Redis，补偿失败不确认，恢复后仅确认本批任务。
      */
     @Test

@@ -43,7 +43,6 @@
         <lombok.version>1.18.48</lombok.version>
         <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
         <pagehelper>4.1.1</pagehelper>
-        <aliyun.sdk.oss>3.18.5</aliyun.sdk.oss>
         <springdoc>3.2.1</springdoc>
         <swagger-bom.version>3.0.0</swagger-bom.version>
         <aspectj.version>1.9.27</aspectj.version>
@@ -58,9 +57,7 @@
         <snakeyaml.version>2.7</snakeyaml.version>
         <redisson.version>3.52.0</redisson.version>
         <mybatis-plus.version>3.5.19</mybatis-plus.version>
-        <hutool.version>5.8.48</hutool.version>
         <bcrypt.version>0.10.2</bcrypt.version>
-        <jaxb-api.version>2.3.1</jaxb-api.version>
     </properties>
     <dependencyManagement>
         <dependencies>
@@ -106,12 +103,6 @@
                 <version>${jjwt}</version>
             </dependency>
 
-            <dependency>
-                <groupId>com.aliyun.oss</groupId>
-                <artifactId>aliyun-sdk-oss</artifactId>
-                <version>${aliyun.sdk.oss}</version>
-            </dependency>
-
             <!-- poi -->
             <dependency>
                 <groupId>org.apache.poi</groupId>
@@ -139,19 +130,9 @@
                 <version>${mybatis-plus.version}</version>
             </dependency>
             <dependency>
-                <groupId>cn.hutool</groupId>
-                <artifactId>hutool-all</artifactId>
-                <version>${hutool.version}</version>
-            </dependency>
-            <dependency>
                 <groupId>at.favre.lib</groupId>
                 <artifactId>bcrypt</artifactId>
                 <version>${bcrypt.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>javax.xml.bind</groupId>
-                <artifactId>jaxb-api</artifactId>
-                <version>${jaxb-api.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.ease2k</groupId>
